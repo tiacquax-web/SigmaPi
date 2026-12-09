@@ -1,0 +1,52 @@
+import { DataSourceOptions } from 'typeorm';
+import { AlertRule } from '../modules/alerts/entities/alert-rule.entity.js';
+import { Alert } from '../modules/alerts/entities/alert.entity.js';
+import { ApiKey } from '../modules/api-keys/entities/api-key.entity.js';
+import { Device } from '../modules/devices/entities/device.entity.js';
+import { Meter } from '../modules/meters/entities/meter.entity.js';
+import { WebhookSubscription } from '../modules/outbound-webhooks/entities/webhook-subscription.entity.js';
+import { ProviderConnection } from '../modules/providers/entities/provider-connection.entity.js';
+import { Reading } from '../modules/readings/entities/reading.entity.js';
+import { Reservoir } from '../modules/reservoirs/entities/reservoir.entity.js';
+import { InitialSchema1765280000000 } from './migrations/1765280000000-InitialSchema.js';
+
+export interface DbEnv {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  name: string;
+  synchronize: boolean;
+  runMigrations: boolean;
+}
+
+/** Ao criar uma entidade ou migration nova, registre-a aqui. */
+export const ENTITIES = [
+  ProviderConnection,
+  Device,
+  Meter,
+  Reservoir,
+  Reading,
+  AlertRule,
+  Alert,
+  ApiKey,
+  WebhookSubscription,
+];
+export const MIGRATIONS = [InitialSchema1765280000000];
+
+export function buildDataSourceOptions(db: DbEnv): DataSourceOptions {
+  return {
+    type: 'postgres',
+    host: db.host,
+    port: db.port,
+    username: db.user,
+    password: db.password,
+    database: db.name,
+    entities: ENTITIES,
+    migrations: MIGRATIONS,
+    synchronize: db.synchronize,
+    migrationsRun: db.runMigrations,
+    // Filtros opcionais (ex.: ?status=) chegam como undefined e devem ser ignorados.
+    invalidWhereValuesBehavior: { undefined: 'ignore' },
+  };
+}

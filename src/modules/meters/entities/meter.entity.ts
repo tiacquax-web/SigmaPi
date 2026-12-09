@@ -1,0 +1,60 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+import { MeterUtility } from '../../../common/enums.js';
+import { Device } from '../../devices/entities/device.entity.js';
+
+/** Medidor (hidrômetro, medidor de energia ou gás) ligado a um dispositivo. */
+@Entity('meters')
+export class Meter {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ name: 'device_id', type: 'uuid', nullable: true, unique: true })
+  deviceId: string | null;
+
+  @ManyToOne(() => Device, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'device_id' })
+  device?: Device | null;
+
+  /** Código/identificação do medidor (nº de série, matrícula). */
+  @Column({ length: 100, unique: true })
+  code: string;
+
+  @Column({ length: 200 })
+  name: string;
+
+  @Column({ type: 'varchar', length: 20, default: MeterUtility.WATER })
+  utility: MeterUtility;
+
+  /** Unidade do totalizador (m3, kWh...). */
+  @Column({ length: 20, default: 'm3' })
+  unit: string;
+
+  /** Unidade consumidora (apartamento, loja, bloco...). */
+  @Column({ name: 'consumer_unit', type: 'varchar', length: 150, nullable: true })
+  consumerUnit: string | null;
+
+  /** Agrupamento (condomínio, cliente, região). */
+  @Column({ name: 'group_name', type: 'varchar', length: 150, nullable: true })
+  groupName: string | null;
+
+  /** Fator multiplicador aplicado ao valor bruto (ex.: litros por pulso). */
+  @Column({ type: 'double precision', default: 1 })
+  multiplier: number;
+
+  @Column({ default: true })
+  active: boolean;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt: Date;
+}

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: timescale/timescaledb:latest-pg16
+        env:
+          POSTGRES_USER: sigmapi
+          POSTGRES_PASSWORD: sigmapi
+          POSTGRES_DB: sigmapi
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U sigmapi" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Migrations e inicialização
+        env:
+          ADMIN_API_KEY: ci
+          DB_HOST: localhost
+        run: |
+          node dist/main.js &
+          for i in $(seq 1 30); do curl -sf http://localhost:3000/api/health && exit 0; sleep 2; done
+          exit 1

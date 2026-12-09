@@ -1,0 +1,120 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, Repository } from 'typeorm';
+import { AlertSeverity, AlertStatus } from '../../common/enums.js';
+import { AlertEvent, Events } from '../../common/events.js';
+import { AcknowledgeAlertDto, AlertQueryDto, CreateAlertRuleDto, UpdateAlertRuleDto } from './dto/alert.dto.js';
+import { AlertRule } from './entities/alert-rule.entity.js';
+import { Alert } from './entities/alert.entity.js';
+
+@Injectable()
+export class AlertsService {
+  constructor(
+    @InjectRepository(AlertRule) private readonly rules: Repository<AlertRule>,
+    @InjectRepository(Alert) private readonly alerts: Repository<Alert>,
+    private readonly events: EventEmitter2,
+  ) {}
+
+  // ---- Regras ----
+  listRules() {
+    return this.rules.find({ order: { createdAt: 'ASC' } });
+  }
+
+  async getRule(id: string) {
+    const r = await this.rules.findOne({ where: { id } });
+    if (!r) throw new NotFoundException('Regra não encontrada');
+    return r;
+  }
+
+  createRule(dto: CreateAlertRuleDto) {
+    return this.rules.save(this.rules.create({ ...dto, notify: dto.notify ?? {} }));
+  }
+
+  async updateRule(id: string, dto: UpdateAlertRuleDto) {
+    return this.rules.save(Object.assign(await this.getRule(id), dto));
+  }
+
+  async removeRule(id: string) {
+    await this.rules.delete(id);
+  }
+
+  enabledRules() {
+    return this.rules.find({ where: { enabled: true } });
+  }
+
+  // ---- Ocorrências ----
+  async list(q: AlertQueryDto) {
+    const [items, total] = await this.alerts.findAndCount({
+      where: { status: q.status, severity: q.severity, deviceId: q.deviceId },
+      order: { triggeredAt: 'DESC' },
+      take: q.limit,
+      skip: q.offset,
+    });
+    return { total, items };
+  }
+
+  async get(id: string) {
+    const a = await this.alerts.findOne({ where: { id } });
+    if (!a) throw new NotFoundException('Alerta não encontrado');
+    return a;
+  }
+
+  findActive(ruleId: string, deviceId: string) {
+    return this.alerts.findOne({
+      where: { ruleId, deviceId, status: In([AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED]) },
+    });
+  }
+
+  async open(rule: AlertRule, deviceId: string, value: number | null, message: string, at: Date) {
+    const alert = await this.alerts.save(
+      this.alerts.create({
+        ruleId: rule.id,
+        deviceId,
+        severity: rule.severity ?? AlertSeverity.WARNING,
+        status: AlertStatus.OPEN,
+        message,
+        value,
+        triggeredAt: at,
+      }),
+    );
+    this.events.emit(Events.ALERT_OPENED, { alert: this.toEvent(alert), rule });
+    return alert;
+  }
+
+  async acknowledge(id: string, dto: AcknowledgeAlertDto) {
+    const alert = await this.get(id);
+    if (alert.status !== AlertStatus.OPEN) return alert;
+    alert.status = AlertStatus.ACKNOWLEDGED;
+    alert.acknowledgedAt = new Date();
+    alert.acknowledgedBy = dto.by ?? null;
+    return this.saveAndEmit(alert);
+  }
+
+  async resolve(id: string) {
+    const alert = await this.get(id);
+    if (alert.status === AlertStatus.RESOLVED) return alert;
+    alert.status = AlertStatus.RESOLVED;
+    alert.resolvedAt = new Date();
+    return this.saveAndEmit(alert);
+  }
+
+  private async saveAndEmit(alert: Alert) {
+    const saved = await this.alerts.save(alert);
+    this.events.emit(Events.ALERT_UPDATED, { alert: this.toEvent(saved) });
+    return saved;
+  }
+
+  toEvent(a: Alert): AlertEvent {
+    return {
+      id: a.id,
+      ruleId: a.ruleId,
+      deviceId: a.deviceId,
+      severity: a.severity,
+      status: a.status,
+      message: a.message,
+      value: a.value,
+      triggeredAt: a.triggeredAt,
+    };
+  }
+}

@@ -1,0 +1,120 @@
+import { Logger } from '@nestjs/common';
+import axios, { AxiosInstance } from 'axios';
+import { createHmac, timingSafeEqual } from 'crypto';
+import {
+  NormalizedDevice,
+  NormalizedReading,
+  ProviderAdapter,
+  ProviderCapabilities,
+  ProviderContext,
+  WebhookParseResult,
+  WebhookRequest,
+} from '../provider-adapter.interface.js';
+import { MapperSettings, getPath, mapDevices, mapReadings, toList } from './payload-mapper.js';
+
+export interface HttpProviderSettings extends MapperSettings {
+  baseUrl?: string;
+  devicesPath?: string;
+  readingsPath?: string;
+  /** Nome do parâmetro de query com o início do período. */
+  sinceParam?: string;
+  /** Nome do parâmetro de query com o fim do período. */
+  untilParam?: string;
+  /** Janela da carga inicial, em horas. */
+  initialBackfillHours?: number;
+  authHeader?: string;
+  authScheme?: string;
+  /** Cabeçalho onde o provedor envia a assinatura/token do webhook. */
+  webhookSignatureHeader?: string;
+  /** "token": compara o cabeçalho com o segredo. "hmac-sha256": assina o corpo bruto. */
+  webhookAuth?: 'token' | 'hmac-sha256' | 'none';
+  timeoutMs?: number;
+}
+
+/**
+ * Base para provedores com API REST/JSON. Os adaptadores concretos só definem
+ * código, nome e configurações padrão; tudo é ajustável por conexão.
+ */
+export abstract class HttpProviderAdapter implements ProviderAdapter {
+  abstract readonly code: string;
+  abstract readonly displayName: string;
+  abstract readonly capabilities: ProviderCapabilities;
+  abstract readonly defaultSettings: HttpProviderSettings;
+  protected readonly logger = new Logger(this.constructor.name);
+
+  protected settings(ctx: ProviderContext): HttpProviderSettings {
+    const custom = ctx.settings as Partial<HttpProviderSettings>;
+    return {
+      ...this.defaultSettings,
+      ...custom,
+      fieldMap: { ...this.defaultSettings.fieldMap, ...(custom.fieldMap ?? {}) },
+      metricAliases: { ...this.defaultSettings.metricAliases, ...(custom.metricAliases ?? {}) },
+      deviceKindAliases: { ...this.defaultSettings.deviceKindAliases, ...(custom.deviceKindAliases ?? {}) },
+    };
+  }
+
+  protected client(ctx: ProviderContext): AxiosInstance {
+    const s = this.settings(ctx);
+    const baseURL = ctx.credentials.baseUrl || s.baseUrl;
+    if (!baseURL) throw new Error(`${this.displayName}: baseUrl não configurada`);
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    const token = ctx.credentials.apiToken;
+    if (token) {
+      headers[s.authHeader ?? 'Authorization'] = s.authScheme ? `${s.authScheme} ${token}` : token;
+    }
+    return axios.create({ baseURL, headers, timeout: s.timeoutMs ?? 15000 });
+  }
+
+  async testConnection(ctx: ProviderContext): Promise<void> {
+    await this.listDevices(ctx);
+  }
+
+  async listDevices(ctx: ProviderContext): Promise<NormalizedDevice[]> {
+    const s = this.settings(ctx);
+    if (!this.capabilities.pull || !s.devicesPath) return [];
+    const { data } = await this.client(ctx).get(s.devicesPath);
+    return mapDevices(data, s);
+  }
+
+  async fetchReadings(ctx: ProviderContext, since: Date | null): Promise<NormalizedReading[]> {
+    const s = this.settings(ctx);
+    if (!this.capabilities.pull || !s.readingsPath) return [];
+    const until = new Date();
+    const from = since ?? new Date(until.getTime() - (s.initialBackfillHours ?? 24) * 3600 * 1000);
+    const { data } = await this.client(ctx).get(s.readingsPath, {
+      params: { [s.sinceParam ?? 'from']: from.toISOString(), [s.untilParam ?? 'to']: until.toISOString() },
+    });
+    return mapReadings(data, s);
+  }
+
+  verifyWebhook(ctx: ProviderContext, req: WebhookRequest): boolean {
+    const s = this.settings(ctx);
+    const secret = ctx.connection.webhookSecret;
+    if (s.webhookAuth === 'none') return true;
+    if (!secret) {
+      this.logger.warn(`Webhook sem segredo configurado na conexão ${ctx.connection.id}: rejeitado`);
+      return false;
+    }
+    const header = req.headers[(s.webhookSignatureHeader ?? 'x-webhook-token').toLowerCase()];
+    const provided = Array.isArray(header) ? header[0] : header;
+    if (!provided) return false;
+    const expected =
+      s.webhookAuth === 'hmac-sha256'
+        ? createHmac('sha256', secret).update(req.rawBody ?? Buffer.from(JSON.stringify(req.body))).digest('hex')
+        : secret;
+    const a = Buffer.from(provided.replace(/^sha256=/, ''));
+    const b = Buffer.from(expected);
+    return a.length === b.length && timingSafeEqual(a, b);
+  }
+
+  parseWebhook(ctx: ProviderContext, req: WebhookRequest): WebhookParseResult {
+    const s = this.settings(ctx);
+    const readings = mapReadings(req.body, s);
+    // Registros sem valor de medição são tratados como cadastro/atualização de dispositivo.
+    const deviceRecords = toList(req.body, s.fieldMap.list).filter(
+      (rec) => getPath(rec, s.fieldMap.value) === undefined && getPath(rec, s.fieldMap.deviceType) !== undefined,
+    );
+    const devices = mapDevices(deviceRecords, { ...s, fieldMap: { ...s.fieldMap, list: '' } });
+    return { devices, readings };
+  }
+}
