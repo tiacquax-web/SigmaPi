@@ -99,7 +99,20 @@ export class AlertsService {
     severity: AlertSeverity;
     message: string;
     at: Date;
+    /**
+     * Alarme que o provedor repete a cada consulta (ex.: alarmes "do dia" da SPC Manager):
+     * se já existir um alerta deste dispositivo/código com o mesmo horário, em qualquer
+     * situação, não abre outro, para um alerta encerrado não voltar na próxima coleta.
+     */
+    oncePerOccurrence?: boolean;
   }): Promise<Alert | null> {
+    if (input.oncePerOccurrence) {
+      const seen = await this.alerts.findOne({
+        where: { deviceId: input.deviceId, code: input.code, source: 'provider', triggeredAt: input.at },
+        select: { id: true },
+      });
+      if (seen) return null;
+    }
     const active = await this.alerts.findOne({
       where: {
         deviceId: input.deviceId,

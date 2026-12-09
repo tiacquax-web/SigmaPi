@@ -35,7 +35,7 @@ function noise(a: number, b: number) {
 // ---------------------------------------------------------------- cadastro
 const connections: Connection[] = [
   { id: uid(1), providerCode: 'grouplink', name: 'GroupLink · Condomínios SP', enabled: true, settings: { batch: { driver: 's3', bucket: 'sigmapi-grouplink', region: 'sa-east-1' }, mqtt: { url: 'mqtts://broker.exemplo:8883', topics: ['grouplink/#'] } }, lastSyncAt: iso(Date.now() - 40_000), lastError: null, createdAt: iso(Date.now() - 40 * 24 * H) },
-  { id: uid(2), providerCode: 'tim', name: 'TIM IoT · Saneamento', enabled: true, settings: {}, lastSyncAt: iso(Date.now() - 70_000), lastError: null, createdAt: iso(Date.now() - 20 * 24 * H) },
+  { id: uid(2), providerCode: 'tim', name: 'TIM · SPC Manager', enabled: true, settings: { filters: { plants: ['Planta Centro'], units: [] }, limits: { pollIntervalMinutes: 15 } }, lastSyncAt: iso(Date.now() - 70_000), lastError: null, createdAt: iso(Date.now() - 20 * 24 * H), nextSyncAt: iso(Date.now() + 14 * 60_000), health: { status: 'ok', checkedAt: iso(Date.now() - 70_000), services: [{ name: 'API', status: 'ok' }, { name: 'Coleta de pulsos', status: 'ok' }] } },
   { id: uid(3), providerCode: 'metam', name: 'Metam · Industrial', enabled: true, settings: {}, lastSyncAt: iso(Date.now() - 9 * 60_000), lastError: 'Tempo de resposta acima de 30 s na última coleta', createdAt: iso(Date.now() - 6 * 24 * H) },
 ];
 
@@ -647,19 +647,24 @@ on('GET', '/admin/reports/alerts', (_m, q) => (q.get('format') === 'csv' ? toCsv
 
 on('GET', '/admin/providers', () => [
   { code: 'grouplink', name: 'GroupLink (Dataoris)', pull: true, webhook: true },
-  { code: 'tim', name: 'TIM IoT', pull: true, webhook: true },
+  { code: 'tim', name: 'TIM · SPC Manager (Nouvenn)', pull: true, webhook: false },
   { code: 'metam', name: 'Metam', pull: true, webhook: true },
 ]);
 on('GET', '/admin/connections', () => connections);
 on('POST', '/admin/connections', (_m, _q, b) => add(connections, { id: uid(Date.now() % 1e9), enabled: true, settings: {}, lastSyncAt: null, lastError: null, createdAt: iso(Date.now()), name: b.name, providerCode: b.providerCode }));
-on('PATCH', '/admin/connections/:id', (m, _q, b) => Object.assign(connections.find((x) => x.id === m[1]) ?? notFound(), { name: b.name ?? undefined, enabled: b.enabled ?? true }));
+on('PATCH', '/admin/connections/:id', (m, _q, b) => Object.assign(connections.find((x) => x.id === m[1]) ?? notFound(), { name: b.name ?? undefined, enabled: b.enabled ?? true, ...(b.settings ? { settings: b.settings } : {}) }));
+on('POST', '/admin/connections/:id/health', (m) => {
+  const c = connections.find((x) => x.id === m[1]) ?? notFound();
+  c.health = { status: 'ok', checkedAt: iso(Date.now()), services: [{ name: 'API', status: 'ok' }, { name: 'Coleta de pulsos', status: 'ok' }] };
+  return c.health;
+});
 on('DELETE', '/admin/connections/:id', (m) => void remove(connections, m[1]));
 on('POST', '/admin/connections/:id/test', () => ({ ok: true }));
 on('POST', '/admin/connections/:id/sync', (m) => {
   const c = connections.find((x) => x.id === m[1]) ?? notFound();
   c.lastSyncAt = iso(Date.now());
   c.lastError = null;
-  return { devices: devices.filter((d) => d.connectionId === c.id).length, readings: 42 };
+  return { devices: devices.filter((d) => d.connectionId === c.id).length, readings: 42, alarms: c.providerCode === 'tim' ? 1 : 0 };
 });
 
 on('GET', '/admin/mqtt/status', () => [{ connectionId: uid(1), connected: true }]);

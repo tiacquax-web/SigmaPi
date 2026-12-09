@@ -5,13 +5,12 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { CronJob } from 'cron';
 import { DataSource, Repository } from 'typeorm';
 import { withClusterLock } from '../../../common/utils/cluster-lock.js';
-import { AlertsService } from '../../alerts/alerts.service.js';
+import { ProviderAlarmsService } from '../provider-alarms.service.js';
 import { DevicesService } from '../../devices/devices.service.js';
 import { IngestionService } from '../../readings/ingestion.service.js';
 import { HttpProviderSettings } from '../adapters/http-provider.adapter.js';
 import { IngestedFile } from '../entities/ingested-file.entity.js';
 import { ProviderConnection } from '../entities/provider-connection.entity.js';
-import { NormalizedAlarm } from '../provider-adapter.interface.js';
 import { ProviderRegistry } from '../provider-registry.service.js';
 import { ProvidersService } from '../providers.service.js';
 import { isSupportedFile, readTabularFile } from './file-reader.js';
@@ -44,7 +43,7 @@ export class BatchImportService implements OnApplicationBootstrap {
     private readonly registry: ProviderRegistry,
     private readonly devices: DevicesService,
     private readonly ingestion: IngestionService,
-    private readonly alerts: AlertsService,
+    private readonly alarms: ProviderAlarmsService,
     @InjectRepository(IngestedFile) private readonly files: Repository<IngestedFile>,
     @InjectDataSource() private readonly db: DataSource,
   ) {}
@@ -148,7 +147,7 @@ export class BatchImportService implements OnApplicationBootstrap {
         record.rows = rows.length;
         await this.devices.upsertFromProvider(conn.id, parsed.devices);
         record.readingsInserted = await this.ingestion.ingest(conn.id, parsed.readings);
-        record.alarms = await this.ingestAlarms(conn.id, parsed.alarms);
+        record.alarms = await this.alarms.ingest(conn.id, parsed.alarms);
         summary.readingsInserted += record.readingsInserted;
         summary.alarms += record.alarms;
       } catch (err) {
@@ -170,27 +169,5 @@ export class BatchImportService implements OnApplicationBootstrap {
       );
     }
     return summary;
-  }
-
-  private async ingestAlarms(
-    connectionId: string,
-    alarms: NormalizedAlarm[],
-  ): Promise<number> {
-    if (!alarms.length) return 0;
-    const map = await this.devices.resolveExternalIds(connectionId, alarms.map((a) => a.externalDeviceId));
-    let opened = 0;
-    for (const a of alarms) {
-      const device = map.get(a.externalDeviceId);
-      if (!device) continue;
-      const alert = await this.alerts.openFromProvider({
-        deviceId: device.id,
-        code: a.code,
-        severity: a.severity,
-        message: a.message,
-        at: a.time,
-      });
-      if (alert) opened++;
-    }
-    return opened;
   }
 }

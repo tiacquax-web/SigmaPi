@@ -213,6 +213,48 @@ dispositivo vier no tópico (ex.: `grouplink/devices/<id>/data`), informe a posi
 O broker, os tópicos e o formato da mensagem são fornecidos pela GroupLink na liberação do MQTT;
 `GET /api/admin/mqtt/status` mostra se a conexão está ativa.
 
+## Passo a passo: conectar a TIM (SPC Manager)
+
+A TIM entrega os dados pela **API REST da plataforma SPC Manager** (Nouvenn). O SigmaPi consulta essa API
+periodicamente (polling) e **só lê**: não existe ambiente de homologação, os dados são de produção.
+
+O que é coletado a cada rodada (padrão: a cada 15 minutos por conexão):
+
+| Na SPC Manager | No SigmaPi |
+|---|---|
+| Unidade consumidora (e planta) | Dispositivo do tipo medidor; a planta fica em `location.site` e `metadata.plantId` |
+| Leituras do dia, de hora em hora | Leituras `volume` (totalizador, m³) e `consumption` (consumo da hora, m³) |
+| Leitura mais recente do dia | Leitura `volume` mais recente |
+| Alarme de consumo acima do limite | Alerta `consumption_over_limit` (padrão: Atenção) |
+| Alarme de fluxo reverso (CCW) | Alerta `reverse_flow` (padrão: Crítico) |
+| Status de saúde do serviço | Quadro "Serviço do provedor" no card da conexão em Integrações |
+
+A SPC Manager não define criticidade: ela é escolhida no SigmaPi, na conexão (Integrações → editar →
+"Criticidade dos alarmes"). Um alarme vira alerta uma vez só: se for encerrado, não reabre na próxima coleta.
+
+1. Na SPC Manager, gere uma credencial de API (é única e pode ser revogada lá a qualquer momento).
+2. No SigmaPi, Integrações → Nova conexão → provedor **TIM · SPC Manager** → cole a chave. Opcional: filtre
+   por plantas e unidades consumidoras e ajuste o intervalo entre coletas (mínimo 5 minutos).
+3. Clique em **Testar conexão** e depois em **Sincronizar agora**.
+
+Cuidados com o limite da API: as chamadas são feitas uma de cada vez, com 1 s entre elas, no máximo 40 por
+coleta; se a API responder 429/503 a coleta espera o tempo pedido (`Retry-After`), e após erros seguidos a
+espera dobra (até 6 h). Na primeira coleta são buscados ontem e hoje; depois de uma parada, no máximo 7 dias.
+
+**Formato da API.** A documentação da SPC Manager exige login, então os caminhos, nomes de parâmetros e nomes
+de campos ficam em `src/modules/providers/adapters/tim/spc-settings.ts` e podem ser trocados por conexão, sem
+novo deploy, em "Ajustes avançados do formato da API" (JSON mesclado ao padrão). Exemplo:
+
+```json
+{
+  "endpoints": { "hourly": "/v1/consumer-units/readings/hourly", "latest": "/v1/consumer-units/readings/latest", "alarms": "/v1/alarms", "health": "/v1/health" },
+  "auth": { "header": "x-api-key", "scheme": "" },
+  "params": { "periodMode": "range", "start": "from", "end": "to", "plant": "plantId", "unit": "consumerUnitId" },
+  "fields": { "unitId": "consumerUnitId", "time": "readAt" },
+  "metrics": { "totalizer": "volume", "hourConsumption": "consumption" }
+}
+```
+
 ## Como adicionar um novo provedor
 
 1. Crie `src/modules/providers/adapters/<nome>.adapter.ts` estendendo `HttpProviderAdapter`
@@ -220,7 +262,7 @@ O broker, os tópicos e o formato da mensagem são fornecidos pela GroupLink na 
 2. Registre a classe em `ADAPTERS` dentro de `providers.module.ts`.
 3. Pronto: ele aparece em `GET /api/admin/providers` e já usa ingestão, alertas, relatórios e API.
 
-TIM e Metam já têm o esqueleto pronto, aguardando a documentação das APIs.
+Metam já tem o esqueleto pronto, aguardando a documentação da API.
 
 ## Métricas normalizadas
 
