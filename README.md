@@ -77,6 +77,10 @@ npm run dev:web             # http://localhost:5173
 
 ## Como rodar
 
+### Em produção (DigitalOcean)
+
+Passo a passo para colocar no ar com HTTPS, backups e atualização: [deploy/README.md](deploy/README.md).
+
 ### Com Docker (recomendado)
 
 ```bash
@@ -164,6 +168,7 @@ curl -X POST localhost:3000/api/admin/connections \
 | Destino | `settings.batch` | `credentials` |
 | --- | --- | --- |
 | AWS S3 (ou compatível) | `driver: "s3"`, `bucket`, `region`, `endpoint` (opcional), `prefix` | `accessKeyId`, `secretAccessKey` |
+| DigitalOcean Spaces | `driver: "s3"`, `bucket`, `region: "us-east-1"`, `endpoint: "https://nyc3.digitaloceanspaces.com"`, `prefix` | `accessKeyId`, `secretAccessKey` (chave do Spaces) |
 | Azure Blob | `driver: "azure"`, `accountUrl` (`https://<conta>.blob.core.windows.net`), `bucket` (= container), `prefix` | `tenantId`, `clientId`, `clientSecret` |
 | Google Cloud Storage | `driver: "gcs"`, `bucket`, `prefix` | `projectId`, `credentialsJson` |
 | Pasta local (testes) | `driver: "local"`, `path`, `prefix` | nenhuma |

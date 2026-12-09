@@ -1,0 +1,17 @@
+# HTTPS automático (Let's Encrypt) para o domínio do SigmaPi.
+# Sem domínio próprio, o instalar.sh usa <ip-com-traços>.sslip.io, que já aponta para o servidor.
+{
+	email {$ACME_EMAIL}
+}
+
+{$SIGMAPI_DOMAIN} {
+	encode zstd gzip
+	# Painel, API, documentação e Socket.IO (WebSocket passa direto pelo reverse_proxy).
+	reverse_proxy api:3000
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
