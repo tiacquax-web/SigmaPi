@@ -1,0 +1,631 @@
+/**
+ * Backend simulado para o modo demonstração. Gera dados realistas e determinísticos
+ * (consumo com picos de manhã e à noite, reservatórios enchendo e esvaziando) para
+ * mostrar o painel funcionando sem servidor. Nada aqui é usado em produção.
+ */
+import type {
+  Alert,
+  AlertRule,
+  ApiKey,
+  Bucket,
+  Connection,
+  Device,
+  DeviceKind,
+  LatestReading,
+  Meter,
+  Reservoir,
+  User,
+  WebhookSub,
+} from './types';
+
+const H = 3_600_000;
+const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const iso = (ms: number) => new Date(ms).toISOString();
+
+/** Ruído determinístico em [0, 1). */
+function noise(a: number, b: number) {
+  const x = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+// ---------------------------------------------------------------- cadastro
+const connections: Connection[] = [
+  { id: uid(1), providerCode: 'grouplink', name: 'GroupLink · Condomínios SP', enabled: true, settings: { batch: { driver: 's3', bucket: 'sigmapi-grouplink', region: 'sa-east-1' }, mqtt: { url: 'mqtts://broker.exemplo:8883', topics: ['grouplink/#'] } }, lastSyncAt: iso(Date.now() - 40_000), lastError: null, createdAt: iso(Date.now() - 40 * 24 * H) },
+  { id: uid(2), providerCode: 'tim', name: 'TIM IoT · Saneamento', enabled: true, settings: {}, lastSyncAt: iso(Date.now() - 70_000), lastError: null, createdAt: iso(Date.now() - 20 * 24 * H) },
+  { id: uid(3), providerCode: 'metam', name: 'Metam · Industrial', enabled: true, settings: {}, lastSyncAt: iso(Date.now() - 9 * 60_000), lastError: 'Tempo de resposta acima de 30 s na última coleta', createdAt: iso(Date.now() - 6 * 24 * H) },
+];
+
+interface Spec {
+  name: string;
+  kind: DeviceKind;
+  conn: number;
+  lat: number;
+  lng: number;
+  site: string;
+  base?: number; // m³/h médio (água) ou kW (energia)
+  utility?: 'water' | 'energy' | 'gas';
+  unit?: string;
+  group: string;
+  capacity?: number;
+  phase?: number;
+  offline?: boolean;
+  leak?: boolean;
+}
+
+const specs: Spec[] = [
+  { name: 'Hidrômetro Torre A · Apto 101', kind: 'meter', conn: 1, lat: -23.5613, lng: -46.6565, site: 'Condomínio Paulista Center', base: 0.028, utility: 'water', unit: 'm3', group: 'Condomínio Paulista Center' },
+  { name: 'Hidrômetro Torre A · Apto 102', kind: 'meter', conn: 1, lat: -23.5615, lng: -46.6561, site: 'Condomínio Paulista Center', base: 0.022, utility: 'water', unit: 'm3', group: 'Condomínio Paulista Center', leak: true },
+  { name: 'Hidrômetro Torre A · Apto 201', kind: 'meter', conn: 1, lat: -23.5611, lng: -46.6568, site: 'Condomínio Paulista Center', base: 0.031, utility: 'water', unit: 'm3', group: 'Condomínio Paulista Center' },
+  { name: 'Hidrômetro Torre B · Apto 101', kind: 'meter', conn: 1, lat: -23.5619, lng: -46.6559, site: 'Condomínio Paulista Center', base: 0.019, utility: 'water', unit: 'm3', group: 'Condomínio Paulista Center' },
+  { name: 'Hidrômetro Geral · Paulista Center', kind: 'meter', conn: 1, lat: -23.5617, lng: -46.6563, site: 'Condomínio Paulista Center', base: 1.9, utility: 'water', unit: 'm3', group: 'Condomínio Paulista Center' },
+  { name: 'Hidrômetro Bloco 1 · Vila Mariana', kind: 'meter', conn: 1, lat: -23.5891, lng: -46.6347, site: 'Residencial Vila Mariana', base: 0.62, utility: 'water', unit: 'm3', group: 'Residencial Vila Mariana' },
+  { name: 'Hidrômetro Bloco 2 · Vila Mariana', kind: 'meter', conn: 1, lat: -23.5897, lng: -46.6341, site: 'Residencial Vila Mariana', base: 0.55, utility: 'water', unit: 'm3', group: 'Residencial Vila Mariana', offline: true },
+  { name: 'Hidrômetro Loja 03 · Shopping Norte', kind: 'meter', conn: 1, lat: -23.5098, lng: -46.6256, site: 'Shopping Norte', base: 0.12, utility: 'water', unit: 'm3', group: 'Shopping Norte' },
+  { name: 'Macromedidor DMC Pinheiros', kind: 'meter', conn: 2, lat: -23.5662, lng: -46.6918, site: 'Setor Pinheiros', base: 48, utility: 'water', unit: 'm3', group: 'Saneamento Oeste' },
+  { name: 'Macromedidor DMC Butantã', kind: 'meter', conn: 2, lat: -23.5715, lng: -46.7088, site: 'Setor Butantã', base: 36, utility: 'water', unit: 'm3', group: 'Saneamento Oeste' },
+  { name: 'Medidor de energia · Bombas Pinheiros', kind: 'meter', conn: 2, lat: -23.5668, lng: -46.6925, site: 'Estação elevatória Pinheiros', base: 42, utility: 'energy', unit: 'kWh', group: 'Saneamento Oeste' },
+  { name: 'Medidor de energia · Linha 2', kind: 'meter', conn: 3, lat: -23.6512, lng: -46.5332, site: 'Planta Santo André', base: 180, utility: 'energy', unit: 'kWh', group: 'Planta Santo André' },
+  { name: 'Medidor de gás · Caldeira 1', kind: 'meter', conn: 3, lat: -23.6518, lng: -46.5325, site: 'Planta Santo André', base: 14, utility: 'gas', unit: 'm3', group: 'Planta Santo André' },
+  { name: 'Hidrômetro processo · Planta SA', kind: 'meter', conn: 3, lat: -23.6509, lng: -46.5339, site: 'Planta Santo André', base: 6.5, utility: 'water', unit: 'm3', group: 'Planta Santo André' },
+  { name: 'Caixa superior · Torre A', kind: 'reservoir', conn: 1, lat: -23.5612, lng: -46.6566, site: 'Condomínio Paulista Center', capacity: 30000, phase: 0, group: 'Condomínio Paulista Center' },
+  { name: 'Caixa superior · Torre B', kind: 'reservoir', conn: 1, lat: -23.5618, lng: -46.656, site: 'Condomínio Paulista Center', capacity: 30000, phase: 2.1, group: 'Condomínio Paulista Center' },
+  { name: 'Cisterna · Paulista Center', kind: 'reservoir', conn: 1, lat: -23.5616, lng: -46.6562, site: 'Condomínio Paulista Center', capacity: 80000, phase: 4.2, group: 'Condomínio Paulista Center' },
+  { name: 'Reservatório elevado · Vila Mariana', kind: 'reservoir', conn: 1, lat: -23.5894, lng: -46.6344, site: 'Residencial Vila Mariana', capacity: 45000, phase: 1.3, group: 'Residencial Vila Mariana' },
+  { name: 'Reservatório R1 · Setor Pinheiros', kind: 'reservoir', conn: 2, lat: -23.5631, lng: -46.6982, site: 'Setor Pinheiros', capacity: 2_000_000, phase: 3.3, group: 'Saneamento Oeste' },
+  { name: 'Reservatório R2 · Butantã', kind: 'reservoir', conn: 2, lat: -23.5752, lng: -46.7141, site: 'Setor Butantã', capacity: 1_500_000, phase: 5.5, group: 'Saneamento Oeste' },
+  { name: 'Tanque de água industrial · Planta SA', kind: 'reservoir', conn: 3, lat: -23.6514, lng: -46.5329, site: 'Planta Santo André', capacity: 120000, phase: 0.7, group: 'Planta Santo André' },
+  { name: 'Gateway LoRa · Paulista Center', kind: 'gateway', conn: 1, lat: -23.5614, lng: -46.6564, site: 'Condomínio Paulista Center', group: 'Condomínio Paulista Center' },
+  { name: 'Gateway NB-IoT · Pinheiros', kind: 'gateway', conn: 2, lat: -23.5665, lng: -46.6921, site: 'Setor Pinheiros', group: 'Saneamento Oeste' },
+];
+
+const devices: Device[] = specs.map((s, i) => ({
+  id: uid(100 + i),
+  connectionId: uid(s.conn),
+  externalId: `${['GL', 'TIM', 'MT'][s.conn - 1]}-${(48213 + i * 37).toString(16).toUpperCase()}`,
+  name: s.name,
+  kind: s.kind,
+  status: s.offline ? 'offline' : 'online',
+  lastSeenAt: iso(Date.now() - (s.offline ? 7 * H + 1200_000 : 20_000 + noise(i, 1) * 90_000)),
+  location: { latitude: s.lat, longitude: s.lng, site: s.site, address: s.site },
+  metadata: { firmware: `v${2 + (i % 3)}.${i % 7}.${i % 4}`, protocolo: ['LoRaWAN', 'NB-IoT', 'Modbus TCP'][s.conn - 1] },
+  createdAt: iso(Date.now() - (30 + i) * 24 * H),
+}));
+const specOf = new Map(devices.map((d, i) => [d.id, specs[i]]));
+const indexOf = new Map(devices.map((d, i) => [d.id, i]));
+
+const meters: Meter[] = devices
+  .filter((d) => d.kind === 'meter')
+  .map((d, i) => {
+    const s = specOf.get(d.id)!;
+    return {
+      id: uid(300 + i),
+      deviceId: d.id,
+      code: `${s.utility === 'energy' ? 'EN' : s.utility === 'gas' ? 'GS' : 'HD'}-${String(10230 + i * 17)}`,
+      name: s.name,
+      utility: s.utility!,
+      unit: s.unit!,
+      consumerUnit: s.name.split('·')[1]?.trim() ?? null,
+      groupName: s.group,
+      multiplier: 1,
+      active: true,
+    };
+  });
+
+const reservoirs: Reservoir[] = devices
+  .filter((d) => d.kind === 'reservoir')
+  .map((d, i) => {
+    const s = specOf.get(d.id)!;
+    return {
+      id: uid(400 + i),
+      deviceId: d.id,
+      name: s.name,
+      groupName: s.group,
+      capacityLiters: s.capacity!,
+      heightCm: 250,
+      minLevelPercent: 20,
+      maxLevelPercent: 95,
+      active: true,
+    };
+  });
+
+// ---------------------------------------------------------------- sinais
+const LOCAL_OFFSET = -3; // horário de Brasília
+
+/** Vazão/potência instantânea: picos às 7h e às 19h, vale de madrugada. */
+function rate(deviceId: string, ms: number): number {
+  const s = specOf.get(deviceId)!;
+  const i = indexOf.get(deviceId)!;
+  const h = ms / H + LOCAL_OFFSET;
+  const shape = 1 + 0.55 * Math.sin((2 * Math.PI * (h - 13)) / 24) + 0.3 * Math.sin((4 * Math.PI * (h - 4)) / 24);
+  const jitter = 0.85 + 0.3 * noise(i, Math.floor(ms / 300_000));
+  const leak = s.leak ? 0.35 : 0;
+  return (s.base ?? 1) * (Math.max(0.08, shape) * jitter + leak);
+}
+
+/** Totalizador: integral analítica da curva (sem ruído) desde uma origem fixa. */
+function totalizer(deviceId: string, ms: number): number {
+  const s = specOf.get(deviceId)!;
+  const i = indexOf.get(deviceId)!;
+  const h = ms / H + LOCAL_OFFSET;
+  const integral =
+    h -
+    ((0.55 * 24) / (2 * Math.PI)) * Math.cos((2 * Math.PI * (h - 13)) / 24) -
+    ((0.3 * 24) / (4 * Math.PI)) * Math.cos((4 * Math.PI * (h - 4)) / 24);
+  const origin = 1_765_000_000_000 / H;
+  return 1500 + i * 731 + (s.base ?? 1) * (integral - origin + (s.leak ? 0.35 * (h - origin) : 0));
+}
+
+/** Nível do reservatório: ciclos de enchimento/consumo; Torre B esvaziando. */
+function level(deviceId: string, ms: number): number {
+  const s = specOf.get(deviceId)!;
+  const i = indexOf.get(deviceId)!;
+  const h = ms / H;
+  const draining = s.name.includes('Torre B');
+  const base = draining ? 16 + 10 * Math.sin((2 * Math.PI * h) / 30 + s.phase!) : 62 + 24 * Math.sin((2 * Math.PI * h) / (9 + i % 4) + s.phase!);
+  return Math.max(0, Math.min(100, base + 1.2 * (noise(i, Math.floor(ms / 60_000)) - 0.5)));
+}
+
+function metricsOf(d: Device): string[] {
+  const s = specOf.get(d.id)!;
+  if (d.kind === 'reservoir') return ['level_percent', 'level_cm', 'battery', 'signal'];
+  if (d.kind === 'gateway') return ['signal', 'temperature'];
+  if (s.utility === 'energy') return ['energy', 'power', 'signal'];
+  return ['volume', 'flow', 'battery', 'signal'];
+}
+
+function unitOf(metric: string, d: Device) {
+  const s = specOf.get(d.id)!;
+  return (
+    ({ volume: 'm3', flow: 'm3/h', energy: 'kWh', power: 'kW', level_percent: '%', level_cm: 'cm', battery: '%', signal: 'dBm', temperature: '°C' } as Record<string, string>)[metric] ??
+    s.unit ??
+    null
+  );
+}
+
+function valueAt(d: Device, metric: string, ms: number): number {
+  const i = indexOf.get(d.id)!;
+  switch (metric) {
+    case 'volume':
+    case 'energy':
+      return Math.round(totalizer(d.id, ms) * 1000) / 1000;
+    case 'flow':
+    case 'power':
+      return Math.round(rate(d.id, ms) * 1000) / 1000;
+    case 'level_percent':
+      return Math.round(level(d.id, ms) * 10) / 10;
+    case 'level_cm':
+      return Math.round(level(d.id, ms) * 2.5);
+    case 'battery':
+      return Math.round(96 - i * 2.7 - ((ms / H) % 720) / 200);
+    case 'signal':
+      return Math.round(-72 - (i % 6) * 4 - 6 * noise(i, Math.floor(ms / 600_000)));
+    case 'temperature':
+      return Math.round((24 + 5 * Math.sin((2 * Math.PI * (ms / H - 15)) / 24)) * 10) / 10;
+    default:
+      return 0;
+  }
+}
+
+/** Instante da "última leitura" do dispositivo (offline para de enviar). */
+function lastTime(d: Device) {
+  const now = Date.now();
+  return d.status === 'offline' ? new Date(d.lastSeenAt!).getTime() : now - (now % 60_000);
+}
+
+function latestOf(d: Device, metric?: string): LatestReading[] {
+  const t = lastTime(d);
+  return metricsOf(d)
+    .filter((m) => !metric || m === metric)
+    .map((m) => ({ deviceId: d.id, metric: m, time: iso(t), value: valueAt(d, m, t), unit: unitOf(m, d) }));
+}
+
+function reservoirState(r: Reservoir) {
+  const d = devices.find((x) => x.id === r.deviceId);
+  if (!d) return { levelPercent: null, volumeLiters: null, status: 'unknown' as const, measuredAt: null };
+  const t = lastTime(d);
+  const lv = Math.round(level(d.id, t) * 10) / 10;
+  return {
+    levelPercent: lv,
+    volumeLiters: Math.round((lv / 100) * r.capacityLiters),
+    status: lv < r.minLevelPercent ? ('low' as const) : lv > r.maxLevelPercent ? ('high' as const) : ('normal' as const),
+    measuredAt: iso(t),
+  };
+}
+
+const BUCKET_MS: Record<Bucket, number> = {
+  '5 minutes': 300_000,
+  '15 minutes': 900_000,
+  '1 hour': H,
+  '1 day': 24 * H,
+  '1 week': 7 * 24 * H,
+  '1 month': 30 * 24 * H,
+};
+
+function series(d: Device, metric: string, from: number, to: number, bucket: Bucket) {
+  const step = BUCKET_MS[bucket];
+  const end = Math.min(to, lastTime(d));
+  const out = [];
+  for (let t = Math.floor(from / step) * step; t < end && out.length < 800; t += step) {
+    const samples = [0, 0.25, 0.5, 0.75, 0.999].map((f) => valueAt(d, metric, Math.min(end, t + f * step)));
+    out.push({
+      time: iso(t),
+      avg: samples.reduce((a, b) => a + b, 0) / samples.length,
+      min: Math.min(...samples),
+      max: Math.max(...samples),
+      last: samples[samples.length - 1],
+      count: Math.max(1, Math.round(step / 60_000)),
+    });
+  }
+  return out;
+}
+
+function raw(d: Device, from: number, to: number, metric?: string) {
+  const out = [];
+  const end = Math.min(to, lastTime(d));
+  for (let t = end - (end % 300_000); t >= from && out.length < 400; t -= 300_000) {
+    for (const m of metricsOf(d)) if (!metric || m === metric) out.push({ time: iso(t), metric: m, value: valueAt(d, m, t), unit: unitOf(m, d) });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- alertas
+const rules: AlertRule[] = [
+  { id: uid(500), name: 'Reservatório abaixo de 20%', deviceId: null, deviceKind: 'reservoir', metric: 'level_percent', condition: 'lt', threshold: 20, severity: 'critical', autoResolve: true, notify: { emails: ['operacao@sigmapi.com.br'] }, enabled: true },
+  { id: uid(501), name: 'Reservatório acima de 95% (transbordo)', deviceId: null, deviceKind: 'reservoir', metric: 'level_percent', condition: 'gt', threshold: 95, severity: 'warning', autoResolve: true, notify: {}, enabled: true },
+  { id: uid(502), name: 'Dispositivo sem comunicação há 1 hora', deviceId: null, deviceKind: null, metric: 'volume', condition: 'no_data', threshold: 3600, severity: 'warning', autoResolve: true, notify: { emails: ['campo@sigmapi.com.br'] }, enabled: true },
+  { id: uid(503), name: 'Bateria baixa', deviceId: null, deviceKind: null, metric: 'battery', condition: 'lt', threshold: 25, severity: 'info', autoResolve: true, notify: {}, enabled: true },
+  { id: uid(504), name: 'Vazão alta no macromedidor Pinheiros', deviceId: uid(108), deviceKind: null, metric: 'flow', condition: 'gt', threshold: 90, severity: 'critical', autoResolve: false, notify: { webhookUrls: ['https://erp.exemplo.com.br/webhooks/sigmapi'] }, enabled: true },
+];
+
+let alertSeq = 600;
+const alerts: Alert[] = [
+  { id: uid(alertSeq++), ruleId: uid(500), deviceId: uid(115), severity: 'critical', status: 'open', message: 'Caixa superior · Torre B: nível 14,8% (mínimo 20%)', value: 14.8, triggeredAt: iso(Date.now() - 26 * 60_000) },
+  { id: uid(alertSeq++), ruleId: uid(502), deviceId: uid(106), severity: 'warning', status: 'open', message: 'Hidrômetro Bloco 2 · Vila Mariana sem comunicação há 7 h', value: null, triggeredAt: iso(Date.now() - 6 * H) },
+  { id: uid(alertSeq++), ruleId: null, source: 'provider', code: 'LEAKAGE', deviceId: uid(101), severity: 'warning', status: 'acknowledged', message: 'GroupLink: vazamento detectado no Apto 102', value: 0.36, triggeredAt: iso(Date.now() - 9 * H), acknowledgedAt: iso(Date.now() - 8 * H), acknowledgedBy: 'Equipe de campo' },
+  { id: uid(alertSeq++), ruleId: uid(503), deviceId: uid(113), severity: 'info', status: 'open', message: 'Hidrômetro processo · Planta SA: bateria em 23%', value: 23, triggeredAt: iso(Date.now() - 3 * H) },
+  { id: uid(alertSeq++), ruleId: uid(501), deviceId: uid(118), severity: 'warning', status: 'resolved', message: 'Reservatório R1 · Setor Pinheiros: nível 96,1% (máximo 95%)', value: 96.1, triggeredAt: iso(Date.now() - 20 * H), resolvedAt: iso(Date.now() - 19 * H) },
+  { id: uid(alertSeq++), ruleId: uid(504), deviceId: uid(108), severity: 'critical', status: 'resolved', message: 'Macromedidor DMC Pinheiros: vazão 97,4 m³/h (limite 90)', value: 97.4, triggeredAt: iso(Date.now() - 30 * H), resolvedAt: iso(Date.now() - 29 * H), acknowledgedBy: 'Giulia' },
+  { id: uid(alertSeq++), ruleId: uid(500), deviceId: uid(115), severity: 'critical', status: 'resolved', message: 'Caixa superior · Torre B: nível 18,2% (mínimo 20%)', value: 18.2, triggeredAt: iso(Date.now() - 50 * H), resolvedAt: iso(Date.now() - 47 * H) },
+];
+
+// ---------------------------------------------------------------- integrações e usuários
+const apiKeys: ApiKey[] = [
+  { id: uid(700), name: 'ERP financeiro', prefix: 'sk_sigmapi_x8Qa', scopes: ['devices:read', 'readings:read', 'reports:read'], enabled: true, expiresAt: null, lastUsedAt: iso(Date.now() - 4 * 60_000), createdAt: iso(Date.now() - 15 * 24 * H) },
+  { id: uid(701), name: 'App do síndico', prefix: 'sk_sigmapi_Lm2c', scopes: ['devices:read', 'alerts:read', 'realtime'], enabled: true, expiresAt: null, lastUsedAt: iso(Date.now() - 2 * H), createdAt: iso(Date.now() - 9 * 24 * H) },
+];
+const webhooks: WebhookSub[] = [
+  { id: uid(800), name: 'Faturamento', url: 'https://faturamento.exemplo.com.br/hooks/sigmapi', events: ['readings.ingested'], enabled: true, lastStatus: '200', lastDeliveryAt: iso(Date.now() - 50_000) },
+  { id: uid(801), name: 'Central de chamados', url: 'https://chamados.exemplo.com.br/api/sigmapi', events: ['alert.opened', 'alert.updated'], enabled: true, lastStatus: '200', lastDeliveryAt: iso(Date.now() - 26 * 60_000) },
+];
+const users: User[] = [
+  { id: uid(900), name: 'Giulia', email: 'giulia@sigmapi.com.br', role: 'admin', active: true, lastLoginAt: iso(Date.now()), createdAt: iso(Date.now() - 40 * 24 * H) },
+  { id: uid(901), name: 'Central de Operações', email: 'operacao@sigmapi.com.br', role: 'operator', active: true, lastLoginAt: iso(Date.now() - 3 * H), createdAt: iso(Date.now() - 30 * 24 * H) },
+  { id: uid(902), name: 'Diretoria', email: 'diretoria@sigmapi.com.br', role: 'viewer', active: true, lastLoginAt: iso(Date.now() - 2 * 24 * H), createdAt: iso(Date.now() - 30 * 24 * H) },
+];
+const demoUser = { id: users[0].id, name: users[0].name, email: users[0].email, role: 'admin' as const };
+
+// ---------------------------------------------------------------- relatórios
+function startOfLocalDay(ms: number, daysAgo = 0) {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime() - daysAgo * 24 * H;
+}
+
+function consumptionReport(q: URLSearchParams) {
+  const to = q.get('to') ? Date.parse(q.get('to')!) : Date.now();
+  const from = q.get('from') ? Date.parse(q.get('from')!) : to - 24 * H;
+  const bucket = (q.get('bucket') as Bucket) ?? '1 day';
+  const step = BUCKET_MS[bucket];
+  const group = q.get('group');
+  const list = meters.filter((m) => !group || m.groupName === group);
+  const rows: Record<string, string | number | null>[] = [];
+  const totals = list.map((m) => {
+    const d = devices.find((x) => x.id === m.deviceId)!;
+    const end = Math.min(to, lastTime(d));
+    let total = 0;
+    for (let t = Math.floor(from / step) * step; t < end; t += step) {
+      const a = Math.max(t, from);
+      const b = Math.min(t + step, end);
+      if (b <= a) continue;
+      const c = totalizer(d.id, b) - totalizer(d.id, a);
+      total += c;
+      rows.push({ medidor: m.code, nome: m.name, unidade_consumidora: m.consumerUnit, grupo: m.groupName, periodo: iso(t), consumo: round(c), leitura: round(totalizer(d.id, b)), unidade: m.unit });
+    }
+    return { meterId: m.id, code: m.code, name: m.name, total: round(total), unit: m.unit };
+  });
+  return { period: { from: iso(from), to: iso(to), bucket }, totals, rows };
+}
+
+function reservoirReport(q: URLSearchParams) {
+  const to = q.get('to') ? Date.parse(q.get('to')!) : Date.now();
+  const from = q.get('from') ? Date.parse(q.get('from')!) : to - 24 * H;
+  const bucket = (q.get('bucket') as Bucket) ?? '1 day';
+  const rows: Record<string, string | number | null>[] = [];
+  for (const r of reservoirs) {
+    const d = devices.find((x) => x.id === r.deviceId)!;
+    for (const p of series(d, 'level_percent', from, to, bucket)) {
+      rows.push({ reservatorio: r.name, grupo: r.groupName, periodo: p.time, nivel_min_pct: round(p.min), nivel_medio_pct: round(p.avg), nivel_max_pct: round(p.max), abaixo_do_minimo: p.min < r.minLevelPercent ? 'sim' : 'não' });
+    }
+  }
+  return { period: { from: iso(from), to: iso(to), bucket }, rows };
+}
+
+function alertsReport() {
+  const map = new Map<string, { regra: string; severidade: string; status: string; quantidade: number; duracao_media_min: number }>();
+  for (const a of alerts) {
+    const rule = rules.find((r) => r.id === a.ruleId)?.name ?? 'Insight automático';
+    const key = `${rule}|${a.severity}|${a.status}`;
+    const dur = ((a.resolvedAt ? Date.parse(a.resolvedAt) : Date.now()) - Date.parse(a.triggeredAt)) / 60_000;
+    const cur = map.get(key) ?? { regra: rule, severidade: a.severity, status: a.status, quantidade: 0, duracao_media_min: 0 };
+    cur.duracao_media_min = round((cur.duracao_media_min * cur.quantidade + dur) / (cur.quantidade + 1), 1);
+    cur.quantidade++;
+    map.set(key, cur);
+  }
+  return { period: { from: iso(Date.now() - 24 * H), to: iso(Date.now()) }, rows: [...map.values()] };
+}
+
+function toCsv(rows: Record<string, unknown>[]) {
+  if (!rows.length) return '﻿';
+  const headers = Object.keys(rows[0]);
+  const esc = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'number' ? String(v).replace('.', ',') : String(v));
+  return '﻿' + [headers.join(';'), ...rows.map((r) => headers.map((h) => esc(r[h])).join(';'))].join('\n');
+}
+
+const round = (n: number, d = 3) => Math.round(n * 10 ** d) / 10 ** d;
+
+// ---------------------------------------------------------------- insights
+function overview() {
+  const now = Date.now();
+  const counts = new Map<string, number>();
+  for (const d of devices) counts.set(`${d.kind}|${d.status}`, (counts.get(`${d.kind}|${d.status}`) ?? 0) + 1);
+  const sev = new Map<string, number>();
+  for (const a of alerts) if (a.status !== 'resolved') sev.set(a.severity, (sev.get(a.severity) ?? 0) + 1);
+  const water = meters.filter((m) => m.utility === 'water');
+  const sum = (a: number, b: number) =>
+    water.reduce((s, m) => {
+      const d = devices.find((x) => x.id === m.deviceId)!;
+      const end = Math.min(b, lastTime(d));
+      return s + Math.max(0, totalizer(d.id, end) - totalizer(d.id, a));
+    }, 0);
+  const today = sum(startOfLocalDay(now), now);
+  const yesterday = sum(startOfLocalDay(now, 1), now - 24 * H) * 1.06;
+  return {
+    generatedAt: iso(now),
+    devices: [...counts].map(([k, total]) => ({ kind: k.split('|')[0], status: k.split('|')[1], total })),
+    openAlerts: [...sev].map(([severity, total]) => ({ severity, total })),
+    ingestion: { last_hour: devices.filter((d) => d.status === 'online').length * 60 * 3, devices_reporting: devices.filter((d) => d.status === 'online').length },
+    consumption: { todayUntilNow: round(today), yesterdaySamePeriod: round(yesterday), variationPercent: round(((today - yesterday) / yesterday) * 100, 1) },
+  };
+}
+
+function forecast() {
+  return reservoirs.map((r) => {
+    const d = devices.find((x) => x.id === r.deviceId)!;
+    const t = lastTime(d);
+    const lv = level(d.id, t);
+    const slope = (level(d.id, t) - level(d.id, t - 2 * H)) / 2;
+    const falling = slope < -0.05;
+    return {
+      reservoirId: r.id,
+      name: r.name,
+      levelPercent: round(lv, 1),
+      trendPercentPerHour: round(slope, 2),
+      trendLitersPerHour: Math.round((slope / 100) * r.capacityLiters),
+      hoursToMinimum: falling && lv > r.minLevelPercent ? round((lv - r.minLevelPercent) / -slope, 1) : null,
+      hoursToEmpty: falling ? round(lv / -slope, 1) : null,
+      status: falling ? 'esvaziando' : slope > 0.05 ? 'enchendo' : 'estavel',
+    };
+  });
+}
+
+const leaks = () => [
+  { meterId: meters[1].id, code: meters[1].code, name: meters[1].name, consumerUnit: meters[1].consumerUnit, minNightHourly: 0.0081, estimatedDailyLoss: 0.194, unit: 'm3', nightsAnalyzed: 3 },
+  { meterId: meters[7].id, code: meters[7].code, name: meters[7].name, consumerUnit: meters[7].consumerUnit, minNightHourly: 0.0042, estimatedDailyLoss: 0.101, unit: 'm3', nightsAnalyzed: 3 },
+];
+const anomalies = () => [
+  { meterId: meters[4].id, code: meters[4].code, name: meters[4].name, today: 31.4, baseline: 19.2, ratio: 1.64, type: 'acima_do_normal', unit: 'm3' },
+  { meterId: meters[12].id, code: meters[12].code, name: meters[12].name, today: 41.8, baseline: 151.3, ratio: 0.28, type: 'abaixo_do_normal', unit: 'm3' },
+];
+
+// ---------------------------------------------------------------- roteador
+type Handler = (m: RegExpMatchArray, q: URLSearchParams, body: any) => unknown;
+const routes: [string, RegExp, Handler][] = [];
+const on = (method: string, pattern: string, h: Handler) =>
+  routes.push([method, new RegExp('^' + pattern.replace(/:\w+/g, '([^/]+)') + '$'), h]);
+
+on('GET', '/auth/status', () => ({ needsSetup: false }));
+on('POST', '/auth/login', () => ({ token: 'demo', expiresIn: 43200, user: demoUser }));
+on('POST', '/auth/setup', () => ({ token: 'demo', expiresIn: 43200, user: demoUser }));
+on('GET', '/auth/me', () => demoUser);
+on('POST', '/auth/password', () => ({ ok: true }));
+
+on('GET', '/admin/insights/overview', overview);
+on('GET', '/admin/insights/leaks', leaks);
+on('GET', '/admin/insights/consumption-anomalies', anomalies);
+on('GET', '/admin/insights/reservoir-forecast', forecast);
+
+on('GET', '/admin/devices', (_m, q) => {
+  let list = devices.filter(
+    (d) => (!q.get('kind') || d.kind === q.get('kind')) && (!q.get('status') || d.status === q.get('status')) && (!q.get('connectionId') || d.connectionId === q.get('connectionId')),
+  );
+  const s = q.get('search')?.toLowerCase();
+  if (s) list = list.filter((d) => d.name.toLowerCase().includes(s) || d.externalId.toLowerCase().includes(s));
+  const off = Number(q.get('offset') ?? 0);
+  return { total: list.length, items: list.slice(off, off + Number(q.get('limit') ?? 100)) };
+});
+on('GET', '/admin/devices/:id', (m) => devices.find((d) => d.id === m[1]) ?? notFound());
+on('PATCH', '/admin/devices/:id', (m, _q, b) => Object.assign(devices.find((d) => d.id === m[1]) ?? notFound(), b));
+on('DELETE', '/admin/devices/:id', (m) => void remove(devices, m[1]));
+on('GET', '/admin/readings/latest', (_m, q) => devices.flatMap((d) => latestOf(d, q.get('metric') ?? undefined)));
+on('GET', '/admin/devices/:id/readings/latest', (m) => latestOf(devices.find((d) => d.id === m[1]) ?? notFound()));
+on('GET', '/admin/devices/:id/readings', (m, q) => {
+  const d = devices.find((x) => x.id === m[1]) ?? notFound();
+  const to = q.get('to') ? Date.parse(q.get('to')!) : Date.now();
+  const from = q.get('from') ? Date.parse(q.get('from')!) : to - 24 * H;
+  const metric = q.get('metric') ?? undefined;
+  const bucket = q.get('bucket') as Bucket | null;
+  return bucket && metric ? series(d, metric, from, to, bucket) : raw(d, from, to, metric);
+});
+
+on('GET', '/admin/meters', () => meters);
+on('GET', '/admin/meters/:id', (m) => {
+  const meter = meters.find((x) => x.id === m[1]) ?? notFound();
+  const d = devices.find((x) => x.id === meter.deviceId);
+  return { ...meter, latest: d ? { time: iso(lastTime(d)), value: totalizer(d.id, lastTime(d)), unit: meter.unit } : null };
+});
+on('POST', '/admin/meters', (_m, _q, b) => add(meters, { id: uid(Date.now() % 1e9), deviceId: null, unit: 'm3', utility: 'water', multiplier: 1, active: true, consumerUnit: null, groupName: null, ...b }));
+on('PATCH', '/admin/meters/:id', (m, _q, b) => Object.assign(meters.find((x) => x.id === m[1]) ?? notFound(), b));
+on('DELETE', '/admin/meters/:id', (m) => void remove(meters, m[1]));
+
+on('GET', '/admin/reservoirs', () => reservoirs.map((r) => ({ ...r, state: reservoirState(r) })));
+on('GET', '/admin/reservoirs/:id', (m) => {
+  const r = reservoirs.find((x) => x.id === m[1]) ?? notFound();
+  return { ...r, state: reservoirState(r) };
+});
+on('POST', '/admin/reservoirs', (_m, _q, b) => add(reservoirs, { id: uid(Date.now() % 1e9), deviceId: null, groupName: null, heightCm: null, minLevelPercent: 20, maxLevelPercent: 95, active: true, ...b }));
+on('PATCH', '/admin/reservoirs/:id', (m, _q, b) => Object.assign(reservoirs.find((x) => x.id === m[1]) ?? notFound(), b));
+on('DELETE', '/admin/reservoirs/:id', (m) => void remove(reservoirs, m[1]));
+
+on('GET', '/admin/alerts', (_m, q) => {
+  const list = alerts
+    .filter((a) => (!q.get('status') || a.status === q.get('status')) && (!q.get('severity') || a.severity === q.get('severity')) && (!q.get('deviceId') || a.deviceId === q.get('deviceId')))
+    .sort((a, b) => b.triggeredAt.localeCompare(a.triggeredAt));
+  const off = Number(q.get('offset') ?? 0);
+  return { total: list.length, items: list.slice(off, off + Number(q.get('limit') ?? 100)) };
+});
+on('POST', '/admin/alerts/:id/acknowledge', (m) => {
+  const a = alerts.find((x) => x.id === m[1]) ?? notFound();
+  if (a.status === 'open') Object.assign(a, { status: 'acknowledged', acknowledgedAt: iso(Date.now()), acknowledgedBy: demoUser.name });
+  bus.emit('alert', a);
+  return a;
+});
+on('POST', '/admin/alerts/:id/resolve', (m) => {
+  const a = alerts.find((x) => x.id === m[1]) ?? notFound();
+  Object.assign(a, { status: 'resolved', resolvedAt: iso(Date.now()) });
+  bus.emit('alert', a);
+  return a;
+});
+on('GET', '/admin/alert-rules', () => rules);
+on('POST', '/admin/alert-rules', (_m, _q, b) => add(rules, { id: uid(Date.now() % 1e9), deviceId: null, deviceKind: null, severity: 'warning', autoResolve: true, notify: {}, enabled: true, ...b }));
+on('PATCH', '/admin/alert-rules/:id', (m, _q, b) => Object.assign(rules.find((x) => x.id === m[1]) ?? notFound(), b));
+on('DELETE', '/admin/alert-rules/:id', (m) => void remove(rules, m[1]));
+
+on('GET', '/admin/reports/consumption', (_m, q) => (q.get('format') === 'csv' ? toCsv(consumptionReport(q).rows) : consumptionReport(q)));
+on('GET', '/admin/reports/reservoirs', (_m, q) => (q.get('format') === 'csv' ? toCsv(reservoirReport(q).rows) : reservoirReport(q)));
+on('GET', '/admin/reports/alerts', (_m, q) => (q.get('format') === 'csv' ? toCsv(alertsReport().rows) : alertsReport()));
+
+on('GET', '/admin/providers', () => [
+  { code: 'grouplink', name: 'GroupLink (Dataoris)', pull: true, webhook: true },
+  { code: 'tim', name: 'TIM IoT', pull: true, webhook: true },
+  { code: 'metam', name: 'Metam', pull: true, webhook: true },
+]);
+on('GET', '/admin/connections', () => connections);
+on('POST', '/admin/connections', (_m, _q, b) => add(connections, { id: uid(Date.now() % 1e9), enabled: true, settings: {}, lastSyncAt: null, lastError: null, createdAt: iso(Date.now()), name: b.name, providerCode: b.providerCode }));
+on('PATCH', '/admin/connections/:id', (m, _q, b) => Object.assign(connections.find((x) => x.id === m[1]) ?? notFound(), { name: b.name ?? undefined, enabled: b.enabled ?? true }));
+on('DELETE', '/admin/connections/:id', (m) => void remove(connections, m[1]));
+on('POST', '/admin/connections/:id/test', () => ({ ok: true }));
+on('POST', '/admin/connections/:id/sync', (m) => {
+  const c = connections.find((x) => x.id === m[1]) ?? notFound();
+  c.lastSyncAt = iso(Date.now());
+  c.lastError = null;
+  return { devices: devices.filter((d) => d.connectionId === c.id).length, readings: 42 };
+});
+
+on('GET', '/admin/mqtt/status', () => [{ connectionId: uid(1), connected: true }]);
+on('POST', '/admin/connections/:id/batch/import', (m) => ({ connectionId: m[1], filesFound: 2, filesProcessed: 2, readingsInserted: 1248, alarms: 1, errors: [] }));
+on('GET', '/admin/connections/:id/batch/files', () => [
+  { id: uid(950), fileKey: 'grouplink/leituras/2026-12-09T13-00.parquet', kind: 'readings', rows: 1248, readingsInserted: 1248, alarms: 1, error: null, processedAt: iso(Date.now() - 50 * 60_000) },
+  { id: uid(951), fileKey: 'grouplink/inventario/2026-12-09.csv', kind: 'inventory', rows: 14, readingsInserted: 0, alarms: 0, error: null, processedAt: iso(Date.now() - 3 * H) },
+]);
+on('DELETE', '/admin/connections/:id/batch/files/:fileId', () => undefined);
+on('GET', '/admin/api-keys', () => apiKeys);
+on('POST', '/admin/api-keys', (_m, _q, b) => {
+  const key = 'sk_sigmapi_' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  const apiKey = add(apiKeys, { id: uid(Date.now() % 1e9), name: b.name, scopes: b.scopes, prefix: key.slice(0, 15), enabled: true, expiresAt: b.expiresAt ?? null, lastUsedAt: null, createdAt: iso(Date.now()) });
+  return { key, apiKey };
+});
+on('DELETE', '/admin/api-keys/:id', (m) => {
+  const k = apiKeys.find((x) => x.id === m[1]) ?? notFound();
+  k.enabled = false;
+});
+on('GET', '/admin/webhooks', () => webhooks);
+on('POST', '/admin/webhooks', (_m, _q, b) => ({ ...add(webhooks, { id: uid(Date.now() % 1e9), lastStatus: null, lastDeliveryAt: null, enabled: true, ...b }), secret: 'whsec_' + Math.random().toString(36).slice(2) }));
+on('DELETE', '/admin/webhooks/:id', (m) => void remove(webhooks, m[1]));
+
+on('GET', '/admin/users', () => users);
+on('POST', '/admin/users', (_m, _q, b) => add(users, { id: uid(Date.now() % 1e9), name: b.name, email: b.email, role: b.role ?? 'viewer', active: true, lastLoginAt: null, createdAt: iso(Date.now()) }));
+on('PATCH', '/admin/users/:id', (m, _q, b) => {
+  const { password: _p, ...rest } = b;
+  return Object.assign(users.find((x) => x.id === m[1]) ?? notFound(), rest);
+});
+on('DELETE', '/admin/users/:id', (m) => void remove(users, m[1]));
+
+function notFound(): never {
+  throw Object.assign(new Error('Não encontrado (demonstração)'), { status: 404 });
+}
+function add<T>(list: T[], item: T): T {
+  list.push(item);
+  return item;
+}
+function remove<T extends { id: string }>(list: T[], id: string) {
+  const i = list.findIndex((x) => x.id === id);
+  if (i >= 0) list.splice(i, 1);
+}
+
+export async function demoRequest<T>(method: string, pathWithQuery: string, body?: unknown): Promise<T> {
+  await new Promise((r) => setTimeout(r, 120 + Math.random() * 180));
+  const [path, query = ''] = pathWithQuery.split('?');
+  for (const [m, re, h] of routes) {
+    if (m !== method) continue;
+    const match = path.match(re);
+    if (match) return JSON.parse(JSON.stringify(h(match, new URLSearchParams(query), body ?? {}) ?? null)) as T;
+  }
+  throw Object.assign(new Error(`Rota não simulada: ${method} ${path}`), { status: 404 });
+}
+
+// ---------------------------------------------------------------- tempo real simulado
+type Listener = (payload: any) => void;
+const listeners = new Map<string, Set<Listener>>();
+export const bus = {
+  on(evt: string, fn: Listener) {
+    if (!listeners.has(evt)) listeners.set(evt, new Set());
+    listeners.get(evt)!.add(fn);
+    return () => listeners.get(evt)!.delete(fn);
+  },
+  emit(evt: string, payload: unknown) {
+    listeners.get(evt)?.forEach((fn) => fn(payload));
+  },
+};
+
+let started = false;
+/** Emite leituras a cada ~1,5 s e, de vez em quando, abre um alerta. */
+export function startDemoStream() {
+  if (started) return;
+  started = true;
+  let tick = 0;
+  setInterval(() => {
+    tick++;
+    const online = devices.filter((d) => d.status === 'online');
+    for (let k = 0; k < 2; k++) {
+      const d = online[Math.floor(Math.random() * online.length)];
+      const now = Date.now();
+      d.lastSeenAt = iso(now);
+      for (const m of metricsOf(d).slice(0, 2)) bus.emit('reading', { deviceId: d.id, time: iso(now), metric: m, value: valueAt(d, m, now), unit: unitOf(m, d) });
+    }
+    if (tick % 40 === 0) {
+      const r = reservoirs[Math.floor(Math.random() * reservoirs.length)];
+      const a: Alert = {
+        id: uid(alertSeq++),
+        ruleId: uid(501),
+        deviceId: r.deviceId!,
+        severity: 'warning',
+        status: 'open',
+        message: `${r.name}: variação brusca de nível (−8% em 10 min)`,
+        value: null,
+        triggeredAt: iso(Date.now()),
+      };
+      alerts.unshift(a);
+      bus.emit('alert', a);
+    }
+  }, 1500);
+}

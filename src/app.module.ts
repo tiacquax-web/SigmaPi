@@ -6,6 +6,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import configuration from './config/configuration.js';
 import { buildDataSourceOptions, DbEnv } from './database/typeorm.config.js';
 import { AlertsModule } from './modules/alerts/alerts.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
 import { ApiKeysModule } from './modules/api-keys/api-keys.module.js';
 import { DevicesModule } from './modules/devices/devices.module.js';
 import { HealthModule } from './modules/health/health.module.js';
@@ -28,6 +29,7 @@ import { ReservoirsModule } from './modules/reservoirs/reservoirs.module.js';
     }),
     EventEmitterModule.forRoot({ wildcard: false, maxListeners: 50 }),
     ScheduleModule.forRoot(),
+    AuthModule,
     HealthModule,
     ProvidersModule,
     DevicesModule,

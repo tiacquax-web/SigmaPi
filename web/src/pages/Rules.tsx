@@ -1,0 +1,258 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BellPlus, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { DevicePicker } from '../components/DevicePicker';
+import { Card, Empty, Field, Modal, PageHeader, SeverityBadge, Spinner, Tag, Toggle, useToast } from '../components/ui';
+import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { conditionLabel, kindLabel, metricLabel, metricName, metricUnit, num } from '../lib/format';
+import { useDeviceIndex } from '../lib/queries';
+import type { AlertCondition, AlertRule, DeviceKind, Severity } from '../lib/types';
+
+const TEMPLATES: { label: string; rule: Partial<AlertRule> }[] = [
+  { label: 'Reservatório abaixo do mínimo', rule: { name: 'Reservatório abaixo de 20%', deviceKind: 'reservoir', metric: 'level_percent', condition: 'lt', threshold: 20, severity: 'critical' } },
+  { label: 'Risco de transbordo', rule: { name: 'Reservatório acima de 95%', deviceKind: 'reservoir', metric: 'level_percent', condition: 'gt', threshold: 95, severity: 'warning' } },
+  { label: 'Sem comunicação', rule: { name: 'Sem comunicação há 1 hora', deviceKind: 'meter', metric: 'volume', condition: 'no_data', threshold: 3600, severity: 'warning' } },
+  { label: 'Vazão alta', rule: { name: 'Vazão acima do limite', deviceKind: 'meter', metric: 'flow', condition: 'gt', threshold: 10, severity: 'warning' } },
+  { label: 'Bateria baixa', rule: { name: 'Bateria abaixo de 25%', metric: 'battery', condition: 'lt', threshold: 25, severity: 'info' } },
+];
+
+export function RulesPage() {
+  const { data, isLoading } = useQuery({ queryKey: ['rules'], queryFn: () => api.get<AlertRule[]>('/admin/alert-rules') });
+  const devices = useDeviceIndex();
+  const { can } = useAuth();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [editing, setEditing] = useState<Partial<AlertRule> | null>(null);
+  const toggle = useMutation({
+    mutationFn: (r: AlertRule) => api.patch(`/admin/alert-rules/${r.id}`, { enabled: !r.enabled }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['rules'] }),
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+  const admin = can('admin');
+
+  return (
+    <>
+      <PageHeader
+        title="Regras de alerta"
+        subtitle="Defina quando o SigmaPi deve abrir um alerta e quem avisar. Uma regra vale para um dispositivo ou para todos de um tipo."
+        actions={
+          admin && (
+            <button className="btn btn-primary" onClick={() => setEditing({})}>
+              <Plus size={15} /> Nova regra
+            </button>
+          )
+        }
+      />
+      {admin && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-ink-3">Começar de um modelo:</span>
+          {TEMPLATES.map((t) => (
+            <button key={t.label} className="btn h-8 px-2.5 text-xs" onClick={() => setEditing(t.rule)}>
+              <BellPlus size={13} /> {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <Card bodyClass="p-0">
+        {isLoading ? (
+          <Spinner />
+        ) : !data?.length ? (
+          <Empty title="Nenhuma regra ainda">Use um dos modelos acima para começar.</Empty>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Regra</th>
+                  <th>Condição</th>
+                  <th>Vale para</th>
+                  <th>Severidade</th>
+                  <th>Avisar</th>
+                  <th>Ativa</th>
+                  {admin && <th />}
+                </tr>
+              </thead>
+              <tbody>
+                {data.map((r) => (
+                  <tr key={r.id}>
+                    <td className="font-medium">{r.name}</td>
+                    <td className="text-ink-2">
+                      {r.condition === 'no_data' ? `Sem leitura de ${metricName(r.metric).toLowerCase()} por ${num(r.threshold / 60, 0)} min` : `${metricName(r.metric)} ${conditionLabel[r.condition]} ${num(r.threshold, 2)} ${metricUnit[r.metric] ?? ''}`}
+                    </td>
+                    <td>{r.deviceId ? devices.get(r.deviceId)?.name ?? 'Dispositivo' : r.deviceKind ? `Todos: ${kindLabel[r.deviceKind]}` : 'Todos os dispositivos'}</td>
+                    <td>
+                      <SeverityBadge severity={r.severity} />
+                    </td>
+                    <td className="text-xs text-ink-2">
+                      {[...(r.notify.emails ?? []), ...(r.notify.webhookUrls ?? []).map(() => 'webhook')].join(', ') || <span className="text-ink-3">só no painel</span>}
+                    </td>
+                    <td>
+                      <Toggle checked={r.enabled} disabled={!admin} onChange={() => toggle.mutate(r)} />
+                    </td>
+                    {admin && (
+                      <td className="text-right">
+                        <button className="btn btn-ghost p-1.5" onClick={() => setEditing(r)}>
+                          <Pencil size={14} />
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      {editing && <RuleForm rule={editing} onClose={() => setEditing(null)} />}
+    </>
+  );
+}
+
+function RuleForm({ rule, onClose }: { rule: Partial<AlertRule>; onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [scope, setScope] = useState<'kind' | 'device'>(rule.deviceId ? 'device' : 'kind');
+  const [f, setF] = useState({
+    name: rule.name ?? '',
+    deviceId: rule.deviceId ?? '',
+    deviceKind: (rule.deviceKind ?? '') as DeviceKind | '',
+    metric: rule.metric ?? 'level_percent',
+    condition: (rule.condition ?? 'lt') as AlertCondition,
+    threshold: String(rule.threshold ?? ''),
+    severity: (rule.severity ?? 'warning') as Severity,
+    autoResolve: rule.autoResolve ?? true,
+    enabled: rule.enabled ?? true,
+    emails: (rule.notify?.emails ?? []).join(', '),
+    webhooks: (rule.notify?.webhookUrls ?? []).join(', '),
+  });
+  const set = <K extends keyof typeof f>(k: K) => (v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
+  const list = (s: string) => s.split(/[,\s;]+/).map((x) => x.trim()).filter(Boolean);
+  const body = () => ({
+    name: f.name,
+    deviceId: scope === 'device' ? f.deviceId || undefined : undefined,
+    deviceKind: scope === 'kind' && f.deviceKind ? f.deviceKind : undefined,
+    metric: f.metric,
+    condition: f.condition,
+    threshold: Number(f.threshold.replace(',', '.')),
+    severity: f.severity,
+    autoResolve: f.autoResolve,
+    enabled: f.enabled,
+    notify: { emails: list(f.emails), webhookUrls: list(f.webhooks) },
+  });
+  const done = (m: string) => {
+    void qc.invalidateQueries({ queryKey: ['rules'] });
+    toast(m);
+    onClose();
+  };
+  const save = useMutation({
+    mutationFn: () => (rule.id ? api.patch(`/admin/alert-rules/${rule.id}`, body()) : api.post('/admin/alert-rules', body())),
+    onSuccess: () => done(rule.id ? 'Regra atualizada' : 'Regra criada'),
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+  const del = useMutation({ mutationFn: () => api.del(`/admin/alert-rules/${rule.id}`), onSuccess: () => done('Regra excluída') });
+
+  return (
+    <Modal
+      title={rule.id ? 'Editar regra' : 'Nova regra de alerta'}
+      open
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          {rule.id && (
+            <button className="btn btn-danger mr-auto" onClick={() => confirm('Excluir esta regra?') && del.mutate()}>
+              <Trash2 size={14} /> Excluir
+            </button>
+          )}
+          <button className="btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button className="btn btn-primary" disabled={!f.name || f.threshold === '' || save.isPending} onClick={() => save.mutate()}>
+            Salvar
+          </button>
+        </>
+      }
+    >
+      <Field label="Nome da regra">
+        <input className="input" value={f.name} onChange={(e) => set('name')(e.target.value)} />
+      </Field>
+      <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-3">
+        <Field label="Métrica">
+          <select className="input" value={f.metric} onChange={(e) => set('metric')(e.target.value)}>
+            {Object.entries(metricLabel).map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Condição">
+          <select className="input" value={f.condition} onChange={(e) => set('condition')(e.target.value as AlertCondition)}>
+            {Object.entries(conditionLabel).map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={f.condition === 'no_data' ? 'Tempo sem dados (segundos)' : `Valor (${metricUnit[f.metric] ?? ''})`}>
+          <input className="input" value={f.threshold} onChange={(e) => set('threshold')(e.target.value)} />
+        </Field>
+      </div>
+      <Field label="Vale para">
+        <div className="mb-2 flex gap-4 text-sm">
+          <label className="flex items-center gap-1.5">
+            <input type="radio" checked={scope === 'kind'} onChange={() => setScope('kind')} /> Todos de um tipo
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input type="radio" checked={scope === 'device'} onChange={() => setScope('device')} /> Um dispositivo
+          </label>
+        </div>
+        {scope === 'kind' ? (
+          <select className="input" value={f.deviceKind} onChange={(e) => set('deviceKind')(e.target.value as DeviceKind | '')}>
+            <option value="">Todos os dispositivos</option>
+            {Object.entries(kindLabel).map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <DevicePicker value={f.deviceId} onChange={set('deviceId')} />
+        )}
+      </Field>
+      <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-3">
+        <Field label="Severidade">
+          <select className="input" value={f.severity} onChange={(e) => set('severity')(e.target.value as Severity)}>
+            <option value="critical">Crítico</option>
+            <option value="warning">Atenção</option>
+            <option value="info">Informativo</option>
+          </select>
+        </Field>
+        <Field label="Resolver sozinho">
+          <div className="pt-1.5">
+            <Toggle checked={f.autoResolve} onChange={set('autoResolve')} />
+          </div>
+        </Field>
+        <Field label="Ativa">
+          <div className="pt-1.5">
+            <Toggle checked={f.enabled} onChange={set('enabled')} />
+          </div>
+        </Field>
+      </div>
+      <Field label="Avisar por e-mail" hint="Separe vários e-mails por vírgula.">
+        <input className="input" value={f.emails} onChange={(e) => set('emails')(e.target.value)} placeholder="operacao@empresa.com.br" />
+      </Field>
+      <Field label="Avisar por webhook (URLs)" hint="O SigmaPi envia um POST com o alerta para cada URL.">
+        <input className="input" value={f.webhooks} onChange={(e) => set('webhooks')(e.target.value)} placeholder="https://..." />
+      </Field>
+      <div className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">
+        <Tag tone="accent">Prévia</Tag>{' '}
+        {f.condition === 'no_data'
+          ? `Abrir alerta quando ficar ${num(Number(f.threshold || 0) / 60, 0)} min sem leitura de ${metricName(f.metric).toLowerCase()}.`
+          : `Abrir alerta quando ${metricName(f.metric).toLowerCase()} for ${conditionLabel[f.condition]} ${f.threshold || '?'} ${metricUnit[f.metric] ?? ''}.`}
+      </div>
+    </Modal>
+  );
+}

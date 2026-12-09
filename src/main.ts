@@ -1,12 +1,16 @@
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { NextFunction, Request, Response } from 'express';
+import { existsSync } from 'fs';
+import { join, resolve } from 'path';
 import { AppModule } from './app.module.js';
 
 async function bootstrap() {
   // rawBody: necessário para validar assinaturas HMAC de webhooks dos provedores.
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   app.setGlobalPrefix('api');
   app.enableCors();
   app.enableShutdownHooks();
@@ -21,12 +25,35 @@ async function bootstrap() {
     .setVersion('0.1.0')
     .addApiKey({ type: 'apiKey', in: 'header', name: 'x-admin-key' }, 'admin-key')
     .addApiKey({ type: 'apiKey', in: 'header', name: 'x-api-key' }, 'api-key')
+    .addBearerAuth()
     .build();
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, swagger));
+
+  serveWebPanel(app, app.get(ConfigService).get<string>('webDist'));
 
   const port = app.get(ConfigService).get<number>('port') ?? 3000;
   await app.listen(port);
   Logger.log(`SigmaPi rodando em http://localhost:${port} (docs em /docs)`, 'Bootstrap');
+}
+
+/**
+ * Serve o painel web (build do Vite em web/dist) na raiz, com fallback de SPA:
+ * qualquer GET fora de /api, /docs e /socket.io devolve o index.html.
+ */
+function serveWebPanel(app: NestExpressApplication, configured?: string) {
+  const dir = resolve(configured || join(process.cwd(), 'web', 'dist'));
+  const index = join(dir, 'index.html');
+  if (!existsSync(index)) {
+    Logger.warn(`Painel web não encontrado em ${dir} (rode "npm run build:web")`, 'Bootstrap');
+    return;
+  }
+  app.useStaticAssets(dir, { index: false, maxAge: '1h' });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== 'GET' || /^\/(api|docs|socket\.io|realtime)(\/|$)/.test(req.path)) return next();
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(index);
+  });
+  Logger.log(`Painel web servido de ${dir}`, 'Bootstrap');
 }
 
 void bootstrap();

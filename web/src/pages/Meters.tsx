@@ -1,0 +1,234 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Gauge, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { DevicePicker } from '../components/DevicePicker';
+import { Empty, Field, Modal, PageHeader, Spinner, StatusPill, Tag, Toggle, useToast } from '../components/ui';
+import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { ago, num, utilityLabel } from '../lib/format';
+import { latestIndex, useDeviceIndex, useFleetLatest, useMeters } from '../lib/queries';
+import type { ConsumptionReport, Meter } from '../lib/types';
+
+function startOfToday() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.toISOString();
+}
+
+export function MetersPage() {
+  const { data: meters, isLoading } = useMeters();
+  const { data: latest } = useFleetLatest();
+  const { data: today } = useQuery({
+    queryKey: ['consumption-today-day'],
+    queryFn: () => api.get<ConsumptionReport>('/admin/reports/consumption', { from: startOfToday(), bucket: '1 day' }),
+    refetchInterval: 120_000,
+  });
+  const devices = useDeviceIndex();
+  const { can } = useAuth();
+  const navigate = useNavigate();
+  const [group, setGroup] = useState('');
+  const [q, setQ] = useState('');
+  const [editing, setEditing] = useState<Partial<Meter> | null>(null);
+  const li = latestIndex(latest);
+  const todayBy = new Map((today?.totals ?? []).map((t) => [t.meterId, t.total]));
+  const groups = [...new Set((meters ?? []).map((m) => m.groupName).filter(Boolean))] as string[];
+
+  const list = useMemo(
+    () => (meters ?? []).filter((m) => (!group || m.groupName === group) && (!q || `${m.code} ${m.name} ${m.consumerUnit ?? ''}`.toLowerCase().includes(q.toLowerCase()))),
+    [meters, group, q],
+  );
+
+  return (
+    <>
+      <PageHeader
+        title="Medidores"
+        subtitle="Hidrômetros, medidores de energia e de gás, com leitura atual e consumo do dia."
+        actions={
+          can('admin') && (
+            <button className="btn btn-primary" onClick={() => setEditing({})}>
+              <Plus size={15} /> Novo medidor
+            </button>
+          )
+        }
+      />
+      <div className="card">
+        <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
+          <input className="input h-9 max-w-xs" placeholder="Código, nome ou unidade" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select className="input h-9 max-w-[260px]" value={group} onChange={(e) => setGroup(e.target.value)}>
+            <option value="">Todos os grupos</option>
+            {groups.map((g) => (
+              <option key={g}>{g}</option>
+            ))}
+          </select>
+          <span className="ml-auto text-xs text-ink-3">{list.length} medidores</span>
+        </div>
+        {isLoading ? (
+          <Spinner />
+        ) : !list.length ? (
+          <Empty icon={<Gauge size={28} />} title="Nenhum medidor cadastrado">
+            Cadastre os medidores e associe cada um ao dispositivo de telemetria que envia as leituras.
+          </Empty>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Medidor</th>
+                  <th>Tipo</th>
+                  <th>Grupo</th>
+                  <th className="text-right">Leitura atual</th>
+                  <th className="text-right">Vazão / potência</th>
+                  <th className="text-right">Consumo hoje</th>
+                  <th>Comunicação</th>
+                  {can('admin') && <th />}
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((m) => {
+                  const d = m.deviceId ? devices.get(m.deviceId) : undefined;
+                  const tot = li.get(`${m.deviceId}|volume`) ?? li.get(`${m.deviceId}|energy`);
+                  const rate = li.get(`${m.deviceId}|flow`) ?? li.get(`${m.deviceId}|power`);
+                  return (
+                    <tr key={m.id} className={m.deviceId ? 'clickable' : ''} onClick={() => m.deviceId && navigate(`/dispositivos/${m.deviceId}`)}>
+                      <td>
+                        <div className="font-medium">{m.code}</div>
+                        <div className="text-xs text-ink-3">
+                          {m.name}
+                          {m.consumerUnit && !m.name.includes(m.consumerUnit) ? ` · ${m.consumerUnit}` : ''}
+                        </div>
+                      </td>
+                      <td>
+                        <Tag tone={m.utility === 'water' ? 'accent' : 'muted'}>{utilityLabel[m.utility]}</Tag>
+                      </td>
+                      <td className="text-ink-2">{m.groupName ?? '—'}</td>
+                      <td className="tabular text-right">
+                        {tot ? num(tot.value * m.multiplier, 1) : '—'} <span className="text-xs text-ink-3">{m.unit === 'm3' ? 'm³' : m.unit}</span>
+                      </td>
+                      <td className="tabular text-right">
+                        {rate ? num(rate.value, 2) : '—'} <span className="text-xs text-ink-3">{rate?.metric === 'power' ? 'kW' : 'm³/h'}</span>
+                      </td>
+                      <td className="tabular text-right font-medium">
+                        {todayBy.has(m.id) ? num(todayBy.get(m.id), 2) : '—'} <span className="text-xs font-normal text-ink-3">{m.unit === 'm3' ? 'm³' : m.unit}</span>
+                      </td>
+                      <td className="whitespace-nowrap">{d ? <div className="flex items-center gap-2"><StatusPill status={d.status} /><span className="text-xs text-ink-3">{ago(d.lastSeenAt)}</span></div> : <span className="text-xs text-ink-3">Sem dispositivo</span>}</td>
+                      {can('admin') && (
+                        <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                          <button className="btn btn-ghost p-1.5" title="Editar" onClick={() => setEditing(m)}>
+                            <Pencil size={14} />
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      {editing && <MeterForm meter={editing} onClose={() => setEditing(null)} />}
+    </>
+  );
+}
+
+function MeterForm({ meter, onClose }: { meter: Partial<Meter>; onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [f, setF] = useState({
+    code: meter.code ?? '',
+    name: meter.name ?? '',
+    deviceId: meter.deviceId ?? '',
+    utility: meter.utility ?? 'water',
+    unit: meter.unit ?? 'm3',
+    consumerUnit: meter.consumerUnit ?? '',
+    groupName: meter.groupName ?? '',
+    multiplier: String(meter.multiplier ?? 1),
+    active: meter.active ?? true,
+  });
+  const set = (k: keyof typeof f) => (v: string | boolean) => setF((s) => ({ ...s, [k]: v }));
+  const body = () => ({
+    code: f.code,
+    name: f.name,
+    deviceId: f.deviceId || undefined,
+    utility: f.utility,
+    unit: f.unit,
+    consumerUnit: f.consumerUnit || undefined,
+    groupName: f.groupName || undefined,
+    multiplier: Number(f.multiplier.replace(',', '.')) || 1,
+    active: f.active,
+  });
+  const done = (msg: string) => {
+    void qc.invalidateQueries({ queryKey: ['meters'] });
+    toast(msg);
+    onClose();
+  };
+  const save = useMutation({
+    mutationFn: () => (meter.id ? api.patch(`/admin/meters/${meter.id}`, body()) : api.post('/admin/meters', body())),
+    onSuccess: () => done(meter.id ? 'Medidor atualizado' : 'Medidor cadastrado'),
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+  const del = useMutation({
+    mutationFn: () => api.del(`/admin/meters/${meter.id}`),
+    onSuccess: () => done('Medidor excluído'),
+  });
+  return (
+    <Modal
+      title={meter.id ? 'Editar medidor' : 'Novo medidor'}
+      open
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          {meter.id && (
+            <button className="btn btn-danger mr-auto" onClick={() => confirm('Excluir este medidor? As leituras do dispositivo continuam guardadas.') && del.mutate()}>
+              <Trash2 size={14} /> Excluir
+            </button>
+          )}
+          <button className="btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button className="btn btn-primary" disabled={!f.code || !f.name || save.isPending} onClick={() => save.mutate()}>
+            Salvar
+          </button>
+        </>
+      }
+    >
+      <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+        <Field label="Código / nº de série">
+          <input className="input" value={f.code} onChange={(e) => set('code')(e.target.value)} placeholder="HD-000123" />
+        </Field>
+        <Field label="Nome">
+          <input className="input" value={f.name} onChange={(e) => set('name')(e.target.value)} placeholder="Apto 101 - Bloco A" />
+        </Field>
+        <Field label="Tipo">
+          <select className="input" value={f.utility} onChange={(e) => { set('utility')(e.target.value); set('unit')(e.target.value === 'energy' ? 'kWh' : 'm3'); }}>
+            <option value="water">Água</option>
+            <option value="energy">Energia</option>
+            <option value="gas">Gás</option>
+          </select>
+        </Field>
+        <Field label="Unidade do totalizador">
+          <input className="input" value={f.unit} onChange={(e) => set('unit')(e.target.value)} />
+        </Field>
+        <Field label="Unidade consumidora">
+          <input className="input" value={f.consumerUnit} onChange={(e) => set('consumerUnit')(e.target.value)} placeholder="Apto 101" />
+        </Field>
+        <Field label="Grupo (condomínio, cliente, região)">
+          <input className="input" value={f.groupName} onChange={(e) => set('groupName')(e.target.value)} />
+        </Field>
+        <Field label="Multiplicador" hint="Fator aplicado ao valor bruto (ex.: litros por pulso).">
+          <input className="input" value={f.multiplier} onChange={(e) => set('multiplier')(e.target.value)} />
+        </Field>
+        <Field label="Ativo">
+          <div className="pt-1.5">
+            <Toggle checked={f.active} onChange={set('active')} />
+          </div>
+        </Field>
+      </div>
+      <Field label="Dispositivo de telemetria" hint="De onde vêm as leituras deste medidor.">
+        <DevicePicker value={f.deviceId} onChange={set('deviceId')} prefer="meter" />
+      </Field>
+    </Modal>
+  );
+}

@@ -44,7 +44,14 @@ export class ProvidersService {
 
   async update(id: string, dto: UpdateProviderConnectionDto) {
     const conn = await this.loadWithSecrets(id);
-    Object.assign(conn, dto);
+    const { credentials, ...rest } = dto;
+    Object.assign(conn, rest);
+    // Credenciais são mescladas: o painel envia só as que mudaram (valor vazio apaga a chave).
+    if (credentials) {
+      const merged: Record<string, string> = { ...(conn.credentials ?? {}), ...credentials };
+      for (const [k, v] of Object.entries(merged)) if (v === '') delete merged[k];
+      conn.credentials = merged;
+    }
     await this.repo.save(conn);
     this.events.emit(Events.CONNECTION_CHANGED, { connectionId: id });
     return this.findOne(id);

@@ -1,0 +1,33 @@
+import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import { UserRole } from '../roles.js';
+
+/** Usuário do painel web. */
+@Entity('users')
+export class User {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ length: 200, unique: true })
+  email: string;
+
+  @Column({ length: 150 })
+  name: string;
+
+  @Column({ name: 'password_hash', length: 200, select: false })
+  passwordHash: string;
+
+  @Column({ type: 'varchar', length: 20, default: UserRole.VIEWER })
+  role: UserRole;
+
+  @Column({ default: true })
+  active: boolean;
+
+  @Column({ name: 'last_login_at', type: 'timestamptz', nullable: true })
+  lastLoginAt: Date | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt: Date;
+}
