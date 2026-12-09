@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, Repository, IsNull } from 'typeorm';
 import { AlertSeverity, AlertStatus } from '../../common/enums.js';
 import { AlertEvent, Events } from '../../common/events.js';
 import { AcknowledgeAlertDto, AlertQueryDto, CreateAlertRuleDto, UpdateAlertRuleDto } from './dto/alert.dto.js';
@@ -60,17 +60,24 @@ export class AlertsService {
     return a;
   }
 
-  findActive(ruleId: string, deviceId: string) {
+  /** Alerta ativo da regra para o dispositivo (ou, com deviceId nulo, para o condomínio). */
+  findActive(ruleId: string, deviceId: string | null, condominiumId?: string | null) {
     return this.alerts.findOne({
-      where: { ruleId, deviceId, status: In([AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED]) },
+      where: {
+        ruleId,
+        deviceId: deviceId ?? IsNull(),
+        ...(deviceId ? {} : { condominiumId: condominiumId ?? IsNull() }),
+        status: In([AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED]),
+      },
     });
   }
 
-  async open(rule: AlertRule, deviceId: string, value: number | null, message: string, at: Date) {
+  async open(rule: AlertRule, deviceId: string | null, value: number | null, message: string, at: Date, condominiumId: string | null = rule.condominiumId) {
     const alert = await this.alerts.save(
       this.alerts.create({
         ruleId: rule.id,
         deviceId,
+        condominiumId,
         severity: rule.severity ?? AlertSeverity.WARNING,
         status: AlertStatus.OPEN,
         message,
@@ -147,6 +154,7 @@ export class AlertsService {
       id: a.id,
       ruleId: a.ruleId,
       deviceId: a.deviceId,
+      condominiumId: a.condominiumId ?? null,
       severity: a.severity,
       status: a.status,
       source: a.source,

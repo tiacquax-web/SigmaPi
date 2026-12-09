@@ -5,21 +5,25 @@ import { DevicePicker } from '../components/DevicePicker';
 import { Card, Empty, Field, Modal, PageHeader, SeverityBadge, Spinner, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { conditionLabel, kindLabel, metricLabel, metricName, metricUnit, num } from '../lib/format';
+import { conditionLabel, CONSUMPTION_METRICS, kindLabel, metricLabel, metricName, metricUnit, num } from '../lib/format';
 import { useDeviceIndex } from '../lib/queries';
-import type { AlertCondition, AlertRule, DeviceKind, Severity } from '../lib/types';
+import type { AlertCondition, AlertRule, Condominium, DeviceKind, Severity } from '../lib/types';
+import { useCondos } from './Condominiums';
 
 const TEMPLATES: { label: string; rule: Partial<AlertRule> }[] = [
   { label: 'Reservatório abaixo do mínimo', rule: { name: 'Reservatório abaixo de 20%', deviceKind: 'reservoir', metric: 'level_percent', condition: 'lt', threshold: 20, severity: 'critical' } },
   { label: 'Risco de transbordo', rule: { name: 'Reservatório acima de 95%', deviceKind: 'reservoir', metric: 'level_percent', condition: 'gt', threshold: 95, severity: 'warning' } },
   { label: 'Sem comunicação', rule: { name: 'Sem comunicação há 1 hora', deviceKind: 'meter', metric: 'volume', condition: 'no_data', threshold: 3600, severity: 'warning' } },
   { label: 'Vazão alta', rule: { name: 'Vazão acima do limite', deviceKind: 'meter', metric: 'flow', condition: 'gt', threshold: 10, severity: 'warning' } },
+  { label: 'Unidade gastando muito no dia', rule: { name: 'Unidade acima de 1.000 L no dia', deviceKind: 'meter', metric: 'consumption_today', condition: 'gt', threshold: 1, severity: 'warning' } },
   { label: 'Bateria baixa', rule: { name: 'Bateria abaixo de 25%', metric: 'battery', condition: 'lt', threshold: 25, severity: 'info' } },
 ];
 
 export function RulesPage() {
   const { data, isLoading } = useQuery({ queryKey: ['rules'], queryFn: () => api.get<AlertRule[]>('/admin/alert-rules') });
   const devices = useDeviceIndex();
+  const condos = useCondos();
+  const condoName = new Map((condos.data ?? []).map((c) => [c.id, c.name]));
   const { can } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
@@ -35,7 +39,7 @@ export function RulesPage() {
     <>
       <PageHeader
         title="Regras de alerta"
-        subtitle="Defina quando o SigmaPi deve abrir um alerta e quem avisar. Uma regra vale para um dispositivo ou para todos de um tipo."
+        subtitle="Regras padrão valem para todos. Também dá para criar regras só de um condomínio ou de um dispositivo, além das padrão."
         actions={
           admin && (
             <button className="btn btn-primary" onClick={() => setEditing({})}>
@@ -77,10 +81,8 @@ export function RulesPage() {
                 {data.map((r) => (
                   <tr key={r.id}>
                     <td className="font-medium">{r.name}</td>
-                    <td className="text-ink-2">
-                      {r.condition === 'no_data' ? `Sem leitura de ${metricName(r.metric).toLowerCase()} por ${num(r.threshold / 60, 0)} min` : `${metricName(r.metric)} ${conditionLabel[r.condition]} ${num(r.threshold, 2)} ${metricUnit[r.metric] ?? ''}`}
-                    </td>
-                    <td>{r.deviceId ? devices.get(r.deviceId)?.name ?? 'Dispositivo' : r.deviceKind ? `Todos: ${kindLabel[r.deviceKind]}` : 'Todos os dispositivos'}</td>
+                    <td className="text-ink-2">{ruleText(r)}</td>
+                    <td>{scopeText(r, devices.get(r.deviceId ?? '')?.name, condoName.get(r.condominiumId ?? ''))}</td>
                     <td>
                       <SeverityBadge severity={r.severity} />
                     </td>
@@ -109,12 +111,29 @@ export function RulesPage() {
   );
 }
 
-function RuleForm({ rule, onClose }: { rule: Partial<AlertRule>; onClose: () => void }) {
+export function ruleText(r: Pick<AlertRule, 'metric' | 'condition' | 'threshold'>) {
+  if (r.condition === 'no_data') return `Sem leitura de ${metricName(r.metric).toLowerCase()} por ${num(r.threshold / 60, 0)} min`;
+  const liters = CONSUMPTION_METRICS.includes(r.metric) ? ` (${num(r.threshold * 1000, 0)} L)` : '';
+  return `${metricName(r.metric)} ${conditionLabel[r.condition]} ${num(r.threshold, 3)} ${metricUnit[r.metric] ?? ''}${liters}`;
+}
+
+export function scopeText(r: AlertRule, deviceName?: string, condoName?: string) {
+  if (r.deviceId) return deviceName ?? 'Um dispositivo';
+  const kind = r.deviceKind ? kindLabel[r.deviceKind].toLowerCase() : null;
+  if (r.condominiumId) return `${condoName ?? 'Um condomínio'}${kind ? ` · ${kind}` : ''}`;
+  return kind ? `Padrão · todos: ${kind}` : 'Padrão · todos os dispositivos';
+}
+
+type Scope = 'kind' | 'condo' | 'device';
+
+export function RuleForm({ rule, onClose, lockCondo }: { rule: Partial<AlertRule>; onClose: () => void; lockCondo?: Condominium }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [scope, setScope] = useState<'kind' | 'device'>(rule.deviceId ? 'device' : 'kind');
+  const condos = useCondos();
+  const [scope, setScope] = useState<Scope>(rule.deviceId ? 'device' : rule.condominiumId || lockCondo ? 'condo' : 'kind');
   const [f, setF] = useState({
     name: rule.name ?? '',
+    condominiumId: rule.condominiumId ?? lockCondo?.id ?? '',
     deviceId: rule.deviceId ?? '',
     deviceKind: (rule.deviceKind ?? '') as DeviceKind | '',
     metric: rule.metric ?? 'level_percent',
@@ -128,10 +147,13 @@ function RuleForm({ rule, onClose }: { rule: Partial<AlertRule>; onClose: () => 
   });
   const set = <K extends keyof typeof f>(k: K) => (v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
   const list = (s: string) => s.split(/[,\s;]+/).map((x) => x.trim()).filter(Boolean);
+  const condoWide = f.metric === 'condo_consumption_today';
+  const effScope: Scope = condoWide ? 'condo' : scope;
   const body = () => ({
     name: f.name,
-    deviceId: scope === 'device' ? f.deviceId || undefined : undefined,
-    deviceKind: scope === 'kind' && f.deviceKind ? f.deviceKind : undefined,
+    deviceId: effScope === 'device' ? f.deviceId || null : null,
+    condominiumId: effScope === 'condo' ? f.condominiumId || null : null,
+    deviceKind: effScope !== 'device' && !condoWide && f.deviceKind ? f.deviceKind : null,
     metric: f.metric,
     condition: f.condition,
     threshold: Number(f.threshold.replace(',', '.')),
@@ -142,6 +164,7 @@ function RuleForm({ rule, onClose }: { rule: Partial<AlertRule>; onClose: () => 
   });
   const done = (m: string) => {
     void qc.invalidateQueries({ queryKey: ['rules'] });
+    void qc.invalidateQueries({ queryKey: ['condo-rules'] });
     toast(m);
     onClose();
   };
@@ -168,7 +191,7 @@ function RuleForm({ rule, onClose }: { rule: Partial<AlertRule>; onClose: () => 
           <button className="btn" onClick={onClose}>
             Cancelar
           </button>
-          <button className="btn btn-primary" disabled={!f.name || f.threshold === '' || save.isPending} onClick={() => save.mutate()}>
+          <button className="btn btn-primary" disabled={!f.name || f.threshold === '' || (effScope === 'condo' && !f.condominiumId) || (effScope === 'device' && !f.deviceId) || save.isPending} onClick={() => save.mutate()}>
             Salvar
           </button>
         </>
@@ -196,22 +219,48 @@ function RuleForm({ rule, onClose }: { rule: Partial<AlertRule>; onClose: () => 
             ))}
           </select>
         </Field>
-        <Field label={f.condition === 'no_data' ? 'Tempo sem dados (segundos)' : `Valor (${metricUnit[f.metric] ?? ''})`}>
+        <Field
+          label={f.condition === 'no_data' ? 'Tempo sem dados (segundos)' : `Valor (${metricUnit[f.metric] ?? ''})`}
+          hint={CONSUMPTION_METRICS.includes(f.metric) && f.threshold ? `= ${num(Number(f.threshold.replace(',', '.')) * 1000, 0)} litros` : undefined}
+        >
           <input className="input" value={f.threshold} onChange={(e) => set('threshold')(e.target.value)} />
         </Field>
       </div>
-      <Field label="Vale para">
-        <div className="mb-2 flex gap-4 text-sm">
-          <label className="flex items-center gap-1.5">
-            <input type="radio" checked={scope === 'kind'} onChange={() => setScope('kind')} /> Todos de um tipo
-          </label>
-          <label className="flex items-center gap-1.5">
-            <input type="radio" checked={scope === 'device'} onChange={() => setScope('device')} /> Um dispositivo
-          </label>
+      {CONSUMPTION_METRICS.includes(f.metric) && (
+        <div className="mb-4 rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">
+          Consumo desde a meia-noite, conferido a cada 5 minutos. O alerta fecha sozinho na virada do dia, se “Resolver sozinho” estiver ligado.
+          {condoWide && ' Soma todos os hidrômetros das unidades do condomínio.'}
         </div>
-        {scope === 'kind' ? (
+      )}
+      <Field label="Vale para">
+        {!condoWide && (
+          <div className="mb-2 flex flex-wrap gap-4 text-sm">
+            {!lockCondo && (
+              <label className="flex items-center gap-1.5">
+                <input type="radio" checked={scope === 'kind'} onChange={() => setScope('kind')} /> Padrão (todos)
+              </label>
+            )}
+            <label className="flex items-center gap-1.5">
+              <input type="radio" checked={scope === 'condo'} onChange={() => setScope('condo')} /> {lockCondo ? 'Todo o condomínio' : 'Um condomínio'}
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input type="radio" checked={scope === 'device'} onChange={() => setScope('device')} /> Um dispositivo
+            </label>
+          </div>
+        )}
+        {effScope === 'condo' && (
+          <select className="input mb-2" value={f.condominiumId} disabled={!!lockCondo} onChange={(e) => set('condominiumId')(e.target.value)}>
+            <option value="">Escolha o condomínio…</option>
+            {(lockCondo ? [lockCondo] : condos.data ?? []).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {condoWide ? null : effScope !== 'device' ? (
           <select className="input" value={f.deviceKind} onChange={(e) => set('deviceKind')(e.target.value as DeviceKind | '')}>
-            <option value="">Todos os dispositivos</option>
+            <option value="">{effScope === 'condo' ? 'Medidores e reservatórios do condomínio' : 'Todos os dispositivos'}</option>
             {Object.entries(kindLabel).map(([k, l]) => (
               <option key={k} value={k}>
                 {l}

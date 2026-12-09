@@ -47,6 +47,7 @@ export class RealtimeGateway implements OnGatewayConnection {
         const ids = await this.condos.deviceIds(user.condominiumId);
         client.data.allowed = new Set(ids);
         ids.forEach((id) => client.join(`device:${id}`));
+        client.join(`condo:${user.condominiumId}`);
         return;
       }
       client.join('all');
@@ -87,12 +88,19 @@ export class RealtimeGateway implements OnGatewayConnection {
 
   @OnEvent(Events.ALERT_OPENED)
   onAlertOpened(e: { alert: AlertEvent }) {
-    this.server.to('all').to(`device:${e.alert.deviceId}`).emit('alert', e.alert);
+    this.alertRoom(e.alert).emit('alert', e.alert);
   }
 
   @OnEvent(Events.ALERT_UPDATED)
   onAlertUpdated(e: { alert: AlertEvent }) {
-    this.server.to('all').to(`device:${e.alert.deviceId}`).emit('alert', e.alert);
+    this.alertRoom(e.alert).emit('alert', e.alert);
+  }
+
+  private alertRoom(a: AlertEvent) {
+    let to = this.server.to('all');
+    if (a.deviceId) to = to.to(`device:${a.deviceId}`);
+    if (a.condominiumId) to = to.to(`condo:${a.condominiumId}`);
+    return to;
   }
 
   @OnEvent(Events.DEVICE_STATUS_CHANGED)

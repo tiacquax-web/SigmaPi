@@ -104,6 +104,8 @@ export const metricLabel: Record<string, string> = {
   temperature: 'Temperatura',
   battery: 'Bateria',
   signal: 'Sinal',
+  consumption_today: 'Consumo do dia (por medidor)',
+  condo_consumption_today: 'Consumo do dia (condomínio inteiro)',
 };
 
 export const metricUnit: Record<string, string> = {
@@ -117,7 +119,12 @@ export const metricUnit: Record<string, string> = {
   temperature: '°C',
   battery: '%',
   signal: 'dBm',
+  consumption_today: 'm³',
+  condo_consumption_today: 'm³',
 };
+
+/** Regras calculadas a partir do consumo (avaliadas a cada 5 minutos). */
+export const CONSUMPTION_METRICS = ['consumption_today', 'condo_consumption_today'];
 
 export const utilityLabel = { water: 'Água', energy: 'Energia', gas: 'Gás' } as const;
 

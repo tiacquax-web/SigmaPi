@@ -75,6 +75,7 @@ export interface Meter {
   multiplier: number;
   active: boolean;
   unitId?: string | null;
+  settings?: MeterSettings;
   latest?: { time: string; value: number; unit: string } | null;
 }
 
@@ -101,7 +102,9 @@ export interface Reservoir {
 export interface Alert {
   id: string;
   ruleId: string | null;
-  deviceId: string;
+  /** Nulo em alertas do condomínio inteiro (ex.: consumo total do dia). */
+  deviceId: string | null;
+  condominiumId?: string | null;
   severity: Severity;
   status: AlertStatus;
   message: string;
@@ -121,6 +124,7 @@ export interface AlertRule {
   id: string;
   name: string;
   deviceId: string | null;
+  condominiumId?: string | null;
   deviceKind: DeviceKind | null;
   metric: string;
   condition: AlertCondition;
@@ -265,6 +269,7 @@ export interface Condominium {
   notes: string | null;
   active: boolean;
   createdAt: string;
+  settings?: CondoSettings;
   unitCount?: number;
   meterCount?: number;
   openAlerts?: number;
@@ -367,8 +372,24 @@ export interface CondoAlert {
   source: string | null;
   triggeredAt: string;
   resolvedAt: string | null;
-  deviceId: string;
+  deviceId: string | null;
   deviceName: string;
   unitId: string | null;
   unitLabel: string | null;
 }
+
+export interface MeterSettings {
+  ignoreLeak?: boolean;
+  ignoreAnomaly?: boolean;
+}
+
+export type DigestSection = 'consumption' | 'leaks' | 'anomalies' | 'reservoirs' | 'alerts';
+
+export interface CondoSettings {
+  digest?: Partial<Record<DigestSection, boolean>>;
+  leakMinLitersPerHour?: number;
+  anomalyHighPercent?: number;
+  anomalyLowPercent?: number;
+}
+
+export const DEFAULT_CONDO_SETTINGS = { leakMinLitersPerHour: 1, anomalyHighPercent: 50, anomalyLowPercent: 30 } as const;

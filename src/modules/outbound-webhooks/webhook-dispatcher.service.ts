@@ -60,7 +60,7 @@ export class WebhookDispatcherService {
   }
 
   private async dispatchAlert(type: string, alert: AlertEvent) {
-    const context = await this.context.forDevice(alert.deviceId).catch(() => null);
+    const context = await this.context.forAlert(alert).catch(() => null);
     return this.dispatch(type, { ...alert, context }, context?.condominium?.id ?? null, alert.message);
   }
 

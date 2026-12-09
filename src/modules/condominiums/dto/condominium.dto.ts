@@ -1,6 +1,43 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsDate, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min, ValidateIf } from 'class-validator';
+import { IsArray, IsBoolean, IsDate, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min, ValidateIf, ValidateNested, IsNumber } from 'class-validator';
+
+export class DigestSectionsDto {
+  @IsOptional() @IsBoolean() consumption?: boolean;
+  @IsOptional() @IsBoolean() leaks?: boolean;
+  @IsOptional() @IsBoolean() anomalies?: boolean;
+  @IsOptional() @IsBoolean() reservoirs?: boolean;
+  @IsOptional() @IsBoolean() alerts?: boolean;
+}
+
+export class CondoSettingsDto {
+  @ApiPropertyOptional({ type: () => DigestSectionsDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DigestSectionsDto)
+  digest?: DigestSectionsDto;
+
+  @ApiPropertyOptional({ description: 'Vazamento: litros por hora em todas as horas de madrugada (padrão 1)' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0.1)
+  @Max(10000)
+  leakMinLitersPerHour?: number;
+
+  @ApiPropertyOptional({ description: 'Consumo fora do padrão: % acima da média (padrão 50)' })
+  @IsOptional()
+  @IsNumber()
+  @Min(5)
+  @Max(1000)
+  anomalyHighPercent?: number;
+
+  @ApiPropertyOptional({ description: 'Consumo fora do padrão: abaixo de % da média (padrão 30)' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(95)
+  anomalyLowPercent?: number;
+}
 
 export class CreateCondominiumDto {
   @ApiProperty({ example: 'Condomínio Paulista Center' })
@@ -49,6 +86,12 @@ export class CreateCondominiumDto {
   @IsOptional()
   @IsBoolean()
   digestEnabled?: boolean;
+
+  @ApiPropertyOptional({ type: () => CondoSettingsDto, description: 'Ajustes sobre os padrões (vazio = padrão)' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CondoSettingsDto)
+  settings?: CondoSettingsDto;
 
   @ApiPropertyOptional()
   @IsOptional()

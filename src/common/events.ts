@@ -31,7 +31,9 @@ export interface ReadingsIngestedEvent {
 export interface AlertEvent {
   id: string;
   ruleId: string | null;
-  deviceId: string;
+  /** Nulo em alertas do condomínio inteiro (ex.: consumo total do dia). */
+  deviceId: string | null;
+  condominiumId: string | null;
   severity: AlertSeverity;
   status: AlertStatus;
   source: 'rule' | 'provider';

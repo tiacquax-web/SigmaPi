@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ArrowLeft, Download, Home, Mail, Pencil, Plus, Send, Settings, Trash2, TriangleAlert, UserRound } from 'lucide-react';
+import { ArrowLeft, BellPlus, Download, Home, Mail, Pencil, Plus, Send, Settings, Trash2, TriangleAlert, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { RankBars } from '../components/charts';
@@ -9,10 +9,12 @@ import { AlertStatusBadge, Card, Empty, ErrorBox, Field, Modal, PageHeader, Segm
 import { api, downloadCsv } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { contactRoleLabel, dateTime, notificationKindLabel, num, periodStatusHelp, periodStatusLabel, utilityLabel } from '../lib/format';
-import type { CondoAlert, CondoConsumption, CondoContact, Condominium, ContactRole, Meter, NotificationEntry, Unit } from '../lib/types';
+import { DEFAULT_CONDO_SETTINGS } from '../lib/types';
+import type { AlertRule, CondoAlert, CondoConsumption, CondoContact, CondoSettings, Condominium, ContactRole, DigestSection, Meter, NotificationEntry, Unit } from '../lib/types';
+import { RuleForm, ruleText, scopeText } from './Rules';
 import { CondoForm, UNIT_NOTIF } from './Condominiums';
 
-type Tab = 'consumo' | 'unidades' | 'responsaveis' | 'alertas' | 'envios';
+type Tab = 'consumo' | 'unidades' | 'responsaveis' | 'alertas' | 'personalizar' | 'envios';
 
 const unitOf = (u: string) => (u === 'm3' ? 'm³' : u);
 
@@ -80,6 +82,7 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
             { value: 'unidades', label: `Unidades (${units.data?.length ?? 0})` },
             { value: 'responsaveis', label: 'Responsáveis' },
             { value: 'alertas', label: `Alertas${openAlerts.length ? ` (${openAlerts.length})` : ''}` },
+            { value: 'personalizar', label: 'Alertas e resumo' },
             { value: 'envios', label: 'Histórico de envios' },
           ]}
         />
@@ -88,6 +91,7 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
       {tab === 'unidades' && <UnitsTab condo={condo} units={units.data} loading={units.isLoading} />}
       {tab === 'responsaveis' && <ContactsTab condoId={id} />}
       {tab === 'alertas' && <AlertsTab alerts={alerts.data} loading={alerts.isLoading} />}
+      {tab === 'personalizar' && <CustomizeTab condo={condo} units={units.data ?? []} />}
       {tab === 'envios' && <LogTab condoId={id} />}
       {editing && <CondoForm c={condo} onClose={() => setEditing(false)} />}
     </>
@@ -637,5 +641,216 @@ function LogTab({ condoId }: { condoId: string }) {
         </table>
       )}
     </Card>
+  );
+}
+
+// ---------------------------------------------------------------- alertas e resumo (personalização)
+const SECTIONS: { key: DigestSection; label: string; help: string }[] = [
+  { key: 'consumption', label: 'Consumo do dia e unidades que mais consumiram', help: 'Total do condomínio e o ranking das unidades.' },
+  { key: 'leaks', label: 'Suspeitas de vazamento', help: 'Unidades com consumo contínuo de madrugada.' },
+  { key: 'anomalies', label: 'Consumo fora do padrão', help: 'Unidades gastando muito acima ou abaixo do normal.' },
+  { key: 'reservoirs', label: 'Reservatórios', help: 'Nível e situação de cada reservatório.' },
+  { key: 'alerts', label: 'Alertas em aberto', help: 'Alertas ainda não encerrados.' },
+];
+
+const CONDO_TEMPLATES: { label: string; rule: Partial<AlertRule> }[] = [
+  { label: 'Unidade gastando muito no dia', rule: { name: 'Unidade acima de 1.000 L no dia', deviceKind: 'meter', metric: 'consumption_today', condition: 'gt', threshold: 1, severity: 'warning' } },
+  { label: 'Condomínio gastando muito no dia', rule: { name: 'Condomínio acima de 30 m³ no dia', metric: 'condo_consumption_today', condition: 'gt', threshold: 30, severity: 'warning' } },
+  { label: 'Vazão alta', rule: { name: 'Vazão acima do limite', deviceKind: 'meter', metric: 'flow', condition: 'gt', threshold: 2, severity: 'warning' } },
+  { label: 'Reservatório baixo', rule: { name: 'Reservatório abaixo de 30%', deviceKind: 'reservoir', metric: 'level_percent', condition: 'lt', threshold: 30, severity: 'critical' } },
+];
+
+function CustomizeTab({ condo, units }: { condo: Condominium; units: Unit[] }) {
+  const { can } = useAuth();
+  const admin = can('admin');
+  const qc = useQueryClient();
+  const toast = useToast();
+  const rules = useQuery({ queryKey: ['condo-rules', condo.id], queryFn: () => api.get<{ specific: AlertRule[]; defaults: AlertRule[] }>(`/admin/condominiums/${condo.id}/alert-rules`) });
+  const [editing, setEditing] = useState<Partial<AlertRule> | null>(null);
+  const [st, setSt] = useState<CondoSettings>(condo.settings ?? {});
+  const dirty = JSON.stringify(st) !== JSON.stringify(condo.settings ?? {});
+  const saveSettings = useMutation({
+    mutationFn: () => api.patch(`/admin/condominiums/${condo.id}`, { settings: st }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['condo', condo.id] });
+      toast('Ajustes do condomínio salvos');
+    },
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+  const meterSettings = useMutation({
+    mutationFn: ({ m, patch }: { m: Meter; patch: Meter['settings'] }) => api.patch(`/admin/meters/${m.id}`, { settings: { ...m.settings, ...patch } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['condo-units', condo.id] }),
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+  const toggleRule = useMutation({
+    mutationFn: (r: AlertRule) => api.patch(`/admin/alert-rules/${r.id}`, { enabled: !r.enabled }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['condo-rules', condo.id] }),
+  });
+  const numField = (k: 'leakMinLitersPerHour' | 'anomalyHighPercent' | 'anomalyLowPercent') => ({
+    value: st[k] ?? '',
+    placeholder: `Padrão: ${DEFAULT_CONDO_SETTINGS[k]}`,
+    disabled: !admin,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setSt((x) => ({ ...x, [k]: e.target.value === '' ? undefined : Number(e.target.value) })),
+  });
+  const meters = units.flatMap((u) => u.meters.map((m) => ({ u, m })));
+
+  return (
+    <div className="space-y-4">
+      <Card
+        title="Regras de alerta só deste condomínio"
+        bodyClass="p-0"
+        actions={
+          admin && (
+            <button className="btn btn-primary" onClick={() => setEditing({ condominiumId: condo.id })}>
+              <Plus size={15} /> Nova regra
+            </button>
+          )
+        }
+      >
+        {admin && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-3">
+            <span className="text-xs text-ink-3">Modelos:</span>
+            {CONDO_TEMPLATES.map((t) => (
+              <button key={t.label} className="btn h-8 px-2.5 text-xs" onClick={() => setEditing({ ...t.rule, condominiumId: condo.id })}>
+                <BellPlus size={13} /> {t.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {rules.isLoading ? (
+          <Spinner />
+        ) : !rules.data?.specific.length ? (
+          <div className="px-5 py-6 text-sm text-ink-2">Nenhuma regra específica. Este condomínio usa só as regras padrão listadas abaixo.</div>
+        ) : (
+          <RuleTable rules={rules.data.specific} admin={admin} onEdit={setEditing} onToggle={(r) => toggleRule.mutate(r)} condoName={condo.name} />
+        )}
+      </Card>
+
+      <Card title="Regras padrão que também valem aqui" bodyClass="p-0">
+        {!rules.data?.defaults.length ? (
+          <div className="px-5 py-6 text-sm text-ink-2">Nenhuma regra padrão cadastrada.</div>
+        ) : (
+          <RuleTable rules={rules.data.defaults} admin={false} condoName={condo.name} />
+        )}
+      </Card>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Card title="O que vai no resumo diário">
+          <div className="space-y-2">
+            {SECTIONS.map((sec) => (
+              <label key={sec.key} className="flex items-center justify-between gap-4 rounded-lg bg-surface-2 px-3 py-2.5">
+                <span>
+                  <span className="block text-sm">{sec.label}</span>
+                  <span className="block text-xs text-ink-3">{sec.help}</span>
+                </span>
+                <Toggle
+                  checked={st.digest?.[sec.key] ?? true}
+                  disabled={!admin}
+                  onChange={(v) => setSt((x) => ({ ...x, digest: { ...x.digest, [sec.key]: v } }))}
+                />
+              </label>
+            ))}
+          </div>
+          {!condo.digestEnabled && <p className="mt-3 text-xs text-warning">O resumo diário está desligado nas configurações deste condomínio.</p>}
+        </Card>
+        <Card title="Sensibilidade dos insights">
+          <p className="mb-4 text-xs text-ink-2">Deixe em branco para usar o padrão do SigmaPi.</p>
+          <Field label="Vazamento: consumo de madrugada a partir de (litros por hora)" hint="Toda hora entre 2h e 5h, nas últimas 3 noites. Valores maiores apontam só vazamentos maiores.">
+            <input className="input" type="number" min={0.1} step={0.5} {...numField('leakMinLitersPerHour')} />
+          </Field>
+          <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+            <Field label="Fora do padrão: acima de (% a mais que o normal)">
+              <input className="input" type="number" min={5} step={5} {...numField('anomalyHighPercent')} />
+            </Field>
+            <Field label="Fora do padrão: abaixo de (% do normal)">
+              <input className="input" type="number" min={0} max={95} step={5} {...numField('anomalyLowPercent')} />
+            </Field>
+          </div>
+        </Card>
+      </div>
+      {admin && (
+        <div className="flex justify-end gap-2">
+          {dirty && (
+            <button className="btn" onClick={() => setSt(condo.settings ?? {})}>
+              Desfazer
+            </button>
+          )}
+          <button className="btn btn-primary" disabled={!dirty || saveSettings.isPending} onClick={() => saveSettings.mutate()}>
+            Salvar resumo e sensibilidade
+          </button>
+        </div>
+      )}
+
+      <Card title="Ajustes por medidor" bodyClass="overflow-x-auto p-0">
+        {!meters.length ? (
+          <div className="px-5 py-6 text-sm text-ink-2">Nenhum medidor vinculado às unidades.</div>
+        ) : (
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Unidade</th>
+                <th>Medidor</th>
+                <th>Apontar vazamento</th>
+                <th>Apontar consumo fora do padrão</th>
+              </tr>
+            </thead>
+            <tbody>
+              {meters.map(({ u, m }) => (
+                <tr key={m.id}>
+                  <td className="font-medium">{u.label}</td>
+                  <td className="text-ink-2">{m.code}</td>
+                  <td>
+                    <Toggle checked={!m.settings?.ignoreLeak} disabled={!admin} onChange={(v) => meterSettings.mutate({ m, patch: { ignoreLeak: !v } })} />
+                  </td>
+                  <td>
+                    <Toggle checked={!m.settings?.ignoreAnomaly} disabled={!admin} onChange={(v) => meterSettings.mutate({ m, patch: { ignoreAnomaly: !v } })} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+      {editing && <RuleForm rule={editing} lockCondo={condo} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}
+
+function RuleTable({ rules, admin, onEdit, onToggle, condoName }: { rules: AlertRule[]; admin: boolean; onEdit?: (r: AlertRule) => void; onToggle?: (r: AlertRule) => void; condoName: string }) {
+  return (
+    <table className="table">
+      <thead>
+        <tr>
+          <th>Regra</th>
+          <th>Condição</th>
+          <th>Vale para</th>
+          <th>Severidade</th>
+          <th>Ativa</th>
+          {admin && <th />}
+        </tr>
+      </thead>
+      <tbody>
+        {rules.map((r) => (
+          <tr key={r.id}>
+            <td className="font-medium">{r.name}</td>
+            <td className="text-ink-2">{ruleText(r)}</td>
+            <td className="text-ink-2">{r.deviceId ? 'Um dispositivo' : scopeText(r, undefined, condoName)}</td>
+            <td>
+              <SeverityBadge severity={r.severity} />
+            </td>
+            <td>
+              <Toggle checked={r.enabled} disabled={!admin || !onToggle} onChange={() => onToggle?.(r)} />
+            </td>
+            {admin && (
+              <td className="text-right">
+                <button className="btn btn-ghost p-1.5" onClick={() => onEdit?.(r)} aria-label="Editar">
+                  <Pencil size={14} />
+                </button>
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

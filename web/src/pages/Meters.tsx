@@ -145,6 +145,8 @@ function MeterForm({ meter, onClose }: { meter: Partial<Meter>; onClose: () => v
     groupName: meter.groupName ?? '',
     multiplier: String(meter.multiplier ?? 1),
     active: meter.active ?? true,
+    ignoreLeak: meter.settings?.ignoreLeak ?? false,
+    ignoreAnomaly: meter.settings?.ignoreAnomaly ?? false,
   });
   const set = (k: keyof typeof f) => (v: string | boolean) => setF((s) => ({ ...s, [k]: v }));
   const body = () => ({
@@ -157,6 +159,7 @@ function MeterForm({ meter, onClose }: { meter: Partial<Meter>; onClose: () => v
     groupName: f.groupName || undefined,
     multiplier: Number(f.multiplier.replace(',', '.')) || 1,
     active: f.active,
+    settings: { ignoreLeak: f.ignoreLeak, ignoreAnomaly: f.ignoreAnomaly },
   });
   const done = (msg: string) => {
     void qc.invalidateQueries({ queryKey: ['meters'] });
@@ -229,6 +232,18 @@ function MeterForm({ meter, onClose }: { meter: Partial<Meter>; onClose: () => v
       <Field label="Dispositivo de telemetria" hint="De onde vêm as leituras deste medidor.">
         <DevicePicker value={f.deviceId} onChange={set('deviceId')} prefer="meter" />
       </Field>
+      <div className="mb-1 text-sm font-medium">Insights deste medidor</div>
+      <div className="mb-2 text-xs text-ink-2">Para medidores que consomem fora do comum de propósito, como piscina, irrigação ou reposição de reservatório.</div>
+      <div className="space-y-2">
+        <label className="flex items-center justify-between gap-4 rounded-lg bg-surface-2 px-3 py-2.5 text-sm">
+          <span>Não apontar suspeita de vazamento (consumo de madrugada)</span>
+          <Toggle checked={f.ignoreLeak} onChange={set('ignoreLeak')} />
+        </label>
+        <label className="flex items-center justify-between gap-4 rounded-lg bg-surface-2 px-3 py-2.5 text-sm">
+          <span>Não apontar consumo fora do padrão</span>
+          <Toggle checked={f.ignoreAnomaly} onChange={set('ignoreAnomaly')} />
+        </label>
+      </div>
     </Modal>
   );
 }
