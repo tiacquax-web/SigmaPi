@@ -20,3 +20,11 @@ export const MIN_ROLE_KEY = 'sigmapi:min-role';
  * usuário logado e escrita só para administradores.
  */
 export const MinRole = (role: UserRole) => SetMetadata(MIN_ROLE_KEY, role);
+
+export const CONDO_SCOPE_KEY = 'sigmapi:condo-scope';
+
+/**
+ * Rota liberada para usuários restritos a um condomínio (síndico, administradora).
+ * O próprio handler confere se o recurso é do condomínio do usuário.
+ */
+export const CondoScoped = () => SetMetadata(CONDO_SCOPE_KEY, true);

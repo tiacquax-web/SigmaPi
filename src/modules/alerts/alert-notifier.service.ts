@@ -5,8 +5,8 @@ import { AlertEvent, Events } from '../../common/events.js';
 import { AlertRule } from './entities/alert-rule.entity.js';
 
 /**
- * Envia as notificações configuradas na regra (webhook direto e e-mail).
- * Canais adicionais (WhatsApp, SMS, Telegram, push) entram aqui.
+ * Envia os webhooks diretos configurados na regra.
+ * Os e-mails (da regra, do condomínio e da unidade) saem pelo NotificationsService.
  */
 @Injectable()
 export class AlertNotifierService {
@@ -23,9 +23,5 @@ export class AlertNotifierService {
         }),
       ),
     );
-    for (const email of notify.emails ?? []) {
-      // TODO: integrar provedor de e-mail (SMTP/SES/SendGrid) usando SMTP_URL.
-      this.logger.log(`[e-mail] para ${email}: [${alert.severity}] ${alert.message}`);
-    }
   }
 }

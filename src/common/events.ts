@@ -7,6 +7,12 @@ export const Events = {
   ALERT_UPDATED: 'alert.updated',
   DEVICE_STATUS_CHANGED: 'device.status_changed',
   CONNECTION_CHANGED: 'connection.changed',
+  /** Resumo diário de um condomínio (consumo, vazamentos, alertas, reservatórios). */
+  CONDO_DIGEST: 'condominium.digest',
+  /** Suspeita de vazamento numa unidade (consumo contínuo de madrugada). */
+  LEAK_SUSPECTED: 'insight.leak_suspected',
+  /** Relatório de consumo do período (rateio) enviado aos responsáveis. */
+  CONSUMPTION_REPORT: 'condominium.consumption_report',
 } as const;
 
 export interface ReadingEventItem {

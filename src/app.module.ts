@@ -8,6 +8,8 @@ import { buildDataSourceOptions, DbEnv } from './database/typeorm.config.js';
 import { AlertsModule } from './modules/alerts/alerts.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ApiKeysModule } from './modules/api-keys/api-keys.module.js';
+import { CondominiumsModule } from './modules/condominiums/condominiums.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { DevicesModule } from './modules/devices/devices.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { InsightsModule } from './modules/insights/insights.module.js';
@@ -43,6 +45,8 @@ import { ReservoirsModule } from './modules/reservoirs/reservoirs.module.js';
     PublicApiModule,
     OutboundWebhooksModule,
     RealtimeModule,
+    CondominiumsModule,
+    NotificationsModule,
   ],
 })
 export class AppModule {}

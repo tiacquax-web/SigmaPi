@@ -50,4 +50,8 @@ export default () => ({
     emailFrom: process.env.ALERT_EMAIL_FROM ?? 'alertas@sigmapi.local',
     smtpUrl: process.env.SMTP_URL,
   },
+  notifications: {
+    /** Horário do resumo diário dos condomínios (cron, fuso APP_TIMEZONE). "off" desliga. */
+    digestCron: process.env.DIGEST_CRON ?? '0 7 * * *',
+  },
 });

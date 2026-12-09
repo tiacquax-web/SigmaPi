@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { timingSafeEqual } from 'crypto';
 import { AuthService } from '../../modules/auth/auth.service.js';
-import { MIN_ROLE_KEY, roleAtLeast, UserRole } from '../../modules/auth/roles.js';
+import { CONDO_SCOPE_KEY, MIN_ROLE_KEY, roleAtLeast, UserRole } from '../../modules/auth/roles.js';
 
 /**
  * Protege as rotas de gestão (/api/admin/*). Aceita:
@@ -44,6 +44,10 @@ export class AdminKeyGuard implements CanActivate {
       this.reflector.getAllAndOverride<UserRole>(MIN_ROLE_KEY, [context.getHandler(), context.getClass()]) ??
       (req.method === 'GET' ? UserRole.VIEWER : UserRole.ADMIN);
     if (!roleAtLeast(user.role, required)) throw new ForbiddenException('Seu perfil não tem permissão para esta ação');
+    if (user.condominiumId) {
+      const scoped = this.reflector.getAllAndOverride<boolean>(CONDO_SCOPE_KEY, [context.getHandler(), context.getClass()]);
+      if (!scoped) throw new ForbiddenException('Seu acesso é restrito ao seu condomínio');
+    }
     return true;
   }
 }

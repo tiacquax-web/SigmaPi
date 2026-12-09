@@ -25,6 +25,9 @@ export class Reservoir {
   @Column({ length: 200 })
   name: string;
 
+  @Column({ name: 'condominium_id', type: 'uuid', nullable: true })
+  condominiumId: string | null;
+
   @Column({ name: 'group_name', type: 'varchar', length: 150, nullable: true })
   groupName: string | null;
 
