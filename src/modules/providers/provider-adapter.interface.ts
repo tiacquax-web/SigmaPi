@@ -1,4 +1,4 @@
-import { DeviceKind, DeviceStatus } from '../../common/enums.js';
+import { AlertSeverity, DeviceKind, DeviceStatus } from '../../common/enums.js';
 import { ProviderConnection } from './entities/provider-connection.entity.js';
 
 /** Dispositivo no formato normalizado do SigmaPi. */
@@ -44,6 +44,29 @@ export interface ProviderCapabilities {
   pull: boolean;
   /** O provedor envia dados ao SigmaPi via webhook. */
   webhook: boolean;
+  /** O provedor grava arquivos (CSV/Parquet) num bucket que o SigmaPi lê. */
+  batch?: boolean;
+  /** O provedor publica mensagens num broker MQTT que o SigmaPi assina. */
+  mqtt?: boolean;
+}
+
+/** Alarme gerado pelo próprio provedor/dispositivo (ex.: vazamento, fraude magnética). */
+export interface NormalizedAlarm {
+  externalDeviceId: string;
+  code: string;
+  severity: AlertSeverity;
+  message: string;
+  time: Date;
+  raw?: Record<string, unknown>;
+}
+
+export type BatchFileKind = 'readings' | 'inventory' | 'latest' | 'alarms' | 'ignored';
+
+export interface BatchParseResult {
+  kind: BatchFileKind;
+  devices: NormalizedDevice[];
+  readings: NormalizedReading[];
+  alarms: NormalizedAlarm[];
 }
 
 /**
@@ -71,6 +94,12 @@ export interface ProviderAdapter {
 
   /** Converte o corpo de um webhook em dispositivos/leituras normalizados. */
   parseWebhook(ctx: ProviderContext, req: WebhookRequest): WebhookParseResult;
+
+  /** Converte as linhas de um arquivo entregue em bucket (integração Batch). */
+  parseBatchFile?(ctx: ProviderContext, fileName: string, rows: Record<string, unknown>[]): BatchParseResult;
+
+  /** Converte uma mensagem recebida do broker MQTT. */
+  parseMqttMessage?(ctx: ProviderContext, topic: string, payload: Buffer): WebhookParseResult;
 }
 
 export const PROVIDER_ADAPTERS = Symbol('PROVIDER_ADAPTERS');

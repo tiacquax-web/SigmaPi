@@ -1,0 +1,6 @@
+device_id,city,remote_id,reading,raw_pulses_delta,reading_date,reading_time,latency_min,latency_max,records,multiplier,raw_pulses,discount_offset,result_offset,battery,device_name
+128432,Curitiba,RM-004521,152.100,0,2025-06-02 00:00,2025-06-02 00:02,1,2,1,1,152100,0,0,98,"Hidrômetro Rua das Palmeiras, 45"
+128432,Curitiba,RM-004521,152.180,80,2025-06-02 01:00,2025-06-02 01:02,1,2,1,1,152180,0,0,98,"Hidrômetro Rua das Palmeiras, 45"
+128432,Curitiba,RM-004521,152.260,80,2025-06-02 02:00,2025-06-02 02:02,1,2,1,1,152260,0,0,98,"Hidrômetro Rua das Palmeiras, 45"
+128432,Curitiba,RM-004521,152.340,80,2025-06-02 03:00,2025-06-02 03:02,1,2,1,1,152340,0,0,97,"Hidrômetro Rua das Palmeiras, 45"
+128432,Curitiba,RM-004521,152.410,70,2025-06-02 04:00,2025-06-02 04:02,1,2,1,1,152410,0,0,97,"Hidrômetro Rua das Palmeiras, 45"

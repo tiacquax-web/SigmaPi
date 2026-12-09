@@ -1,25 +1,30 @@
 import { Injectable } from '@nestjs/common';
 import { DeviceKind, Metrics } from '../../../common/enums.js';
+import { APP_TIMEZONE } from '../../../common/utils/timezone.js';
+import { BatchParseResult, ProviderContext } from '../provider-adapter.interface.js';
+import { parseGroupLinkBatch } from './grouplink/grouplink-batch.parser.js';
 import { HttpProviderAdapter, HttpProviderSettings } from './http-provider.adapter.js';
 
 /**
- * GroupLink (plataforma Dataoris). Suporta os dois modos:
- * - webhook: a GroupLink envia as medições para POST /api/integrations/webhooks/:connectionId
- * - pull: o SigmaPi consulta a API periodicamente (cron PROVIDER_SYNC_CRON)
+ * GroupLink (GL One Utilities). Formas de integração suportadas:
  *
- * ATENÇÃO: os caminhos e nomes de campos abaixo são um ponto de partida. Confirme com a
- * documentação da GroupLink (docs.grouplinknetwork.com, seção Dataoris) e ajuste em
- * `connection.settings` sem precisar alterar código.
+ * 1. BATCH (recomendada pela GroupLink): a GroupLink grava periodicamente arquivos
+ *    CSV ou Parquet num bucket seu (AWS S3, Azure Blob ou Google Cloud Storage) e o
+ *    SigmaPi lê esses arquivos. Configure em `settings.batch` e as chaves em `credentials`.
+ *    Docs: https://docs.grouplinkone.com/br/documents/batch-integration-create
+ * 2. MQTT: o SigmaPi assina o broker informado em `settings.mqtt`.
+ * 3. Webhook/API: mantidos para contas que tenham esse acesso.
  */
 @Injectable()
 export class GroupLinkAdapter extends HttpProviderAdapter {
   readonly code = 'grouplink';
-  readonly displayName = 'GroupLink (Dataoris)';
-  readonly capabilities = { pull: true, webhook: true };
+  readonly displayName = 'GroupLink (GL One)';
+  readonly capabilities = { pull: true, webhook: true, batch: true, mqtt: true };
   readonly defaultSettings: HttpProviderSettings = {
     baseUrl: process.env.GROUPLINK_BASE_URL,
-    devicesPath: '/devices',
-    readingsPath: '/measurements',
+    // Sem API REST configurada por padrão: a integração principal é Batch/MQTT.
+    devicesPath: '',
+    readingsPath: '',
     sinceParam: 'startDate',
     untilParam: 'endDate',
     initialBackfillHours: 24,
@@ -29,11 +34,11 @@ export class GroupLinkAdapter extends HttpProviderAdapter {
     webhookSignatureHeader: 'x-grouplink-token',
     fieldMap: {
       list: 'data',
-      deviceId: 'deviceId',
-      deviceName: 'name',
+      deviceId: 'device_id',
+      deviceName: 'device_name',
       deviceType: 'type',
-      time: 'timestamp',
-      metric: 'type',
+      time: 'reading_date',
+      metric: '',
       value: 'value',
       unit: 'unit',
       latitude: 'latitude',
@@ -41,29 +46,29 @@ export class GroupLinkAdapter extends HttpProviderAdapter {
       address: 'address',
     },
     metricAliases: {
+      reading: Metrics.VOLUME,
+      battery: Metrics.BATTERY,
       consumo: Metrics.VOLUME,
-      volume: Metrics.VOLUME,
-      leitura: Metrics.VOLUME,
       vazao: Metrics.FLOW,
-      flow: Metrics.FLOW,
       nivel: Metrics.LEVEL_PERCENT,
       level: Metrics.LEVEL_PERCENT,
-      nivel_cm: Metrics.LEVEL_CM,
-      pressao: Metrics.PRESSURE,
-      temperatura: Metrics.TEMPERATURE,
-      bateria: Metrics.BATTERY,
-      battery: Metrics.BATTERY,
       rssi: Metrics.SIGNAL,
     },
     deviceKindAliases: {
       hidrometro: DeviceKind.METER,
       medidor: DeviceKind.METER,
       meter: DeviceKind.METER,
-      water_meter: DeviceKind.METER,
       reservatorio: DeviceKind.RESERVOIR,
-      nivel: DeviceKind.RESERVOIR,
       level_sensor: DeviceKind.RESERVOIR,
       gateway: DeviceKind.GATEWAY,
     },
   };
+
+  parseBatchFile(ctx: ProviderContext, fileName: string, rows: Record<string, unknown>[]): BatchParseResult {
+    const batch = this.settings(ctx).batch;
+    return parseGroupLinkBatch(fileName, rows, {
+      timezone: batch?.timezone ?? APP_TIMEZONE,
+      vertical: batch?.vertical ?? 'water_gas',
+    });
+  }
 }

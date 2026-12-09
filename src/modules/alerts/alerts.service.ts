@@ -82,6 +82,43 @@ export class AlertsService {
     return alert;
   }
 
+  /**
+   * Registra um alarme vindo do provedor. Se já houver um alerta ativo com o mesmo
+   * código para o dispositivo, não duplica.
+   */
+  async openFromProvider(input: {
+    deviceId: string;
+    code: string;
+    severity: AlertSeverity;
+    message: string;
+    at: Date;
+  }): Promise<Alert | null> {
+    const active = await this.alerts.findOne({
+      where: {
+        deviceId: input.deviceId,
+        code: input.code,
+        source: 'provider',
+        status: In([AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED]),
+      },
+    });
+    if (active) return null;
+    const alert = await this.alerts.save(
+      this.alerts.create({
+        ruleId: null,
+        deviceId: input.deviceId,
+        source: 'provider',
+        code: input.code,
+        severity: input.severity,
+        status: AlertStatus.OPEN,
+        message: input.message,
+        value: null,
+        triggeredAt: input.at,
+      }),
+    );
+    this.events.emit(Events.ALERT_OPENED, { alert: this.toEvent(alert), rule: null });
+    return alert;
+  }
+
   async acknowledge(id: string, dto: AcknowledgeAlertDto) {
     const alert = await this.get(id);
     if (alert.status !== AlertStatus.OPEN) return alert;
@@ -112,6 +149,8 @@ export class AlertsService {
       deviceId: a.deviceId,
       severity: a.severity,
       status: a.status,
+      source: a.source,
+      code: a.code,
       message: a.message,
       value: a.value,
       triggeredAt: a.triggeredAt,
