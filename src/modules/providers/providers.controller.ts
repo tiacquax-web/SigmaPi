@@ -1,0 +1,72 @@
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
+import { ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
+import { ManualReadingsBatchDto } from '../readings/dto/reading.dto.js';
+import { IngestionService } from '../readings/ingestion.service.js';
+import { CreateProviderConnectionDto, UpdateProviderConnectionDto } from './dto/provider-connection.dto.js';
+import { ProviderRegistry } from './provider-registry.service.js';
+import { ProvidersService } from './providers.service.js';
+import { SyncService } from './sync.service.js';
+
+@ApiTags('Gestão: Provedores e conexões')
+@ApiSecurity('admin-key')
+@UseGuards(AdminKeyGuard)
+@Controller('admin')
+export class ProvidersController {
+  constructor(
+    private readonly registry: ProviderRegistry,
+    private readonly providers: ProvidersService,
+    private readonly sync: SyncService,
+    private readonly ingestion: IngestionService,
+  ) {}
+
+  @Get('providers')
+  listProviders() {
+    return this.registry.list();
+  }
+
+  @Get('connections')
+  list() {
+    return this.providers.findAll();
+  }
+
+  @Get('connections/:id')
+  get(@Param('id', ParseUUIDPipe) id: string) {
+    return this.providers.findOne(id);
+  }
+
+  @Post('connections')
+  create(@Body() dto: CreateProviderConnectionDto) {
+    return this.providers.create(dto);
+  }
+
+  @Patch('connections/:id')
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProviderConnectionDto) {
+    return this.providers.update(id, dto);
+  }
+
+  @Delete('connections/:id')
+  remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.providers.remove(id);
+  }
+
+  @Post('connections/:id/test')
+  async test(@Param('id', ParseUUIDPipe) id: string) {
+    const conn = await this.providers.loadWithSecrets(id);
+    await this.registry.get(conn.providerCode).testConnection(this.providers.buildContext(conn));
+    return { ok: true };
+  }
+
+  @Post('connections/:id/sync')
+  syncNow(@Param('id', ParseUUIDPipe) id: string) {
+    return this.sync.syncById(id);
+  }
+
+  /** Importação manual (planilhas, leituras de campo, testes). */
+  @Post('connections/:id/readings')
+  async importReadings(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ManualReadingsBatchDto) {
+    await this.providers.findOne(id);
+    const inserted = await this.ingestion.ingest(id, dto.readings);
+    return { received: dto.readings.length, inserted };
+  }
+}

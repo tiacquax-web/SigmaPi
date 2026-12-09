@@ -1,0 +1,37 @@
+# Sobe o SigmaPi completo: banco TimescaleDB + API.
+#   cp .env.example .env   (ajuste as chaves)
+#   docker compose up -d --build
+# API: http://localhost:3000/api   Docs: http://localhost:3000/docs
+services:
+  db:
+    image: timescale/timescaledb:latest-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-sigmapi}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-sigmapi}
+      POSTGRES_DB: ${DB_NAME:-sigmapi}
+    ports:
+      - '5432:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${DB_USER:-sigmapi} -d ${DB_NAME:-sigmapi}']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+    ports:
+      - '${PORT:-3000}:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:

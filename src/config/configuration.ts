@@ -1,0 +1,42 @@
+export interface ProviderEnvConfig {
+  baseUrl?: string;
+  apiToken?: string;
+  webhookSecret?: string;
+}
+
+export default () => ({
+  env: process.env.NODE_ENV ?? 'development',
+  port: parseInt(process.env.PORT ?? '3000', 10),
+  adminApiKey: process.env.ADMIN_API_KEY ?? '',
+  db: {
+    host: process.env.DB_HOST ?? 'localhost',
+    port: parseInt(process.env.DB_PORT ?? '5432', 10),
+    user: process.env.DB_USER ?? 'sigmapi',
+    password: process.env.DB_PASSWORD ?? 'sigmapi',
+    name: process.env.DB_NAME ?? 'sigmapi',
+    synchronize: process.env.DB_SYNCHRONIZE === 'true',
+    runMigrations: process.env.DB_RUN_MIGRATIONS !== 'false',
+  },
+  sync: {
+    cron: process.env.PROVIDER_SYNC_CRON ?? '*/1 * * * *',
+  },
+  providers: {
+    grouplink: {
+      baseUrl: process.env.GROUPLINK_BASE_URL,
+      apiToken: process.env.GROUPLINK_API_TOKEN,
+      webhookSecret: process.env.GROUPLINK_WEBHOOK_SECRET,
+    } as ProviderEnvConfig,
+    tim: {
+      baseUrl: process.env.TIM_BASE_URL,
+      apiToken: process.env.TIM_API_TOKEN,
+    } as ProviderEnvConfig,
+    metam: {
+      baseUrl: process.env.METAM_BASE_URL,
+      apiToken: process.env.METAM_API_TOKEN,
+    } as ProviderEnvConfig,
+  },
+  alerts: {
+    emailFrom: process.env.ALERT_EMAIL_FROM ?? 'alertas@sigmapi.local',
+    smtpUrl: process.env.SMTP_URL,
+  },
+});

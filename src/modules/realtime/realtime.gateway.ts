@@ -1,0 +1,72 @@
+import { Logger } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import {
+  ConnectedSocket,
+  MessageBody,
+  OnGatewayConnection,
+  SubscribeMessage,
+  WebSocketGateway,
+  WebSocketServer,
+} from '@nestjs/websockets';
+import type { Server, Socket } from 'socket.io';
+import { ApiScope } from '../../common/enums.js';
+import { AlertEvent, DeviceStatusEvent, Events, ReadingsIngestedEvent } from '../../common/events.js';
+import { ApiKeysService } from '../api-keys/api-keys.service.js';
+
+/**
+ * Tempo real via Socket.IO no namespace /realtime.
+ * Conexão: io('https://host/realtime', { auth: { apiKey: 'sk_sigmapi_...' } })
+ * Eventos emitidos: reading, alert, device.status. Por padrão o cliente recebe tudo;
+ * envie "subscribe" com { deviceIds: [...] } para filtrar.
+ */
+@WebSocketGateway({ namespace: '/realtime', cors: { origin: '*' } })
+export class RealtimeGateway implements OnGatewayConnection {
+  private readonly logger = new Logger(RealtimeGateway.name);
+  @WebSocketServer() server: Server;
+
+  constructor(private readonly apiKeys: ApiKeysService) {}
+
+  async handleConnection(client: Socket): Promise<void> {
+    const key = (client.handshake.auth?.apiKey as string) ?? (client.handshake.headers['x-api-key'] as string);
+    const apiKey = await this.apiKeys.validate(key);
+    if (!apiKey || !apiKey.scopes.includes(ApiScope.REALTIME)) {
+      client.emit('error', { message: 'Chave de API inválida ou sem escopo realtime' });
+      client.disconnect(true);
+      return;
+    }
+    client.join('all');
+    this.logger.debug(`Cliente conectado: ${apiKey.name}`);
+  }
+
+  @SubscribeMessage('subscribe')
+  subscribe(@ConnectedSocket() client: Socket, @MessageBody() body: { deviceIds?: string[] }) {
+    const ids = body?.deviceIds ?? [];
+    if (ids.length) {
+      client.leave('all');
+      ids.forEach((id) => client.join(`device:${id}`));
+    }
+    return { subscribed: ids.length ? ids : 'all' };
+  }
+
+  @OnEvent(Events.READINGS_INGESTED)
+  onReadings(e: ReadingsIngestedEvent) {
+    for (const r of e.readings) {
+      this.server.to('all').to(`device:${r.deviceId}`).emit('reading', r);
+    }
+  }
+
+  @OnEvent(Events.ALERT_OPENED)
+  onAlertOpened(e: { alert: AlertEvent }) {
+    this.server.to('all').to(`device:${e.alert.deviceId}`).emit('alert', e.alert);
+  }
+
+  @OnEvent(Events.ALERT_UPDATED)
+  onAlertUpdated(e: { alert: AlertEvent }) {
+    this.server.to('all').to(`device:${e.alert.deviceId}`).emit('alert', e.alert);
+  }
+
+  @OnEvent(Events.DEVICE_STATUS_CHANGED)
+  onStatus(e: DeviceStatusEvent) {
+    this.server.to('all').to(`device:${e.deviceId}`).emit('device.status', e);
+  }
+}

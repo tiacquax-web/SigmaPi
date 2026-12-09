@@ -1,0 +1,32 @@
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { SCOPES_KEY } from '../../common/decorators/scopes.decorator.js';
+import { ApiKeysService } from './api-keys.service.js';
+
+/**
+ * Autentica sistemas externos pela chave enviada em `x-api-key`
+ * (ou `Authorization: Bearer <chave>`) e confere os escopos da rota.
+ */
+@Injectable()
+export class ApiKeyGuard implements CanActivate {
+  constructor(
+    private readonly apiKeys: ApiKeysService,
+    private readonly reflector: Reflector,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest();
+    const auth = String(req.headers['authorization'] ?? '');
+    const key = String(req.headers['x-api-key'] ?? (auth.startsWith('Bearer ') ? auth.slice(7) : ''));
+    const apiKey = await this.apiKeys.validate(key);
+    if (!apiKey) throw new UnauthorizedException('Chave de API inválida');
+
+    const required =
+      this.reflector.getAllAndOverride<string[]>(SCOPES_KEY, [context.getHandler(), context.getClass()]) ?? [];
+    const missing = required.filter((s) => !apiKey.scopes.includes(s));
+    if (missing.length) throw new ForbiddenException(`Escopo ausente: ${missing.join(', ')}`);
+
+    req.apiKey = { id: apiKey.id, name: apiKey.name, scopes: apiKey.scopes };
+    return true;
+  }
+}
