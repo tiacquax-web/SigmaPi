@@ -1,0 +1,279 @@
+import clsx from 'clsx';
+import {
+  Bell,
+  BellRing,
+  Cpu,
+  FileBarChart,
+  Gauge,
+  KeyRound,
+  LayoutDashboard,
+  Lightbulb,
+  LogOut,
+  Map as MapIcon,
+  Menu,
+  Moon,
+  Plug,
+  Search,
+  Siren,
+  Sun,
+  Users,
+  Waves,
+  X,
+} from 'lucide-react';
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { DEMO } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { kindLabel, roleLabel } from '../lib/format';
+import { useAlerts, useDevices } from '../lib/queries';
+import { useRealtime } from '../lib/realtime';
+import { useTheme } from '../lib/theme';
+import type { Role } from '../lib/types';
+import { useToast } from './ui';
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: ReactNode;
+  role?: Role;
+  badge?: number;
+}
+
+export function Logo() {
+  return (
+    <div className="flex items-center gap-2.5">
+      <div className="grid h-8 w-8 place-items-center rounded-[9px] bg-accent text-lg font-semibold text-white shadow-[0_4px_14px_-4px_var(--accent)]">σ</div>
+      <div className="leading-tight">
+        <div className="text-[15px] font-semibold tracking-tight">SigmaPi</div>
+        <div className="text-[10.5px] text-ink-3">Monitoramento em tempo real</div>
+      </div>
+    </div>
+  );
+}
+
+export function Layout() {
+  const { user, logout, can } = useAuth();
+  const [theme, toggleTheme] = useTheme();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const loc = useLocation();
+  const { data: open } = useAlerts('open');
+  const openCount = open?.total ?? 0;
+  const rt = useRealtime();
+  const toast = useToast();
+  const navigate = useNavigate();
+
+  useEffect(() => setMobileOpen(false), [loc.pathname]);
+
+  // Alerta novo: aviso na tela e notificação do navegador (se permitido).
+  useEffect(
+    () =>
+      rt.onAlert((a) => {
+        if (a.status !== 'open') return;
+        toast(a.message, a.severity === 'critical' ? 'error' : 'info');
+        if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
+          new Notification('SigmaPi · novo alerta', { body: a.message });
+        }
+      }),
+    [rt, toast],
+  );
+
+  const groups: { title: string; items: NavItem[] }[] = [
+    {
+      title: 'Monitoramento',
+      items: [
+        { to: '/', label: 'Visão geral', icon: <LayoutDashboard size={17} /> },
+        { to: '/mapa', label: 'Mapa', icon: <MapIcon size={17} /> },
+        { to: '/medidores', label: 'Medidores', icon: <Gauge size={17} /> },
+        { to: '/reservatorios', label: 'Reservatórios', icon: <Waves size={17} /> },
+        { to: '/dispositivos', label: 'Dispositivos', icon: <Cpu size={17} /> },
+      ],
+    },
+    {
+      title: 'Operação',
+      items: [
+        { to: '/alertas', label: 'Alertas', icon: <Siren size={17} />, badge: openCount },
+        { to: '/insights', label: 'Insights', icon: <Lightbulb size={17} /> },
+        { to: '/relatorios', label: 'Relatórios', icon: <FileBarChart size={17} /> },
+      ],
+    },
+    {
+      title: 'Configuração',
+      items: [
+        { to: '/regras', label: 'Regras de alerta', icon: <Bell size={17} /> },
+        { to: '/integracoes', label: 'Integrações', icon: <Plug size={17} />, role: 'admin' },
+        { to: '/api-e-webhooks', label: 'API e webhooks', icon: <KeyRound size={17} />, role: 'admin' },
+        { to: '/usuarios', label: 'Usuários', icon: <Users size={17} />, role: 'admin' },
+      ],
+    },
+  ];
+
+  const sidebar = (
+    <nav className="flex h-full flex-col">
+      <div className="px-5 pb-5 pt-5">
+        <Logo />
+      </div>
+      <div className="scroll-thin flex-1 overflow-y-auto px-3">
+        {groups.map((g) => (
+          <div key={g.title} className="mb-5">
+            <div className="mb-1.5 px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-3">{g.title}</div>
+            {g.items
+              .filter((i) => !i.role || can(i.role))
+              .map((i) => (
+                <NavLink
+                  key={i.to}
+                  to={i.to}
+                  end={i.to === '/'}
+                  className={({ isActive }) =>
+                    clsx(
+                      'mb-0.5 flex items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-[13.5px] transition',
+                      isActive ? 'bg-accent-soft font-medium text-accent' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+                    )
+                  }
+                >
+                  {i.icon}
+                  <span className="flex-1">{i.label}</span>
+                  {!!i.badge && <span className="rounded-full bg-critical px-1.5 text-[11px] font-semibold leading-[18px] text-white">{i.badge}</span>}
+                </NavLink>
+              ))}
+          </div>
+        ))}
+      </div>
+      <div className="border-t border-line p-3">
+        <div className="flex items-center gap-2.5 rounded-[10px] px-2 py-2">
+          <div className="grid h-8 w-8 place-items-center rounded-full bg-surface-3 text-sm font-semibold">{user?.name?.[0]?.toUpperCase()}</div>
+          <NavLink to="/conta" className="min-w-0 flex-1 leading-tight hover:opacity-80" title="Minha conta">
+            <div className="truncate text-sm font-medium">{user?.name}</div>
+            <div className="text-[11px] text-ink-3">{user ? roleLabel[user.role] : ''}</div>
+          </NavLink>
+          <button className="btn btn-ghost p-1.5" title="Sair" onClick={logout}>
+            <LogOut size={16} />
+          </button>
+        </div>
+      </div>
+    </nav>
+  );
+
+  return (
+    <div className="flex h-full">
+      <aside className="hidden w-[248px] shrink-0 border-r border-line bg-surface lg:block">{sidebar}</aside>
+      {mobileOpen && (
+        <div className="fixed inset-0 z-[1500] lg:hidden" onClick={() => setMobileOpen(false)}>
+          <div className="absolute inset-0 bg-black/50" />
+          <aside className="absolute inset-y-0 left-0 w-[260px] bg-surface" onClick={(e) => e.stopPropagation()}>
+            {sidebar}
+          </aside>
+        </div>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {DEMO && (
+          <div className="bg-accent px-4 py-1.5 text-center text-xs font-medium text-white">
+            Modo demonstração: dados simulados, nenhuma alteração é salva.
+          </div>
+        )}
+        <header className="sticky top-0 z-[1000] flex h-14 items-center gap-3 border-b border-line bg-page/85 px-4 backdrop-blur lg:px-8">
+          <button className="btn btn-ghost p-1.5 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Menu">
+            {mobileOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
+          <GlobalSearch />
+          <div className="ml-auto flex items-center gap-1.5">
+            <LiveBadge />
+            <button className="btn btn-ghost relative p-2" title="Alertas abertos" onClick={() => navigate('/alertas')}>
+              {openCount ? <BellRing size={17} className="text-critical" /> : <Bell size={17} />}
+              {!!openCount && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-critical" />}
+            </button>
+            <button className="btn btn-ghost p-2" title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} onClick={toggleTheme}>
+              {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
+          </div>
+        </header>
+        <main className="scroll-thin flex-1 overflow-y-auto px-4 py-6 lg:px-8 lg:py-8">
+          <div className="mx-auto max-w-[1480px]">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function LiveBadge() {
+  const { state, rate } = useRealtime();
+  const tone = state === 'live' ? 'text-good' : state === 'connecting' ? 'text-warning' : 'text-critical';
+  return (
+    <div className="mr-1 hidden items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs sm:flex" title="Conexão em tempo real">
+      <span className={clsx(tone)}>
+        <span className="live-dot block" />
+      </span>
+      <span className="font-medium">{state === 'live' ? 'Ao vivo' : state === 'connecting' ? 'Conectando' : 'Reconectando'}</span>
+      {state === 'live' && <span className="tabular text-ink-3">{rate} leituras/min</span>}
+    </div>
+  );
+}
+
+function GlobalSearch() {
+  const { data: devices } = useDevices();
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  const ref = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        ref.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+
+  const results = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    if (!s) return [];
+    return (devices ?? []).filter((d) => d.name.toLowerCase().includes(s) || d.externalId.toLowerCase().includes(s) || d.location?.site?.toLowerCase().includes(s)).slice(0, 8);
+  }, [q, devices]);
+
+  return (
+    <div className="relative w-full max-w-md">
+      <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
+      <input
+        ref={ref}
+        className="input h-9 pl-9 pr-14"
+        placeholder="Buscar dispositivo, local ou ID…"
+        value={q}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && results[0]) {
+            navigate(`/dispositivos/${results[0].id}`);
+            setQ('');
+          }
+        }}
+      />
+      <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-line px-1.5 text-[10px] text-ink-3 sm:block">Ctrl K</kbd>
+      {open && results.length > 0 && (
+        <div className="card absolute inset-x-0 top-11 z-50 overflow-hidden py-1">
+          {results.map((d) => (
+            <button
+              key={d.id}
+              className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-surface-2"
+              onMouseDown={() => {
+                navigate(`/dispositivos/${d.id}`);
+                setQ('');
+              }}
+            >
+              <span className="truncate">{d.name}</span>
+              <span className="shrink-0 text-xs text-ink-3">{kindLabel[d.kind]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

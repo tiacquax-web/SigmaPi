@@ -1,6 +1,7 @@
 import { DataSourceOptions } from 'typeorm';
 import { AlertRule } from '../modules/alerts/entities/alert-rule.entity.js';
 import { Alert } from '../modules/alerts/entities/alert.entity.js';
+import { User } from '../modules/auth/entities/user.entity.js';
 import { ApiKey } from '../modules/api-keys/entities/api-key.entity.js';
 import { Device } from '../modules/devices/entities/device.entity.js';
 import { Meter } from '../modules/meters/entities/meter.entity.js';
@@ -9,6 +10,7 @@ import { ProviderConnection } from '../modules/providers/entities/provider-conne
 import { Reading } from '../modules/readings/entities/reading.entity.js';
 import { Reservoir } from '../modules/reservoirs/entities/reservoir.entity.js';
 import { InitialSchema1765280000000 } from './migrations/1765280000000-InitialSchema.js';
+import { Users1765400000000 } from './migrations/1765400000000-Users.js';
 
 export interface DbEnv {
   host: string;
@@ -31,8 +33,9 @@ export const ENTITIES = [
   Alert,
   ApiKey,
   WebhookSubscription,
+  User,
 ];
-export const MIGRATIONS = [InitialSchema1765280000000];
+export const MIGRATIONS = [InitialSchema1765280000000, Users1765400000000];
 
 export function buildDataSourceOptions(db: DbEnv): DataSourceOptions {
   return {

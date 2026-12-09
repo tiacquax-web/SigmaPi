@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
+import { MinRole, UserRole } from '../auth/roles.js';
 import { AlertsService } from './alerts.service.js';
 import { AcknowledgeAlertDto, AlertQueryDto, CreateAlertRuleDto, UpdateAlertRuleDto } from './dto/alert.dto.js';
 
@@ -37,11 +38,17 @@ export class AlertsController {
   }
 
   @Post('alerts/:id/acknowledge')
-  ack(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AcknowledgeAlertDto) {
-    return this.alerts.acknowledge(id, dto);
+  @MinRole(UserRole.OPERATOR)
+  ack(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AcknowledgeAlertDto,
+    @Req() req: { user?: { name?: string } },
+  ) {
+    return this.alerts.acknowledge(id, { by: dto.by ?? req.user?.name });
   }
 
   @Post('alerts/:id/resolve')
+  @MinRole(UserRole.OPERATOR)
   resolve(@Param('id', ParseUUIDPipe) id: string) {
     return this.alerts.resolve(id);
   }

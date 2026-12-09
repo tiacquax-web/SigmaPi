@@ -1,0 +1,72 @@
+import { ReactNode } from 'react';
+import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router';
+import { Layout } from './components/Layout';
+import { Spinner, ToastProvider } from './components/ui';
+import { DEMO } from './lib/api';
+import { AuthProvider, useAuth } from './lib/auth';
+import { RealtimeProvider } from './lib/realtime';
+import type { Role } from './lib/types';
+import { AccountPage } from './pages/Account';
+import { AlertsPage } from './pages/Alerts';
+import { ApiPage } from './pages/ApiPage';
+import { DashboardPage } from './pages/Dashboard';
+import { DeviceDetailPage } from './pages/DeviceDetail';
+import { DevicesPage } from './pages/Devices';
+import { InsightsPage } from './pages/Insights';
+import { IntegrationsPage } from './pages/Integrations';
+import { LoginPage } from './pages/Login';
+import { MapPage } from './pages/MapPage';
+import { MetersPage } from './pages/Meters';
+import { ReportsPage } from './pages/Reports';
+import { ReservoirsPage } from './pages/Reservoirs';
+import { RulesPage } from './pages/Rules';
+import { UsersPage } from './pages/Users';
+
+// No modo demonstração (página estática) as rotas usam #, que funciona em qualquer hospedagem.
+const Router = DEMO ? HashRouter : BrowserRouter;
+
+export function App() {
+  return (
+    <ToastProvider>
+      <AuthProvider>
+        <Router>
+          <Shell />
+        </Router>
+      </AuthProvider>
+    </ToastProvider>
+  );
+}
+
+function Shell() {
+  const { user, loading } = useAuth();
+  if (loading) return <Spinner label="Iniciando SigmaPi…" />;
+  if (!user) return <LoginPage />;
+  return (
+    <RealtimeProvider enabled>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="mapa" element={<MapPage />} />
+          <Route path="medidores" element={<MetersPage />} />
+          <Route path="reservatorios" element={<ReservoirsPage />} />
+          <Route path="dispositivos" element={<DevicesPage />} />
+          <Route path="dispositivos/:id" element={<DeviceDetailPage />} />
+          <Route path="alertas" element={<AlertsPage />} />
+          <Route path="insights" element={<InsightsPage />} />
+          <Route path="relatorios" element={<ReportsPage />} />
+          <Route path="regras" element={<RulesPage />} />
+          <Route path="integracoes" element={<Guard role="admin"><IntegrationsPage /></Guard>} />
+          <Route path="api-e-webhooks" element={<Guard role="admin"><ApiPage /></Guard>} />
+          <Route path="usuarios" element={<Guard role="admin"><UsersPage /></Guard>} />
+          <Route path="conta" element={<AccountPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </RealtimeProvider>
+  );
+}
+
+function Guard({ role, children }: { role: Role; children: ReactNode }) {
+  const { can } = useAuth();
+  return can(role) ? <>{children}</> : <Navigate to="/" replace />;
+}

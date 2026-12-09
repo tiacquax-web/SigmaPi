@@ -8,6 +8,16 @@ export default () => ({
   env: process.env.NODE_ENV ?? 'development',
   port: parseInt(process.env.PORT ?? '3000', 10),
   adminApiKey: process.env.ADMIN_API_KEY ?? '',
+  auth: {
+    /** Segredo dos tokens de sessão do painel. Sem ele, deriva da ADMIN_API_KEY. */
+    jwtSecret: process.env.JWT_SECRET,
+    tokenTtlHours: parseFloat(process.env.SESSION_TTL_HOURS ?? '12'),
+    /** Primeiro administrador, criado na inicialização se não houver usuários. */
+    bootstrapEmail: process.env.ADMIN_EMAIL,
+    bootstrapPassword: process.env.ADMIN_PASSWORD,
+  },
+  /** Pasta com o build do painel web (servido na raiz). */
+  webDist: process.env.WEB_DIST,
   db: {
     host: process.env.DB_HOST ?? 'localhost',
     port: parseInt(process.env.DB_PORT ?? '5432', 10),

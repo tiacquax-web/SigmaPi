@@ -33,6 +33,39 @@ integrando vários sistemas de telemetria (GroupLink primeiro, depois TIM, Metam
 | `realtime` | Socket.IO em `/realtime` com leituras, alertas e mudanças de status ao vivo |
 | `health` | `GET /api/health` para Docker, balanceador e monitoramento |
 
+## Painel web
+
+O painel fica em `web/` (React + Vite + Tailwind) e é servido pela própria API na raiz (`http://localhost:3000`).
+Escuro por padrão, pensado para ficar aberto 24h numa TV ou monitor da central.
+
+| Tela | O que mostra |
+| --- | --- |
+| Visão geral | Dispositivos online, alertas abertos, consumo de hoje x ontem, reservatórios, mapa, leituras ao vivo |
+| Mapa | Todos os dispositivos com cor por situação (normal, atenção, crítico/offline), agrupados por local |
+| Medidores | Leitura atual, vazão/potência e consumo do dia; cadastro e vínculo com o dispositivo |
+| Reservatórios | Nível, volume, tendência e em quanto tempo atinge o mínimo; cadastro |
+| Dispositivos | Lista com filtros; página de cada um com métricas ao vivo, gráficos (6 h a 30 dias), leituras e alertas |
+| Alertas | Abertos, reconhecidos e resolvidos; reconhecer/resolver; notificação do navegador |
+| Insights | Suspeita de vazamento, consumo fora do padrão e autonomia dos reservatórios |
+| Relatórios | Consumo, níveis e alertas por período, com gráfico, CSV (Excel) e impressão/PDF |
+| Regras de alerta | Modelos prontos, condição, alcance, severidade, e-mails e webhooks |
+| Integrações | Conexões GroupLink/TIM/Metam, URL de webhook, testar, sincronizar, importar planilha CSV |
+| API e webhooks | Chaves de API com escopos, webhooks de saída e exemplos |
+| Usuários | Perfis Leitura, Operador e Administrador |
+
+**Primeiro acesso:** sem usuários cadastrados, o painel pede para criar o administrador. Também dá para criar
+na inicialização com `ADMIN_EMAIL` e `ADMIN_PASSWORD`.
+
+**Modo demonstração:** `npm --prefix web run build:demo` gera em `web/dist-demo` uma versão estática com dados
+simulados (sem backend). Também funciona abrindo o painel com `?demo` na URL.
+
+Desenvolvimento do painel com recarga automática (a API precisa estar rodando na porta 3000):
+
+```bash
+npm --prefix web install
+npm run dev:web             # http://localhost:5173
+```
+
 ## Stack
 
 - **Node.js 22 + TypeScript + NestJS 12** (ESM)
@@ -67,15 +100,20 @@ As migrations rodam sozinhas na inicialização (`DB_RUN_MIGRATIONS=true`).
 npm test         # testes unitários
 npm run lint     # checagem de tipos
 npm run build
+npm run build:web   # build do painel (web/dist), servido pela API
 ```
 
 ## Autenticação
 
 | Rotas | Cabeçalho | Para quem |
 | --- | --- | --- |
-| `/api/admin/*` | `x-admin-key: <ADMIN_API_KEY>` | Gestão (cadastros, regras, chaves) |
+| `/api/auth/*` | E-mail e senha | Login do painel (devolve um token de sessão) |
+| `/api/admin/*` | `Authorization: Bearer <token>` ou `x-admin-key: <ADMIN_API_KEY>` | Painel e automações de gestão |
 | `/api/v1/*` | `x-api-key: sk_sigmapi_...` | Seus outros sistemas |
 | `/api/integrations/webhooks/:connectionId` | Token/assinatura do provedor | GroupLink, TIM, Metam... |
+
+Perfis do painel: **Leitura** (vê tudo), **Operador** (também reconhece e resolve alertas) e **Administrador**
+(cadastros, regras, integrações, chaves e usuários). A `x-admin-key` continua valendo como acesso total para automações.
 
 Escopos das chaves: `devices:read`, `readings:read`, `alerts:read`, `alerts:write`, `reports:read`, `realtime`.
 
@@ -164,8 +202,8 @@ Os dias são agrupados no fuso `APP_TIMEZONE` (padrão `America/Sao_Paulo`).
 
 ## Próximos passos sugeridos
 
-- Painel web (dashboard) consumindo a API e o Socket.IO
-- Login de usuários com perfis (substituir a `ADMIN_API_KEY`) e multiempresa
+- Multiempresa (cada cliente vendo só os seus dispositivos)
+- Tela cheia para TV/videowall e app mobile (PWA) com notificações push
 - Envio real de e-mail/WhatsApp/SMS nos alertas
 - Fila (Redis/BullMQ) para webhooks de saída e reprocessamento
 - Confirmar o contrato da API da GroupLink e ajustar o adaptador

@@ -12,10 +12,12 @@ import type { Server, Socket } from 'socket.io';
 import { ApiScope } from '../../common/enums.js';
 import { AlertEvent, DeviceStatusEvent, Events, ReadingsIngestedEvent } from '../../common/events.js';
 import { ApiKeysService } from '../api-keys/api-keys.service.js';
+import { AuthService } from '../auth/auth.service.js';
 
 /**
  * Tempo real via Socket.IO no namespace /realtime.
  * Conexão: io('https://host/realtime', { auth: { apiKey: 'sk_sigmapi_...' } })
+ * ou, no painel web, { auth: { token: '<token de sessão>' } }.
  * Eventos emitidos: reading, alert, device.status. Por padrão o cliente recebe tudo;
  * envie "subscribe" com { deviceIds: [...] } para filtrar.
  */
@@ -24,9 +26,23 @@ export class RealtimeGateway implements OnGatewayConnection {
   private readonly logger = new Logger(RealtimeGateway.name);
   @WebSocketServer() server: Server;
 
-  constructor(private readonly apiKeys: ApiKeysService) {}
+  constructor(
+    private readonly apiKeys: ApiKeysService,
+    private readonly auth: AuthService,
+  ) {}
 
   async handleConnection(client: Socket): Promise<void> {
+    const token = client.handshake.auth?.token as string | undefined;
+    if (token) {
+      const user = await this.auth.verify(token);
+      if (!user) {
+        client.emit('error', { message: 'Sessão inválida ou expirada' });
+        client.disconnect(true);
+        return;
+      }
+      client.join('all');
+      return;
+    }
     const key = (client.handshake.auth?.apiKey as string) ?? (client.handshake.headers['x-api-key'] as string);
     const apiKey = await this.apiKeys.validate(key);
     if (!apiKey || !apiKey.scopes.includes(ApiScope.REALTIME)) {

@@ -44,6 +44,24 @@ export class ReadingsService {
     }));
   }
 
+  /** Última leitura de cada métrica de todos os dispositivos que comunicaram nos últimos 7 dias. */
+  async fleetLatest(metric?: string): Promise<LatestReading[]> {
+    const rows = await this.db.query(
+      `SELECT DISTINCT ON (device_id, metric) device_id, metric, time, value, unit
+         FROM readings
+        WHERE time > now() - interval '7 days' AND ($1::text IS NULL OR metric = $1)
+        ORDER BY device_id, metric, time DESC`,
+      [metric ?? null],
+    );
+    return rows.map((r: Record<string, unknown>) => ({
+      deviceId: r.device_id as string,
+      metric: r.metric as string,
+      time: r.time as Date,
+      value: Number(r.value),
+      unit: (r.unit as string | null) ?? null,
+    }));
+  }
+
   /** Leituras brutas de um dispositivo no período. */
   async raw(deviceId: string, from: Date, to: Date, metric?: string, limit = 5000) {
     return this.db.query(
