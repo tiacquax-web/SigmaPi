@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { TenantsService } from '../tenants/tenants.service.js';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, IsNull, Repository } from 'typeorm';
 import { Metrics } from '../../common/enums.js';
@@ -34,6 +35,7 @@ export class CondominiumsService {
     @InjectRepository(Meter) private readonly meters: Repository<Meter>,
     @InjectRepository(Reservoir) private readonly reservoirs: Repository<Reservoir>,
     @InjectDataSource() private readonly db: DataSource,
+    private readonly tenants: TenantsService,
     private readonly consumption: ConsumptionService,
   ) {}
 
@@ -79,7 +81,8 @@ export class CondominiumsService {
     return c;
   }
 
-  create(dto: CreateCondominiumDto) {
+  async create(dto: CreateCondominiumDto) {
+    await this.tenants.assertLimit('maxCondominiums');
     return this.condos.save(this.condos.create({ ...dto, groupName: dto.groupName ?? dto.name }));
   }
 

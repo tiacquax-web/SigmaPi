@@ -12,6 +12,62 @@ export interface SessionUser {
   role: Role;
   /** Acesso de síndico: só enxerga este condomínio. */
   condominiumId?: string | null;
+  tenantId?: string;
+  /** Marca da empresa em que o usuário está. */
+  tenant?: Brand;
+  /** Equipe da plataforma (pode criar e acessar as empresas clientes). */
+  isPlatformAdmin?: boolean;
+  /** Equipe da plataforma dentro de uma empresa cliente. */
+  actingAsTenant?: boolean;
+}
+
+/** Marca pública da empresa (login, painel e e-mails). */
+export interface Brand {
+  tenantId: string;
+  slug: string;
+  name: string;
+  productName: string;
+  logoUrl: string | null;
+  primaryColor: string | null;
+  supportEmail: string | null;
+  isPlatform: boolean;
+}
+
+export interface TenantBranding {
+  productName?: string;
+  logoUrl?: string;
+  primaryColor?: string;
+  emailFromName?: string;
+  emailFrom?: string;
+  supportEmail?: string;
+}
+
+export interface TenantLimits {
+  maxMeters?: number | null;
+  maxCondominiums?: number | null;
+  maxUsers?: number | null;
+}
+
+export interface TenantUsage {
+  meters: number;
+  devices: number;
+  condominiums: number;
+  users: number;
+  readings24h: number;
+}
+
+export interface Tenant {
+  id: string;
+  slug: string;
+  name: string;
+  isPlatform: boolean;
+  active: boolean;
+  branding: TenantBranding;
+  domains: string[];
+  limits: TenantLimits;
+  notes: string | null;
+  createdAt: string;
+  usage: TenantUsage;
 }
 
 export interface DeviceLocation {

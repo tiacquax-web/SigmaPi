@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { runAsSystem } from '../../common/tenancy/tenant-context.js';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'crypto';
 import { Repository } from 'typeorm';
@@ -41,13 +42,16 @@ export class ApiKeysService {
   }
 
   /** Valida a chave recebida; devolve null se inválida, desabilitada ou expirada. */
-  async validate(key: string): Promise<ApiKey | null> {
-    if (!key?.startsWith(PREFIX)) return null;
-    const apiKey = await this.repo.findOne({ where: { keyHash: hashKey(key), enabled: true } });
-    if (!apiKey) return null;
-    if (apiKey.expiresAt && apiKey.expiresAt < new Date()) return null;
-    // Atualiza o "último uso" sem bloquear a requisição.
-    void this.repo.update(apiKey.id, { lastUsedAt: new Date() });
-    return apiKey;
+  /** Procura a chave em todas as empresas; quem chama passa a agir na empresa dona da chave. */
+  validate(key: string): Promise<ApiKey | null> {
+    if (!key?.startsWith(PREFIX)) return Promise.resolve(null);
+    return runAsSystem(async () => {
+      const apiKey = await this.repo.findOne({ where: { keyHash: hashKey(key), enabled: true } });
+      if (!apiKey) return null;
+      if (apiKey.expiresAt && apiKey.expiresAt < new Date()) return null;
+      // Atualiza o "último uso" sem bloquear a requisição.
+      void this.repo.update(apiKey.id, { lastUsedAt: new Date() });
+      return apiKey;
+    });
   }
 }

@@ -6,6 +6,10 @@ export class ApiKey {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  /** Empresa dona do registro. Preenchida pelo banco a partir da empresa da operação. */
+  @Column({ name: 'tenant_id', type: 'uuid', insert: false, update: false })
+  tenantId: string;
+
   @Column({ length: 150 })
   name: string;
 

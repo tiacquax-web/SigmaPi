@@ -14,10 +14,9 @@ export function layout(title: string, intro: string, body: string): string {
   return `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#f4f5f7;font-family:Segoe UI,Arial,sans-serif;color:#191919">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border-radius:12px;border:1px solid #e5e7eb">
-<tr><td style="padding:20px 28px;border-bottom:1px solid #eef0f3"><span style="display:inline-block;background:#257de0;color:#fff;border-radius:7px;width:26px;height:26px;text-align:center;line-height:26px;font-weight:600">σ</span>
-<span style="font-weight:600;font-size:15px;margin-left:8px;vertical-align:middle">SigmaPi</span></td></tr>
+%%BRAND_HEADER%%
 <tr><td style="padding:24px 28px"><h1 style="margin:0 0 6px;font-size:20px">${esc(title)}</h1><p style="margin:0 0 18px;color:#5f6368;font-size:14px">${intro}</p>${body}</td></tr>
-<tr><td style="padding:14px 28px;border-top:1px solid #eef0f3;color:#8a8f98;font-size:12px">Mensagem automática do SigmaPi. Para deixar de receber, peça ao administrador do sistema.</td></tr>
+%%BRAND_FOOTER%%
 </table></td></tr></table></body></html>`;
 }
 
@@ -44,5 +43,39 @@ export function kpis(items: { label: string; value: string; tone?: 'red' }[]) {
 }
 
 export function textVersion(title: string, lines: string[]) {
-  return [title, '', ...lines, '', '— SigmaPi'].join('\n');
+  return [title, '', ...lines, '', '— %%BRAND_NAME%%'].join('\n');
+}
+
+/** Marca da empresa aplicada aos e-mails (cabeçalho, rodapé e remetente). */
+export interface MailBrand {
+  productName: string;
+  logoUrl?: string | null;
+  primaryColor?: string | null;
+  supportEmail?: string | null;
+  /** Empresa cliente: o rodapé leva um "powered by SigmaPi" discreto. */
+  poweredBy: boolean;
+}
+
+function brandHeader(b: MailBrand) {
+  const color = b.primaryColor || '#257de0';
+  // Logos em data URL costumam ser bloqueados pelos leitores de e-mail: só URL https vira imagem.
+  const logo = b.logoUrl?.startsWith('https://')
+    ? `<img src="${esc(b.logoUrl)}" alt="${esc(b.productName)}" height="28" style="height:28px;max-width:180px;vertical-align:middle;border:0">`
+    : `<span style="display:inline-block;background:${esc(color)};color:#fff;border-radius:7px;width:26px;height:26px;text-align:center;line-height:26px;font-weight:600">${esc(b.productName.trim().charAt(0).toUpperCase() || 'σ')}</span>`;
+  return `<tr><td style="padding:20px 28px;border-bottom:3px solid ${esc(color)}">${logo}
+<span style="font-weight:600;font-size:15px;margin-left:8px;vertical-align:middle">${esc(b.productName)}</span></td></tr>`;
+}
+
+function brandFooter(b: MailBrand) {
+  const support = b.supportEmail ? ` Dúvidas: <a href="mailto:${esc(b.supportEmail)}" style="color:#5f6368">${esc(b.supportEmail)}</a>.` : '';
+  const powered = b.poweredBy ? `<div style="margin-top:6px;font-size:10px;color:#b0b4ba">powered by SigmaPi</div>` : '';
+  return `<tr><td style="padding:14px 28px;border-top:1px solid #eef0f3;color:#8a8f98;font-size:12px">Mensagem automática de ${esc(b.productName)}. Para deixar de receber, peça ao administrador do sistema.${support}${powered}</td></tr>`;
+}
+
+/** Troca as marcações de marca (%%BRAND_*%%) pelos dados da empresa. */
+export function applyBrand(content: string, b: MailBrand, html: boolean) {
+  return content
+    .replace('%%BRAND_HEADER%%', html ? brandHeader(b) : '')
+    .replace('%%BRAND_FOOTER%%', html ? brandFooter(b) : '')
+    .replaceAll('%%BRAND_NAME%%', html ? esc(b.productName) : b.productName);
 }

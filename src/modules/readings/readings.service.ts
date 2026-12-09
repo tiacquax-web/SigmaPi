@@ -31,7 +31,7 @@ export class ReadingsService {
     const rows = await this.db.query(
       `SELECT DISTINCT ON (device_id, metric) device_id, metric, time, value, unit
          FROM readings
-        WHERE device_id = ANY($1::uuid[]) AND ($2::text IS NULL OR metric = $2)
+        WHERE device_id IN (SELECT id FROM devices) AND device_id = ANY($1::uuid[]) AND ($2::text IS NULL OR metric = $2)
         ORDER BY device_id, metric, time DESC`,
       [deviceIds, metric ?? null],
     );
@@ -49,7 +49,7 @@ export class ReadingsService {
     const rows = await this.db.query(
       `SELECT DISTINCT ON (device_id, metric) device_id, metric, time, value, unit
          FROM readings
-        WHERE time > now() - interval '7 days' AND ($1::text IS NULL OR metric = $1)
+        WHERE device_id IN (SELECT id FROM devices) AND time > now() - interval '7 days' AND ($1::text IS NULL OR metric = $1)
         ORDER BY device_id, metric, time DESC`,
       [metric ?? null],
     );
@@ -66,7 +66,7 @@ export class ReadingsService {
   async raw(deviceId: string, from: Date, to: Date, metric?: string, limit = 5000) {
     return this.db.query(
       `SELECT time, metric, value, unit FROM readings
-        WHERE device_id = $1 AND time >= $2 AND time < $3 AND ($4::text IS NULL OR metric = $4)
+        WHERE device_id IN (SELECT id FROM devices) AND device_id = $1 AND time >= $2 AND time < $3 AND ($4::text IS NULL OR metric = $4)
         ORDER BY time DESC LIMIT $5`,
       [deviceId, from, to, metric ?? null, limit],
     );
@@ -79,7 +79,7 @@ export class ReadingsService {
               avg(value) AS avg, min(value) AS min, max(value) AS max,
               last(value, time) AS last, count(*) AS count
          FROM readings
-        WHERE device_id = $2 AND metric = $3 AND time >= $4 AND time < $5
+        WHERE device_id IN (SELECT id FROM devices) AND device_id = $2 AND metric = $3 AND time >= $4 AND time < $5
         GROUP BY bucket ORDER BY bucket`,
       [bucket, deviceId, metric, from, to, APP_TIMEZONE],
     );

@@ -19,10 +19,12 @@ export class MailerService {
   private readonly logger = new Logger(MailerService.name);
   private readonly transport: Transporter | null;
   private readonly from: string;
+  private readonly fromAddress: string;
 
   constructor(config: ConfigService) {
     const url = config.get<string>('alerts.smtpUrl');
     this.from = config.get<string>('alerts.emailFrom') ?? 'alertas@sigmapi.local';
+    this.fromAddress = this.from.match(/<([^>]+)>/)?.[1] ?? this.from;
     this.transport = url ? nodemailer.createTransport(url) : null;
     if (!url) this.logger.warn('SMTP_URL não configurado: e-mails ficam registrados como não enviados.');
   }
@@ -32,9 +34,15 @@ export class MailerService {
   }
 
   /** Devolve 'sent', ou lança erro. Sem SMTP configurado, devolve 'skipped'. */
-  async send(msg: MailMessage): Promise<'sent' | 'skipped'> {
+  /**
+   * Remetente: nome da empresa e, se ela tiver um endereço próprio aceito pelo servidor SMTP,
+   * esse endereço; senão o EMAIL_FROM padrão.
+   */
+  async send(msg: MailMessage, sender?: { name?: string; address?: string | null }): Promise<'sent' | 'skipped'> {
     if (!this.transport) return 'skipped';
-    await this.transport.sendMail({ from: this.from, ...msg });
+    const address = sender?.address || this.fromAddress;
+    const from = sender?.name ? { name: sender.name, address } : sender?.address ? address : this.from;
+    await this.transport.sendMail({ from, ...msg });
     return 'sent';
   }
 }

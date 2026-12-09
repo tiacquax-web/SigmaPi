@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { forEachTenant } from '../../common/tenancy/tenant-db.js';
 import { OnEvent } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -87,7 +88,7 @@ export class AlertEvaluatorService {
 
   @Cron(CronExpression.EVERY_MINUTE)
   async checkNoData(): Promise<void> {
-    await withClusterLock(this.db, 'sigmapi:no-data-check', () => this.runNoDataCheck());
+    await withClusterLock(this.db, 'sigmapi:no-data-check', () => forEachTenant(this.db, () => this.runNoDataCheck(), this.logger));
   }
 
   private async runNoDataCheck(): Promise<void> {
@@ -118,7 +119,7 @@ export class AlertEvaluatorService {
   /** Regras de consumo do dia: por medidor e do condomínio inteiro. */
   @Cron(CronExpression.EVERY_5_MINUTES)
   async checkConsumption(): Promise<void> {
-    await withClusterLock(this.db, 'sigmapi:consumption-rules', () => this.runConsumptionCheck());
+    await withClusterLock(this.db, 'sigmapi:consumption-rules', () => forEachTenant(this.db, () => this.runConsumptionCheck(), this.logger));
   }
 
   async runConsumptionCheck(now = new Date()): Promise<void> {

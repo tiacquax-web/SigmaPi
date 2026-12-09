@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Events } from '../../common/events.js';
+import { runAsSystem } from '../../common/tenancy/tenant-context.js';
 import { Repository } from 'typeorm';
 import { CreateProviderConnectionDto, UpdateProviderConnectionDto } from './dto/provider-connection.dto.js';
 import { ProviderConnection } from './entities/provider-connection.entity.js';
@@ -73,12 +74,15 @@ export class ProvidersService {
     return conn;
   }
 
+  /** Todas as empresas: usado pelas rotinas de coleta, que depois trabalham empresa por empresa. */
   async listEnabledWithSecrets(): Promise<ProviderConnection[]> {
-    return this.repo
-      .createQueryBuilder('c')
-      .addSelect(['c.credentials', 'c.webhookSecret'])
-      .where('c.enabled = true')
-      .getMany();
+    return runAsSystem(() =>
+      this.repo
+        .createQueryBuilder('c')
+        .addSelect(['c.credentials', 'c.webhookSecret'])
+        .where('c.enabled = true')
+        .getMany(),
+    );
   }
 
   buildContext(conn: ProviderConnection): ProviderContext {

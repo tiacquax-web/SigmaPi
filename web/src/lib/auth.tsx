@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import { api, DEMO, session, setUnauthorizedHandler } from './api';
+import { actingTenant, api, DEMO, session, setUnauthorizedHandler } from './api';
 import type { Role, SessionUser } from './types';
 
 interface AuthCtx {
@@ -10,6 +10,8 @@ interface AuthCtx {
   login: (email: string, password: string) => Promise<void>;
   setup: (name: string, email: string, password: string) => Promise<void>;
   logout: () => void;
+  /** Recarrega o usuário (e a marca da empresa). */
+  refresh: () => Promise<void>;
   can: (role: Role) => boolean;
 }
 
@@ -24,6 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     session.set(null);
+    actingTenant.set(null);
     setUser(null);
     qc.clear();
   }, [qc]);
@@ -43,9 +46,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, [logout]);
 
-  const accept = (r: { token: string; user: SessionUser }) => {
+  const accept = async (r: { token: string; user: SessionUser }) => {
     session.set(r.token);
-    setUser(r.user);
+    actingTenant.set(null);
+    // /auth/me traz também a marca da empresa.
+    setUser(await api.get<SessionUser>('/auth/me').catch(() => r.user));
     setNeedsSetup(false);
   };
 
@@ -56,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login: async (email, password) => accept(await api.post('/auth/login', { email, password })),
     setup: async (name, email, password) => accept(await api.post('/auth/setup', { name, email, password })),
     logout,
+    refresh: async () => setUser(await api.get<SessionUser>('/auth/me')),
     can: (role) => !!user && RANK[user.role] >= RANK[role],
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

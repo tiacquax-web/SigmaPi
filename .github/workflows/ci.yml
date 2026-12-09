@@ -70,3 +70,5 @@ jobs:
             -d '{"email":"ci@sigmapi.local","password":"senha-do-ci-123"}' | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).token))")
           curl -sf http://localhost:3000/api/admin/insights/overview -H "Authorization: Bearer $TOKEN"
           curl -sf http://localhost:3000/mapa | grep -q '<div id="root">'
+          # Isolamento entre empresas (row-level security), inclusive gravando leituras na hypertable.
+          ./scripts/smoke-tenants.sh

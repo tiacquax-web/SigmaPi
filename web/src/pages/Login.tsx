@@ -1,11 +1,13 @@
 import { Activity, Bell, Lock, Waves } from 'lucide-react';
 import { FormEvent, useState } from 'react';
-import { Logo } from '../components/Layout';
+import { Logo, PoweredBy } from '../components/Layout';
+import { useBrand } from '../lib/branding';
 import { ErrorBox } from '../components/ui';
 import { useAuth } from '../lib/auth';
 
 export function LoginPage() {
   const { login, setup, needsSetup } = useAuth();
+  const brand = useBrand();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -32,14 +34,17 @@ export function LoginPage() {
         <Logo />
         <div className="relative z-10 max-w-lg">
           <h1 className="text-4xl font-semibold leading-tight tracking-tight">Todos os seus medidores e reservatórios, em um só lugar, ao vivo.</h1>
-          <p className="mt-4 text-ink-2">GroupLink, TIM, Metam e outros provedores conectados numa central única, com alertas, previsão de autonomia e relatórios prontos.</p>
+          <p className="mt-4 text-ink-2">Medidores de diversos fabricantes conectados numa central única, com alertas, previsão de autonomia e relatórios prontos.</p>
           <ul className="mt-8 space-y-3 text-sm text-ink-2">
             <li className="flex items-center gap-3"><Activity size={18} className="text-accent" /> Leituras chegando em tempo real, 24 horas por dia</li>
             <li className="flex items-center gap-3"><Bell size={18} className="text-accent" /> Alertas de nível, vazão, falta de comunicação e vazamento</li>
             <li className="flex items-center gap-3"><Waves size={18} className="text-accent" /> Quanto tempo cada reservatório ainda aguenta</li>
           </ul>
         </div>
-        <div className="text-xs text-ink-3">© {new Date().getFullYear()} SigmaPi</div>
+        <div className="text-xs text-ink-3">
+          © {new Date().getFullYear()} {brand.name}
+          <PoweredBy className="mt-1" />
+        </div>
         <div className="pointer-events-none absolute -right-40 -top-40 h-[520px] w-[520px] rounded-full bg-accent/20 blur-[120px]" />
       </div>
 
@@ -50,7 +55,7 @@ export function LoginPage() {
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">{needsSetup ? 'Primeiro acesso' : 'Entrar'}</h2>
           <p className="mb-6 mt-1 text-sm text-ink-2">
-            {needsSetup ? 'Crie o usuário administrador do SigmaPi.' : 'Use seu e-mail e senha de acesso ao painel.'}
+            {needsSetup ? `Crie o usuário administrador do ${brand.productName}.` : 'Use seu e-mail e senha de acesso ao painel.'}
           </p>
           {needsSetup && (
             <label className="mb-4 block">
@@ -84,6 +89,12 @@ export function LoginPage() {
             <Lock size={15} />
             {busy ? 'Entrando…' : needsSetup ? 'Criar administrador e entrar' : 'Entrar'}
           </button>
+          {brand.supportEmail && (
+            <p className="mt-4 text-center text-xs text-ink-3">
+              Problemas para entrar? <a className="text-accent hover:underline" href={`mailto:${brand.supportEmail}`}>{brand.supportEmail}</a>
+            </p>
+          )}
+          <PoweredBy className="mt-6 text-center lg:hidden" />
         </form>
       </div>
     </div>

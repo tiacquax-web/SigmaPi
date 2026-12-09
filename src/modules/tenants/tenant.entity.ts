@@ -1,0 +1,61 @@
+import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+
+/** Marca da empresa no painel, nos e-mails e nos relatórios. */
+export interface TenantBranding {
+  /** Nome exibido no painel e nos e-mails (padrão: nome da empresa). */
+  productName?: string;
+  /** Logo (URL https ou imagem em data URL). */
+  logoUrl?: string;
+  /** Cor principal (#RRGGBB). */
+  primaryColor?: string;
+  /** Nome do remetente dos e-mails. */
+  emailFromName?: string;
+  /** Endereço do remetente (precisa ser aceito pelo servidor SMTP). */
+  emailFrom?: string;
+  /** Contato de suporte mostrado no painel e nos e-mails. */
+  supportEmail?: string;
+}
+
+export interface TenantLimits {
+  maxMeters?: number | null;
+  maxCondominiums?: number | null;
+  maxUsers?: number | null;
+}
+
+/** Empresa cliente do SigmaPi. A empresa da plataforma (is_platform) administra as demais. */
+@Entity('tenants')
+export class Tenant {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ length: 60, unique: true })
+  slug: string;
+
+  @Column({ length: 150 })
+  name: string;
+
+  @Column({ name: 'is_platform', default: false })
+  isPlatform: boolean;
+
+  @Column({ default: true })
+  active: boolean;
+
+  @Column({ type: 'jsonb', default: () => "'{}'" })
+  branding: TenantBranding;
+
+  /** Endereços próprios do painel (ex.: painel.empresa.com.br). */
+  @Column({ type: 'text', array: true, default: () => "'{}'" })
+  domains: string[];
+
+  @Column({ type: 'jsonb', default: () => "'{}'" })
+  limits: TenantLimits;
+
+  @Column({ type: 'text', nullable: true })
+  notes: string | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt: Date;
+}

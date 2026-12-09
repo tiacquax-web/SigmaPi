@@ -17,6 +17,23 @@ export const session = {
   },
 };
 
+const ACTING_KEY = 'sigmapi.actingTenant';
+
+/** Equipe da plataforma: empresa cliente que está sendo acessada (cabeçalho x-tenant). */
+export const actingTenant = {
+  get(): string | null {
+    try {
+      return localStorage.getItem(ACTING_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set(slug: string | null) {
+    if (slug) localStorage.setItem(ACTING_KEY, slug);
+    else localStorage.removeItem(ACTING_KEY);
+  },
+};
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -47,6 +64,8 @@ export async function request<T>(method: string, path: string, body?: unknown, q
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (session.token) headers.Authorization = `Bearer ${session.token}`;
+  const acting = actingTenant.get();
+  if (acting && session.token) headers['x-tenant'] = acting;
   const res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
   if (res.status === 401 && !path.startsWith('/auth/login')) onUnauthorized();
   if (!res.ok) {

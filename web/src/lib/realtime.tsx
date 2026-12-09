@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { DEMO, session } from './api';
+import { actingTenant, DEMO, session } from './api';
 import { bus, startDemoStream } from './demo';
 import type { Alert, DeviceStatusEvent, ReadingEvent } from './types';
 
@@ -71,7 +71,7 @@ export function RealtimeProvider({ children, enabled }: { children: ReactNode; e
     }
 
     const socket: Socket = io('/realtime', {
-      auth: { token: session.token },
+      auth: { token: session.token, tenant: actingTenant.get() ?? undefined },
       transports: ['websocket', 'polling'],
       reconnectionDelayMax: 10_000,
     });

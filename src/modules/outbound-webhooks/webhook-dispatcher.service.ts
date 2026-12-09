@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { currentTenantId } from '../../common/tenancy/tenant-context.js';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import axios from 'axios';
@@ -85,6 +86,11 @@ export class WebhookDispatcherService {
   }
 
   private async dispatch(type: string, data: unknown, condominiumId: string | null = null, subject?: string): Promise<void> {
+    // Evento sem empresa definida nunca é entregue (evita mandar dados para assinaturas de outra empresa).
+    if (!currentTenantId()) {
+      this.logger.warn(`Evento ${type} sem empresa definida: não enviado`);
+      return;
+    }
     const subs = await this.repo
       .createQueryBuilder('s')
       .addSelect('s.secret')

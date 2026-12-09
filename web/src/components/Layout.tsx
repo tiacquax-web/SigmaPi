@@ -2,6 +2,8 @@ import clsx from 'clsx';
 import {
   Bell,
   Building2,
+  Briefcase,
+  Palette,
   BellRing,
   Cpu,
   FileBarChart,
@@ -23,7 +25,8 @@ import {
 } from 'lucide-react';
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { DEMO } from '../lib/api';
+import { actingTenant, DEMO } from '../lib/api';
+import { useBrand } from '../lib/branding';
 import { useAuth } from '../lib/auth';
 import { kindLabel, roleLabel } from '../lib/format';
 import { useAlerts, useDevices } from '../lib/queries';
@@ -41,15 +44,29 @@ interface NavItem {
 }
 
 export function Logo() {
+  const brand = useBrand();
   return (
     <div className="flex items-center gap-2.5">
-      <div className="grid h-8 w-8 place-items-center rounded-[9px] bg-accent text-lg font-semibold text-white shadow-[0_4px_14px_-4px_var(--accent)]">σ</div>
-      <div className="leading-tight">
-        <div className="text-[15px] font-semibold tracking-tight">SigmaPi</div>
+      {brand.logoUrl ? (
+        <img src={brand.logoUrl} alt="" className="h-8 max-w-[120px] shrink-0 object-contain" />
+      ) : (
+        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-accent text-lg font-semibold text-[var(--accent-ink)] shadow-[0_4px_14px_-4px_var(--accent)]">
+          {brand.isPlatform ? 'σ' : brand.productName.trim().charAt(0).toUpperCase()}
+        </div>
+      )}
+      <div className="min-w-0 leading-tight">
+        <div className="truncate text-[15px] font-semibold tracking-tight">{brand.productName}</div>
         <div className="text-[10.5px] text-ink-3">Monitoramento em tempo real</div>
       </div>
     </div>
   );
+}
+
+/** Assinatura discreta da plataforma nas empresas clientes. */
+export function PoweredBy({ className }: { className?: string }) {
+  const brand = useBrand();
+  if (brand.isPlatform) return null;
+  return <div className={clsx('text-[10.5px] text-ink-3', className)}>powered by <span className="font-semibold">SigmaPi</span></div>;
 }
 
 export function Layout() {
@@ -63,6 +80,7 @@ export function Layout() {
   const rt = useRealtime();
   const toast = useToast();
   const navigate = useNavigate();
+  const brand = useBrand();
 
   useEffect(() => setMobileOpen(false), [loc.pathname]);
 
@@ -73,10 +91,10 @@ export function Layout() {
         if (a.status !== 'open') return;
         toast(a.message, a.severity === 'critical' ? 'error' : 'info');
         if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
-          new Notification('SigmaPi · novo alerta', { body: a.message });
+          new Notification(`${brand.productName} · novo alerta`, { body: a.message });
         }
       }),
-    [rt, toast],
+    [rt, toast, brand.productName],
   );
 
   const groups: { title: string; items: NavItem[] }[] = scoped
@@ -111,8 +129,12 @@ export function Layout() {
         { to: '/integracoes', label: 'Integrações', icon: <Plug size={17} />, role: 'admin' },
         { to: '/api-e-webhooks', label: 'API e webhooks', icon: <KeyRound size={17} />, role: 'admin' },
         { to: '/usuarios', label: 'Usuários', icon: <Users size={17} />, role: 'admin' },
+        { to: '/empresa', label: 'Empresa e marca', icon: <Palette size={17} />, role: 'admin' },
       ],
     },
+    ...(user?.isPlatformAdmin && !user.actingAsTenant
+      ? [{ title: 'Plataforma', items: [{ to: '/plataforma/empresas', label: 'Empresas clientes', icon: <Briefcase size={17} /> }] }]
+      : []),
   ];
 
   const sidebar = (
@@ -157,6 +179,7 @@ export function Layout() {
             <LogOut size={16} />
           </button>
         </div>
+        <PoweredBy className="px-2 pt-1" />
       </div>
     </nav>
   );
@@ -177,6 +200,20 @@ export function Layout() {
         {DEMO && (
           <div className="bg-accent px-4 py-1.5 text-center text-xs font-medium text-white">
             Modo demonstração: dados simulados, nenhuma alteração é salva.
+          </div>
+        )}
+        {user?.actingAsTenant && (
+          <div className="flex items-center justify-center gap-3 bg-warning px-4 py-1.5 text-center text-xs font-medium text-black">
+            Você está dentro da empresa {user.tenant?.name} como suporte da plataforma.
+            <button
+              className="rounded border border-black/30 px-2 py-0.5 font-semibold hover:bg-black/10"
+              onClick={() => {
+                actingTenant.set(null);
+                window.location.assign('/plataforma/empresas');
+              }}
+            >
+              Voltar para a plataforma
+            </button>
           </div>
         )}
         <header className="sticky top-0 z-[1000] flex h-14 items-center gap-3 border-b border-line bg-page/85 px-4 backdrop-blur lg:px-8">

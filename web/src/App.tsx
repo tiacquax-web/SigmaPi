@@ -4,6 +4,9 @@ import { Layout } from './components/Layout';
 import { Spinner, ToastProvider } from './components/ui';
 import { DEMO } from './lib/api';
 import { AuthProvider, useAuth } from './lib/auth';
+import { BrandingProvider } from './lib/branding';
+import { CompanyPage } from './pages/Company';
+import { TenantsPage } from './pages/Tenants';
 import { RealtimeProvider } from './lib/realtime';
 import type { Role } from './lib/types';
 import { AccountPage } from './pages/Account';
@@ -32,9 +35,11 @@ export function App() {
   return (
     <ToastProvider>
       <AuthProvider>
-        <Router>
-          <Shell />
-        </Router>
+        <BrandingProvider>
+          <Router>
+            <Shell />
+          </Router>
+        </BrandingProvider>
       </AuthProvider>
     </ToastProvider>
   );
@@ -42,7 +47,7 @@ export function App() {
 
 function Shell() {
   const { user, loading } = useAuth();
-  if (loading) return <Spinner label="Iniciando SigmaPi…" />;
+  if (loading) return <Spinner label="Carregando…" />;
   if (!user) return <LoginPage />;
   if (user.condominiumId) {
     // Acesso de síndico: só o próprio condomínio, suas unidades e a conta.
@@ -79,6 +84,8 @@ function Shell() {
           <Route path="integracoes" element={<Guard role="admin"><IntegrationsPage /></Guard>} />
           <Route path="api-e-webhooks" element={<Guard role="admin"><ApiPage /></Guard>} />
           <Route path="usuarios" element={<Guard role="admin"><UsersPage /></Guard>} />
+          <Route path="empresa" element={<Guard role="admin"><CompanyPage /></Guard>} />
+          {user.isPlatformAdmin && !user.actingAsTenant && <Route path="plataforma/empresas" element={<TenantsPage />} />}
           <Route path="conta" element={<AccountPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
