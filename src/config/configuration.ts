@@ -29,6 +29,7 @@ export default () => ({
   },
   sync: {
     cron: process.env.PROVIDER_SYNC_CRON ?? '*/1 * * * *',
+    batchCron: process.env.BATCH_SYNC_CRON ?? '*/5 * * * *',
   },
   providers: {
     grouplink: {

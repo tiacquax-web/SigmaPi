@@ -7,6 +7,8 @@ import { CreateProviderConnectionDto, UpdateProviderConnectionDto } from './dto/
 import { ProviderRegistry } from './provider-registry.service.js';
 import { ProvidersService } from './providers.service.js';
 import { SyncService } from './sync.service.js';
+import { BatchImportService } from './batch/batch-import.service.js';
+import { MqttIngestService } from './mqtt/mqtt-ingest.service.js';
 
 @ApiTags('Gestão: Provedores e conexões')
 @ApiSecurity('admin-key')
@@ -18,6 +20,8 @@ export class ProvidersController {
     private readonly providers: ProvidersService,
     private readonly sync: SyncService,
     private readonly ingestion: IngestionService,
+    private readonly batch: BatchImportService,
+    private readonly mqtt: MqttIngestService,
   ) {}
 
   @Get('providers')
@@ -60,6 +64,30 @@ export class ProvidersController {
   @Post('connections/:id/sync')
   syncNow(@Param('id', ParseUUIDPipe) id: string) {
     return this.sync.syncById(id);
+  }
+
+  /** Integração Batch: busca agora os arquivos novos no bucket da conexão. */
+  @Post('connections/:id/batch/import')
+  batchImport(@Param('id', ParseUUIDPipe) id: string) {
+    return this.batch.runById(id);
+  }
+
+  /** Arquivos Batch já processados (com erro, se houver). */
+  @Get('connections/:id/batch/files')
+  batchFiles(@Param('id', ParseUUIDPipe) id: string) {
+    return this.batch.listFiles(id);
+  }
+
+  /** Esquece um arquivo para reimportá-lo na próxima rodada. */
+  @Delete('connections/:id/batch/files/:fileId')
+  batchForget(@Param('id', ParseUUIDPipe) id: string, @Param('fileId', ParseUUIDPipe) fileId: string) {
+    return this.batch.forget(id, fileId);
+  }
+
+  /** Situação das conexões MQTT ativas. */
+  @Get('mqtt/status')
+  mqttStatus() {
+    return this.mqtt.status();
   }
 
   /** Importação manual (planilhas, leituras de campo, testes). */

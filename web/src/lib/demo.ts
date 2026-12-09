@@ -30,7 +30,7 @@ function noise(a: number, b: number) {
 
 // ---------------------------------------------------------------- cadastro
 const connections: Connection[] = [
-  { id: uid(1), providerCode: 'grouplink', name: 'GroupLink · Condomínios SP', enabled: true, settings: {}, lastSyncAt: iso(Date.now() - 40_000), lastError: null, createdAt: iso(Date.now() - 40 * 24 * H) },
+  { id: uid(1), providerCode: 'grouplink', name: 'GroupLink · Condomínios SP', enabled: true, settings: { batch: { driver: 's3', bucket: 'sigmapi-grouplink', region: 'sa-east-1' }, mqtt: { url: 'mqtts://broker.exemplo:8883', topics: ['grouplink/#'] } }, lastSyncAt: iso(Date.now() - 40_000), lastError: null, createdAt: iso(Date.now() - 40 * 24 * H) },
   { id: uid(2), providerCode: 'tim', name: 'TIM IoT · Saneamento', enabled: true, settings: {}, lastSyncAt: iso(Date.now() - 70_000), lastError: null, createdAt: iso(Date.now() - 20 * 24 * H) },
   { id: uid(3), providerCode: 'metam', name: 'Metam · Industrial', enabled: true, settings: {}, lastSyncAt: iso(Date.now() - 9 * 60_000), lastError: 'Tempo de resposta acima de 30 s na última coleta', createdAt: iso(Date.now() - 6 * 24 * H) },
 ];
@@ -281,7 +281,7 @@ let alertSeq = 600;
 const alerts: Alert[] = [
   { id: uid(alertSeq++), ruleId: uid(500), deviceId: uid(115), severity: 'critical', status: 'open', message: 'Caixa superior · Torre B: nível 14,8% (mínimo 20%)', value: 14.8, triggeredAt: iso(Date.now() - 26 * 60_000) },
   { id: uid(alertSeq++), ruleId: uid(502), deviceId: uid(106), severity: 'warning', status: 'open', message: 'Hidrômetro Bloco 2 · Vila Mariana sem comunicação há 7 h', value: null, triggeredAt: iso(Date.now() - 6 * H) },
-  { id: uid(alertSeq++), ruleId: null, deviceId: uid(101), severity: 'warning', status: 'acknowledged', message: 'Suspeita de vazamento: consumo contínuo de madrugada no Apto 102', value: 0.36, triggeredAt: iso(Date.now() - 9 * H), acknowledgedAt: iso(Date.now() - 8 * H), acknowledgedBy: 'Equipe de campo' },
+  { id: uid(alertSeq++), ruleId: null, source: 'provider', code: 'LEAKAGE', deviceId: uid(101), severity: 'warning', status: 'acknowledged', message: 'GroupLink: vazamento detectado no Apto 102', value: 0.36, triggeredAt: iso(Date.now() - 9 * H), acknowledgedAt: iso(Date.now() - 8 * H), acknowledgedBy: 'Equipe de campo' },
   { id: uid(alertSeq++), ruleId: uid(503), deviceId: uid(113), severity: 'info', status: 'open', message: 'Hidrômetro processo · Planta SA: bateria em 23%', value: 23, triggeredAt: iso(Date.now() - 3 * H) },
   { id: uid(alertSeq++), ruleId: uid(501), deviceId: uid(118), severity: 'warning', status: 'resolved', message: 'Reservatório R1 · Setor Pinheiros: nível 96,1% (máximo 95%)', value: 96.1, triggeredAt: iso(Date.now() - 20 * H), resolvedAt: iso(Date.now() - 19 * H) },
   { id: uid(alertSeq++), ruleId: uid(504), deviceId: uid(108), severity: 'critical', status: 'resolved', message: 'Macromedidor DMC Pinheiros: vazão 97,4 m³/h (limite 90)', value: 97.4, triggeredAt: iso(Date.now() - 30 * H), resolvedAt: iso(Date.now() - 29 * H), acknowledgedBy: 'Giulia' },
@@ -531,6 +531,13 @@ on('POST', '/admin/connections/:id/sync', (m) => {
   return { devices: devices.filter((d) => d.connectionId === c.id).length, readings: 42 };
 });
 
+on('GET', '/admin/mqtt/status', () => [{ connectionId: uid(1), connected: true }]);
+on('POST', '/admin/connections/:id/batch/import', (m) => ({ connectionId: m[1], filesFound: 2, filesProcessed: 2, readingsInserted: 1248, alarms: 1, errors: [] }));
+on('GET', '/admin/connections/:id/batch/files', () => [
+  { id: uid(950), fileKey: 'grouplink/leituras/2026-12-09T13-00.parquet', kind: 'readings', rows: 1248, readingsInserted: 1248, alarms: 1, error: null, processedAt: iso(Date.now() - 50 * 60_000) },
+  { id: uid(951), fileKey: 'grouplink/inventario/2026-12-09.csv', kind: 'inventory', rows: 14, readingsInserted: 0, alarms: 0, error: null, processedAt: iso(Date.now() - 3 * H) },
+]);
+on('DELETE', '/admin/connections/:id/batch/files/:fileId', () => undefined);
 on('GET', '/admin/api-keys', () => apiKeys);
 on('POST', '/admin/api-keys', (_m, _q, b) => {
   const key = 'sk_sigmapi_' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);

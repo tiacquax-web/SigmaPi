@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
+import { Events } from '../../common/events.js';
 import { Repository } from 'typeorm';
 import { CreateProviderConnectionDto, UpdateProviderConnectionDto } from './dto/provider-connection.dto.js';
 import { ProviderConnection } from './entities/provider-connection.entity.js';
@@ -11,6 +13,7 @@ export class ProvidersService {
   constructor(
     @InjectRepository(ProviderConnection) private readonly repo: Repository<ProviderConnection>,
     private readonly registry: ProviderRegistry,
+    private readonly events: EventEmitter2,
   ) {}
 
   findAll() {
@@ -35,18 +38,28 @@ export class ProvidersService {
         webhookSecret: dto.webhookSecret ?? null,
       }),
     );
+    this.events.emit(Events.CONNECTION_CHANGED, { connectionId: saved.id });
     return this.findOne(saved.id);
   }
 
   async update(id: string, dto: UpdateProviderConnectionDto) {
     const conn = await this.loadWithSecrets(id);
-    Object.assign(conn, dto);
+    const { credentials, ...rest } = dto;
+    Object.assign(conn, rest);
+    // Credenciais são mescladas: o painel envia só as que mudaram (valor vazio apaga a chave).
+    if (credentials) {
+      const merged: Record<string, string> = { ...(conn.credentials ?? {}), ...credentials };
+      for (const [k, v] of Object.entries(merged)) if (v === '') delete merged[k];
+      conn.credentials = merged;
+    }
     await this.repo.save(conn);
+    this.events.emit(Events.CONNECTION_CHANGED, { connectionId: id });
     return this.findOne(id);
   }
 
   async remove(id: string) {
     await this.repo.delete(id);
+    this.events.emit(Events.CONNECTION_CHANGED, { connectionId: id });
   }
 
   /** Carrega a conexão incluindo credenciais (colunas com select: false). */

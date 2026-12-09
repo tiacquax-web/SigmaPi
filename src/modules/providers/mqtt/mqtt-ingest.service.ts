@@ -1,0 +1,129 @@
+import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import { Interval } from '@nestjs/schedule';
+import { Events } from '../../../common/events.js';
+import mqtt, { MqttClient } from 'mqtt';
+import { DevicesService } from '../../devices/devices.service.js';
+import { IngestionService } from '../../readings/ingestion.service.js';
+import { HttpProviderSettings, MqttSettings } from '../adapters/http-provider.adapter.js';
+import { ProviderConnection } from '../entities/provider-connection.entity.js';
+import { ProviderRegistry } from '../provider-registry.service.js';
+import { ProvidersService } from '../providers.service.js';
+
+interface Subscription {
+  fingerprint: string;
+  client: MqttClient;
+}
+
+/**
+ * Integração MQTT: mantém uma conexão com o broker de cada conexão que tenha
+ * `settings.mqtt` e envia as mensagens para a ingestão. Reconecta sozinho e
+ * reavalia as conexões a cada minuto (criadas, alteradas ou desabilitadas).
+ * Credenciais em `credentials`: mqttUsername, mqttPassword e, se o broker exigir
+ * certificado, mqttCa / mqttCert / mqttKey (PEM).
+ */
+@Injectable()
+export class MqttIngestService implements OnApplicationBootstrap, OnApplicationShutdown {
+  private readonly logger = new Logger(MqttIngestService.name);
+  private readonly subs = new Map<string, Subscription>();
+
+  constructor(
+    private readonly providers: ProvidersService,
+    private readonly registry: ProviderRegistry,
+    private readonly devices: DevicesService,
+    private readonly ingestion: IngestionService,
+  ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    await this.refresh();
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    await Promise.all([...this.subs.values()].map((s) => s.client.endAsync()));
+    this.subs.clear();
+  }
+
+  status() {
+    return [...this.subs.entries()].map(([connectionId, s]) => ({ connectionId, connected: s.client.connected }));
+  }
+
+  @OnEvent(Events.CONNECTION_CHANGED, { async: true })
+  async onConnectionChanged(): Promise<void> {
+    await this.refresh();
+  }
+
+  @Interval(60_000)
+  async refresh(): Promise<void> {
+    let connections: ProviderConnection[] = [];
+    try {
+      connections = await this.providers.listEnabledWithSecrets();
+    } catch (err) {
+      this.logger.warn(`Não foi possível listar conexões MQTT: ${err}`);
+      return;
+    }
+    const wanted = new Map<string, { conn: ProviderConnection; mqtt: MqttSettings }>();
+    for (const conn of connections) {
+      const adapter = this.registry.has(conn.providerCode) ? this.registry.get(conn.providerCode) : null;
+      const cfg = (conn.settings as Partial<HttpProviderSettings>).mqtt;
+      if (adapter?.capabilities.mqtt && adapter.parseMqttMessage && cfg?.url && cfg.topics?.length) {
+        wanted.set(conn.id, { conn, mqtt: cfg });
+      }
+    }
+    for (const [id, sub] of this.subs) {
+      const w = wanted.get(id);
+      if (!w || this.fingerprint(w.conn, w.mqtt) !== sub.fingerprint) {
+        await sub.client.endAsync().catch(() => undefined);
+        this.subs.delete(id);
+      }
+    }
+    for (const [id, w] of wanted) {
+      if (!this.subs.has(id)) this.connect(w.conn, w.mqtt);
+    }
+  }
+
+  private fingerprint(conn: ProviderConnection, cfg: MqttSettings): string {
+    return JSON.stringify([cfg, conn.credentials?.mqttUsername, conn.credentials?.mqttPassword, conn.updatedAt]);
+  }
+
+  private connect(conn: ProviderConnection, cfg: MqttSettings): void {
+    const c = conn.credentials ?? {};
+    const client = mqtt.connect(cfg.url, {
+      clientId: cfg.clientId ?? `sigmapi-${conn.id.slice(0, 8)}-${Math.random().toString(16).slice(2, 8)}`,
+      username: c.mqttUsername,
+      password: c.mqttPassword,
+      ca: c.mqttCa,
+      cert: c.mqttCert,
+      key: c.mqttKey,
+      reconnectPeriod: 5000,
+      connectTimeout: 15000,
+      clean: true,
+    });
+    const adapter = this.registry.get(conn.providerCode);
+    const ctx = this.providers.buildContext(conn);
+
+    client.on('connect', () => {
+      this.logger.log(`MQTT conectado: ${conn.name}`);
+      client.subscribe(cfg.topics, { qos: cfg.qos ?? 1 }, (err) => {
+        if (err) this.logger.error(`MQTT ${conn.name}: falha ao assinar ${cfg.topics.join(', ')}: ${err.message}`);
+      });
+      void this.providers.markSync(conn.id, { lastError: null });
+    });
+    client.on('error', (err) => {
+      this.logger.warn(`MQTT ${conn.name}: ${err.message}`);
+      void this.providers.markSync(conn.id, { lastError: `MQTT: ${err.message}`.slice(0, 2000) });
+    });
+    client.on('message', (topic, payload) => {
+      void (async () => {
+        try {
+          const { devices, readings } = adapter.parseMqttMessage!(ctx, topic, payload);
+          await this.devices.upsertFromProvider(conn.id, devices);
+          await this.ingestion.ingest(conn.id, readings);
+        } catch (err) {
+          this.logger.warn(`MQTT ${conn.name}: mensagem não processada (${topic}): ${err}`);
+        }
+      })();
+    });
+
+    this.subs.set(conn.id, { fingerprint: this.fingerprint(conn, cfg), client });
+  }
+}

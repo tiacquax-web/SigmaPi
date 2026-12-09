@@ -1,0 +1,3 @@
+device_id,channel,unity,city,remote_id,device_name,alarm_type,alarm_code,alarm_date,alarm_criticality
+128432,1,HRM,Curitiba,RM-004521,"Hidrômetro Rua das Palmeiras, 45",device,LEAKAGE,2025-06-02 02:15,LOW
+128432,1,HRM,Curitiba,RM-004521,"Hidrômetro Rua das Palmeiras, 45",device,REVERSE_FLOW,2025-06-02 03:40,HIGH

@@ -107,6 +107,9 @@ export interface Alert {
   acknowledgedAt?: string | null;
   acknowledgedBy?: string | null;
   resolvedAt?: string | null;
+  /** rule = regra do SigmaPi; provider = alarme enviado pelo provedor. */
+  source?: 'rule' | 'provider';
+  code?: string | null;
 }
 
 export type AlertCondition = 'gt' | 'gte' | 'lt' | 'lte' | 'eq' | 'neq' | 'no_data';

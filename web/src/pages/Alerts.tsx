@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { BellOff, Check, CheckCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { AlertStatusBadge, Card, Empty, PageHeader, Segmented, SeverityBadge, Spinner, useToast } from '../components/ui';
+import { AlertStatusBadge, Card, Empty, PageHeader, Segmented, SeverityBadge, Spinner, Tag, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { ago, dateTime, num } from '../lib/format';
@@ -94,6 +94,11 @@ export function AlertsPage() {
                       </td>
                       <td className="max-w-md">
                         <div>{a.message}</div>
+                        {a.source === 'provider' && (
+                          <div className="mt-0.5">
+                            <Tag>Alarme do provedor{a.code ? ` · ${a.code}` : ''}</Tag>
+                          </div>
+                        )}
                         {a.value !== null && <div className="tabular text-xs text-ink-3">Valor medido: {num(a.value, 2)}</div>}
                       </td>
                       <td>

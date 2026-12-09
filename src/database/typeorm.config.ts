@@ -10,7 +10,9 @@ import { ProviderConnection } from '../modules/providers/entities/provider-conne
 import { Reading } from '../modules/readings/entities/reading.entity.js';
 import { Reservoir } from '../modules/reservoirs/entities/reservoir.entity.js';
 import { InitialSchema1765280000000 } from './migrations/1765280000000-InitialSchema.js';
+import { BatchAndProviderAlarms1765290000000 } from './migrations/1765290000000-BatchAndProviderAlarms.js';
 import { Users1765400000000 } from './migrations/1765400000000-Users.js';
+import { IngestedFile } from '../modules/providers/entities/ingested-file.entity.js';
 
 export interface DbEnv {
   host: string;
@@ -33,9 +35,10 @@ export const ENTITIES = [
   Alert,
   ApiKey,
   WebhookSubscription,
+  IngestedFile,
   User,
 ];
-export const MIGRATIONS = [InitialSchema1765280000000, Users1765400000000];
+export const MIGRATIONS = [InitialSchema1765280000000, BatchAndProviderAlarms1765290000000, Users1765400000000];
 
 export function buildDataSourceOptions(db: DbEnv): DataSourceOptions {
   return {
