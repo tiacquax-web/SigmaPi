@@ -7,8 +7,8 @@ const LIVE = { refetchInterval: 30_000 };
 
 export const useOverview = () => useQuery({ queryKey: ['overview'], queryFn: () => api.get<Overview>('/admin/insights/overview'), ...LIVE });
 
-export const useDevices = () =>
-  useQuery({ queryKey: ['devices'], queryFn: () => api.get<Paged<Device>>('/admin/devices', { limit: 1000 }), ...LIVE, select: (d) => d.items });
+export const useDevices = (enabled = true) =>
+  useQuery({ queryKey: ['devices'], queryFn: () => api.get<Paged<Device>>('/admin/devices', { limit: 1000 }), ...LIVE, select: (d) => d.items, enabled });
 
 export const useFleetLatest = () =>
   useQuery({ queryKey: ['fleet-latest'], queryFn: () => api.get<LatestReading[]>('/admin/readings/latest'), ...LIVE });
@@ -19,8 +19,9 @@ export const useReservoirs = () => useQuery({ queryKey: ['reservoirs'], queryFn:
 
 export const useConnections = () => useQuery({ queryKey: ['connections'], queryFn: () => api.get<Connection[]>('/admin/connections') });
 
-export const useAlerts = (status?: AlertStatus, extra?: Record<string, string | undefined>) =>
+export const useAlerts = (status?: AlertStatus, extra?: Record<string, string | undefined>, enabled = true) =>
   useQuery({
+    enabled,
     queryKey: ['alerts', status ?? 'all', extra ?? {}],
     queryFn: () => api.get<Paged<Alert>>('/admin/alerts', { status, limit: 200, ...extra }),
     ...LIVE,

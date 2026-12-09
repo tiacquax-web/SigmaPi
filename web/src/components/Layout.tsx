@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import {
   Bell,
+  Building2,
   BellRing,
   Cpu,
   FileBarChart,
@@ -56,7 +57,8 @@ export function Layout() {
   const [theme, toggleTheme] = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const loc = useLocation();
-  const { data: open } = useAlerts('open');
+  const scoped = !!user?.condominiumId;
+  const { data: open } = useAlerts('open', undefined, !scoped);
   const openCount = open?.total ?? 0;
   const rt = useRealtime();
   const toast = useToast();
@@ -77,7 +79,13 @@ export function Layout() {
     [rt, toast],
   );
 
-  const groups: { title: string; items: NavItem[] }[] = [
+  const groups: { title: string; items: NavItem[] }[] = scoped
+    ? [{ title: 'Condomínio', items: [{ to: '/', label: 'Meu condomínio', icon: <Building2 size={17} /> }] }]
+    : [
+    {
+      title: 'Gestão',
+      items: [{ to: '/condominios', label: 'Condomínios', icon: <Building2 size={17} /> }],
+    },
     {
       title: 'Monitoramento',
       items: [
@@ -175,13 +183,15 @@ export function Layout() {
           <button className="btn btn-ghost p-1.5 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Menu">
             {mobileOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
-          <GlobalSearch />
+          {scoped ? <div className="flex-1" /> : <GlobalSearch />}
           <div className="ml-auto flex items-center gap-1.5">
             <LiveBadge />
-            <button className="btn btn-ghost relative p-2" title="Alertas abertos" onClick={() => navigate('/alertas')}>
-              {openCount ? <BellRing size={17} className="text-critical" /> : <Bell size={17} />}
-              {!!openCount && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-critical" />}
-            </button>
+            {!scoped && (
+              <button className="btn btn-ghost relative p-2" title="Alertas abertos" onClick={() => navigate('/alertas')}>
+                {openCount ? <BellRing size={17} className="text-critical" /> : <Bell size={17} />}
+                {!!openCount && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-critical" />}
+              </button>
+            )}
             <button className="btn btn-ghost p-2" title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} onClick={toggleTheme}>
               {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
             </button>

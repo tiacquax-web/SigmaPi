@@ -124,3 +124,47 @@ export const utilityLabel = { water: 'Água', energy: 'Energia', gas: 'Gás' } a
 export function metricName(m: string) {
   return metricLabel[m] ?? m;
 }
+
+export const contactRoleLabel = {
+  sindico: 'Síndico(a)',
+  subsindico: 'Subsíndico(a)',
+  administradora: 'Administradora',
+  zelador: 'Zelador(a)',
+  conselho: 'Conselho',
+  manutencao: 'Manutenção',
+  outro: 'Outro',
+} as const;
+
+export const periodStatusLabel = {
+  ok: 'OK',
+  parcial: 'Parcial',
+  sem_leituras: 'Sem leituras',
+  virada: 'Conferir',
+} as const;
+
+export const periodStatusHelp = {
+  ok: 'Leituras no início e no fim do período.',
+  parcial: 'O medidor começou a enviar depois do início do período; o consumo conta a partir da primeira leitura.',
+  sem_leituras: 'Não há leituras do medidor neste período.',
+  virada: 'A leitura final é menor que a inicial (troca ou virada do medidor). Confira antes de usar no rateio.',
+} as const;
+
+export const notificationKindLabel: Record<string, string> = {
+  'alert.opened': 'Alerta',
+  'alert.updated': 'Alerta atualizado',
+  'condominium.digest': 'Resumo diário',
+  'insight.leak_suspected': 'Suspeita de vazamento',
+  'condominium.consumption_report': 'Relatório de consumo',
+  test: 'Teste de e-mail',
+};
+
+export function date(v: string | Date | null | undefined): string {
+  if (!v) return '—';
+  return new Date(v).toLocaleDateString('pt-BR');
+}
+
+/** Data local (AAAA-MM-DD) para campos <input type="date">. */
+export function inputDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}

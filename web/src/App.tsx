@@ -8,6 +8,9 @@ import { RealtimeProvider } from './lib/realtime';
 import type { Role } from './lib/types';
 import { AccountPage } from './pages/Account';
 import { AlertsPage } from './pages/Alerts';
+import { CondoDetailPage } from './pages/CondoDetail';
+import { CondominiumsPage } from './pages/Condominiums';
+import { UnitDetailPage } from './pages/UnitDetail';
 import { ApiPage } from './pages/ApiPage';
 import { DashboardPage } from './pages/Dashboard';
 import { DeviceDetailPage } from './pages/DeviceDetail';
@@ -41,11 +44,29 @@ function Shell() {
   const { user, loading } = useAuth();
   if (loading) return <Spinner label="Iniciando SigmaPi…" />;
   if (!user) return <LoginPage />;
+  if (user.condominiumId) {
+    // Acesso de síndico: só o próprio condomínio, suas unidades e a conta.
+    return (
+      <RealtimeProvider enabled>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<CondoDetailPage restrictedId={user.condominiumId} />} />
+            <Route path="unidades/:id" element={<UnitDetailPage />} />
+            <Route path="conta" element={<AccountPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </RealtimeProvider>
+    );
+  }
   return (
     <RealtimeProvider enabled>
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<DashboardPage />} />
+          <Route path="condominios" element={<CondominiumsPage />} />
+          <Route path="condominios/:id" element={<CondoDetailPage />} />
+          <Route path="unidades/:id" element={<UnitDetailPage />} />
           <Route path="mapa" element={<MapPage />} />
           <Route path="medidores" element={<MetersPage />} />
           <Route path="reservatorios" element={<ReservoirsPage />} />
