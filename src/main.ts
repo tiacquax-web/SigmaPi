@@ -7,10 +7,16 @@ import type { NextFunction, Request, Response } from 'express';
 import { existsSync } from 'fs';
 import { join, resolve } from 'path';
 import { AppModule } from './app.module.js';
+import { runRequest } from './common/tenancy/tenant-context.js';
+import { installTenantHook } from './common/tenancy/tenant-db.js';
 
 async function bootstrap() {
+  // Isolamento entre empresas: cada conexão do banco recebe a empresa da operação atual.
+  installTenantHook();
   // rawBody: necessário para validar assinaturas HMAC de webhooks dos provedores.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+  // Toda requisição começa sem empresa (não enxerga dados) até o guard identificar quem chamou.
+  app.use((_req: Request, _res: Response, next: NextFunction) => runRequest(next));
   app.setGlobalPrefix('api');
   app.enableCors();
   app.enableShutdownHooks();

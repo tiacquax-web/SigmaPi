@@ -2,6 +2,7 @@ import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } fro
 import { OnEvent } from '@nestjs/event-emitter';
 import { Interval } from '@nestjs/schedule';
 import { Events } from '../../../common/events.js';
+import { runWithTenant } from '../../../common/tenancy/tenant-context.js';
 import mqtt, { MqttClient } from 'mqtt';
 import { DevicesService } from '../../devices/devices.service.js';
 import { IngestionService } from '../../readings/ingestion.service.js';
@@ -106,14 +107,14 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
       client.subscribe(cfg.topics, { qos: cfg.qos ?? 1 }, (err) => {
         if (err) this.logger.error(`MQTT ${conn.name}: falha ao assinar ${cfg.topics.join(', ')}: ${err.message}`);
       });
-      void this.providers.markSync(conn.id, { lastError: null });
+      void runWithTenant(conn.tenantId, () => this.providers.markSync(conn.id, { lastError: null }));
     });
     client.on('error', (err) => {
       this.logger.warn(`MQTT ${conn.name}: ${err.message}`);
-      void this.providers.markSync(conn.id, { lastError: `MQTT: ${err.message}`.slice(0, 2000) });
+      void runWithTenant(conn.tenantId, () => this.providers.markSync(conn.id, { lastError: `MQTT: ${err.message}`.slice(0, 2000) }));
     });
     client.on('message', (topic, payload) => {
-      void (async () => {
+      void runWithTenant(conn.tenantId, async () => {
         try {
           const { devices, readings } = adapter.parseMqttMessage!(ctx, topic, payload);
           await this.devices.upsertFromProvider(conn.id, devices);
@@ -121,7 +122,7 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
         } catch (err) {
           this.logger.warn(`MQTT ${conn.name}: mensagem não processada (${topic}): ${err}`);
         }
-      })();
+      });
     });
 
     this.subs.set(conn.id, { fingerprint: this.fingerprint(conn, cfg), client });

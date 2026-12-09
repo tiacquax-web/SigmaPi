@@ -1,4 +1,6 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { TenantsService } from '../tenants/tenants.service.js';
+import { forEachTenant } from '../../common/tenancy/tenant-db.js';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { SchedulerRegistry } from '@nestjs/schedule';
@@ -18,7 +20,7 @@ import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
 import { toCsv } from '../reports/csv.js';
 import { NotificationLogService } from './log/notification-log.service.js';
 import { MailerService } from './mailer.service.js';
-import { esc, fmtDate, fmtNum, kpis, layout, section, table, textVersion, unitOf } from './templates.js';
+import { applyBrand, esc, fmtDate, fmtNum, kpis, layout, MailBrand, section, table, textVersion, unitOf } from './templates.js';
 
 const SEV = { critical: 'Crítico', warning: 'Atenção', info: 'Informativo' } as Record<string, string>;
 const STATUS = { ok: 'OK', parcial: 'Parcial', sem_leituras: 'Sem leituras', virada: 'Conferir (virada)' } as Record<string, string>;
@@ -50,6 +52,7 @@ export class NotificationsService implements OnApplicationBootstrap {
     private readonly config: ConfigService,
     @InjectRepository(Condominium) private readonly condoRepo: Repository<Condominium>,
     @InjectDataSource() private readonly db: DataSource,
+    private readonly tenants: TenantsService,
   ) {}
 
   get digestCron() {
@@ -71,8 +74,14 @@ export class NotificationsService implements OnApplicationBootstrap {
   private async mail(kind: string, condominiumId: string | null, to: Recipient, subject: string, html: string, text: string, attachments?: { filename: string; content: string; contentType?: string }[]) {
     let status: 'sent' | 'failed' | 'skipped';
     let detail: string | null = null;
+    const t = await this.tenants.current();
+    const b = this.tenants.publicBranding(t);
+    const brand: MailBrand = { productName: b.productName, logoUrl: b.logoUrl, primaryColor: b.primaryColor, supportEmail: b.supportEmail, poweredBy: !t.isPlatform };
+    subject = applyBrand(subject, brand, false);
+    html = applyBrand(html, brand, true);
+    text = applyBrand(text, brand, false);
     try {
-      status = await this.mailer.send({ to: to.email, subject, html, text, attachments });
+      status = await this.mailer.send({ to: to.email, subject, html, text, attachments }, { name: t.branding?.emailFromName || b.productName, address: t.branding?.emailFrom });
       if (status === 'skipped') detail = 'Servidor de e-mail (SMTP_URL) não configurado';
     } catch (e) {
       status = 'failed';
@@ -111,7 +120,7 @@ export class NotificationsService implements OnApplicationBootstrap {
       const subject = `[${SEV[alert.severity] ?? alert.severity}] ${alert.message}`;
       const html = layout(
         'Novo alerta',
-        esc(where || 'SigmaPi'),
+        (where ? esc(where) : '%%BRAND_NAME%%'),
         `${kpis([
           { label: 'Severidade', value: SEV[alert.severity] ?? alert.severity, tone: alert.severity === 'critical' ? 'red' : undefined },
           { label: 'Quando', value: fmtDate(alert.triggeredAt) },
@@ -225,17 +234,23 @@ export class NotificationsService implements OnApplicationBootstrap {
   }
 
   async runDailyDigests() {
-    await withClusterLock(this.db, 'sigmapi:condo-digest', async () => {
-      const list = await this.condoRepo.find({ where: { active: true, digestEnabled: true } });
-      for (const c of list) {
-        try {
-          await this.sendDigest(c.id);
-        } catch (e) {
-          this.logger.error(`Resumo de ${c.name} falhou: ${e}`);
-        }
-      }
-      this.logger.log(`Resumo diário enviado para ${list.length} condomínios`);
-    });
+    await withClusterLock(this.db, 'sigmapi:condo-digest', () =>
+      forEachTenant(
+        this.db,
+        async () => {
+          const list = await this.condoRepo.find({ where: { active: true, digestEnabled: true } });
+          for (const c of list) {
+            try {
+              await this.sendDigest(c.id);
+            } catch (e) {
+              this.logger.error(`Resumo de ${c.name} falhou: ${e}`);
+            }
+          }
+          if (list.length) this.logger.log(`Resumo diário enviado para ${list.length} condomínios`);
+        },
+        this.logger,
+      ),
+    );
   }
 
   // ------------------------------------------------------------ relatório de consumo (rateio)
@@ -270,7 +285,7 @@ export class NotificationsService implements OnApplicationBootstrap {
   }
 
   async testEmail(to: string) {
-    const status = await this.mail('test', null, { email: to, name: null }, 'Teste de e-mail do SigmaPi', layout('Tudo certo', 'O envio de e-mail do SigmaPi está funcionando.', ''), 'O envio de e-mail do SigmaPi está funcionando.');
+    const status = await this.mail('test', null, { email: to, name: null }, 'Teste de e-mail de %%BRAND_NAME%%', layout('Tudo certo', 'O envio de e-mail de %%BRAND_NAME%% está funcionando.', ''), 'O envio de e-mail de %%BRAND_NAME%% está funcionando.');
     return { status };
   }
 }

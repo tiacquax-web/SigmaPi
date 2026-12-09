@@ -26,7 +26,7 @@ export class ConsumptionService {
       `WITH b AS (
          SELECT device_id, time_bucket($1::interval, time, $6) AS bucket, last(value, time) AS v
            FROM readings
-          WHERE metric = $2 AND device_id = ANY($3::uuid[])
+          WHERE device_id IN (SELECT id FROM devices) AND metric = $2 AND device_id = ANY($3::uuid[])
             AND time >= $4::timestamptz - $1::interval AND time < $5
           GROUP BY 1, 2
        ), d AS (

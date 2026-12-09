@@ -17,6 +17,7 @@ import { ProvidersService } from '../providers.service.js';
 import { isSupportedFile, readTabularFile } from './file-reader.js';
 import { BatchSettings } from './object-store.js';
 import { createObjectStore } from './stores/index.js';
+import { runWithTenant } from '../../../common/tenancy/tenant-context.js';
 
 export interface BatchRunSummary {
   connectionId: string;
@@ -97,7 +98,11 @@ export class BatchImportService implements OnApplicationBootstrap {
     return batch?.driver ? batch : null;
   }
 
-  private async runConnection(conn: ProviderConnection): Promise<BatchRunSummary> {
+  private runConnection(conn: ProviderConnection): Promise<BatchRunSummary> {
+    return runWithTenant(conn.tenantId, () => this.runInTenant(conn));
+  }
+
+  private async runInTenant(conn: ProviderConnection): Promise<BatchRunSummary> {
     const settings = this.batchSettings(conn);
     const summary: BatchRunSummary = {
       connectionId: conn.id,

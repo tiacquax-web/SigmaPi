@@ -10,6 +10,7 @@ import { IngestionService } from '../readings/ingestion.service.js';
 import { ProviderConnection } from './entities/provider-connection.entity.js';
 import { ProviderRegistry } from './provider-registry.service.js';
 import { ProvidersService } from './providers.service.js';
+import { runWithTenant } from '../../common/tenancy/tenant-context.js';
 
 /**
  * Coleta periódica (pull) de todos os provedores habilitados.
@@ -49,7 +50,11 @@ export class SyncService implements OnApplicationBootstrap {
     return this.syncConnection(await this.providers.loadWithSecrets(id));
   }
 
-  private async syncConnection(conn: ProviderConnection): Promise<{ devices: number; readings: number }> {
+  private syncConnection(conn: ProviderConnection): Promise<{ devices: number; readings: number }> {
+    return runWithTenant(conn.tenantId, () => this.syncInTenant(conn));
+  }
+
+  private async syncInTenant(conn: ProviderConnection): Promise<{ devices: number; readings: number }> {
     if (this.running.has(conn.id)) return { devices: 0, readings: 0 };
     const adapter = this.registry.get(conn.providerCode);
     if (!adapter.capabilities.pull) return { devices: 0, readings: 0 };

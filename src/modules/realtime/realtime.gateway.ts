@@ -9,17 +9,22 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 import { ApiScope } from '../../common/enums.js';
 import { AlertEvent, DeviceStatusEvent, Events, ReadingsIngestedEvent } from '../../common/events.js';
+import { currentTenantId, runWithTenant } from '../../common/tenancy/tenant-context.js';
 import { ApiKeysService } from '../api-keys/api-keys.service.js';
 import { AuthService } from '../auth/auth.service.js';
+import { UserRole } from '../auth/roles.js';
+import { TenantsService } from '../tenants/tenants.service.js';
 import { CondominiumsService } from '../condominiums/condominiums.service.js';
 
 /**
  * Tempo real via Socket.IO no namespace /realtime.
  * Conexão: io('https://host/realtime', { auth: { apiKey: 'sk_sigmapi_...' } })
  * ou, no painel web, { auth: { token: '<token de sessão>' } }.
- * Eventos emitidos: reading, alert, device.status. Por padrão o cliente recebe tudo;
+ * Eventos emitidos: reading, alert, device.status. Por padrão o cliente recebe tudo da própria empresa;
  * envie "subscribe" com { deviceIds: [...] } para filtrar.
  */
 @WebSocketGateway({ namespace: '/realtime', cors: { origin: '*' } })
@@ -31,7 +36,14 @@ export class RealtimeGateway implements OnGatewayConnection {
     private readonly apiKeys: ApiKeysService,
     private readonly auth: AuthService,
     private readonly condos: CondominiumsService,
+    @InjectDataSource() private readonly db: DataSource,
+    private readonly tenants: TenantsService,
   ) {}
+
+  /** Sala com tudo de uma empresa (cada cliente só entra na da própria empresa). */
+  private room(tenantId: string) {
+    return `tenant:${tenantId}`;
+  }
 
   async handleConnection(client: Socket): Promise<void> {
     const token = client.handshake.auth?.token as string | undefined;
@@ -42,15 +54,28 @@ export class RealtimeGateway implements OnGatewayConnection {
         client.disconnect(true);
         return;
       }
+      // Equipe da plataforma acessando uma empresa cliente (mesma regra do AdminKeyGuard).
+      const home = await this.tenants.get(user.tenantId);
+      if (!home.active) {
+        client.disconnect(true);
+        return;
+      }
+      let tenantId = user.tenantId;
+      const ref = client.handshake.auth?.tenant as string | undefined;
+      if (ref && home.isPlatform && user.role === UserRole.ADMIN && !user.condominiumId) {
+        const acting = await this.tenants.findBySlugOrId(ref);
+        if (acting) tenantId = acting.id;
+      }
+      client.data.tenantId = tenantId;
       if (user.condominiumId) {
         // Acesso de síndico: só os dispositivos do próprio condomínio.
-        const ids = await this.condos.deviceIds(user.condominiumId);
+        const ids = await runWithTenant(tenantId, () => this.condos.deviceIds(user.condominiumId!));
         client.data.allowed = new Set(ids);
         ids.forEach((id) => client.join(`device:${id}`));
         client.join(`condo:${user.condominiumId}`);
         return;
       }
-      client.join('all');
+      client.join(this.room(tenantId));
       return;
     }
     const key = (client.handshake.auth?.apiKey as string) ?? (client.handshake.headers['x-api-key'] as string);
@@ -60,29 +85,33 @@ export class RealtimeGateway implements OnGatewayConnection {
       client.disconnect(true);
       return;
     }
-    client.join('all');
+    client.data.tenantId = apiKey.tenantId;
+    client.join(this.room(apiKey.tenantId));
     this.logger.debug(`Cliente conectado: ${apiKey.name}`);
   }
 
   @SubscribeMessage('subscribe')
-  subscribe(@ConnectedSocket() client: Socket, @MessageBody() body: { deviceIds?: string[] }) {
+  async subscribe(@ConnectedSocket() client: Socket, @MessageBody() body: { deviceIds?: string[] }) {
     const allowed = client.data.allowed as Set<string> | undefined;
     if (allowed) {
       const ids = (body?.deviceIds ?? []).filter((id) => allowed.has(id));
       return { subscribed: ids.length ? ids : [...allowed] };
     }
-    const ids = body?.deviceIds ?? [];
-    if (ids.length) {
-      client.leave('all');
-      ids.forEach((id) => client.join(`device:${id}`));
-    }
-    return { subscribed: ids.length ? ids : 'all' };
+    const tenantId = client.data.tenantId as string;
+    const wanted = (body?.deviceIds ?? []).filter((id) => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id));
+    if (!wanted.length) return { subscribed: 'all' };
+    // Só dispositivos da própria empresa.
+    const rows: { id: string }[] = await runWithTenant(tenantId, () => this.db.query(`SELECT id FROM devices WHERE id = ANY($1::uuid[])`, [wanted]));
+    const ids = rows.map((r) => r.id);
+    client.leave(this.room(tenantId));
+    ids.forEach((id) => client.join(`device:${id}`));
+    return { subscribed: ids };
   }
 
   @OnEvent(Events.READINGS_INGESTED)
   onReadings(e: ReadingsIngestedEvent) {
     for (const r of e.readings) {
-      this.server.to('all').to(`device:${r.deviceId}`).emit('reading', r);
+      this.to(`device:${r.deviceId}`).emit('reading', r);
     }
   }
 
@@ -96,15 +125,22 @@ export class RealtimeGateway implements OnGatewayConnection {
     this.alertRoom(e.alert).emit('alert', e.alert);
   }
 
+  /** Destino de um evento: a sala da empresa em que ele aconteceu, mais as salas pedidas. */
+  private to(extra?: string) {
+    const tenantId = currentTenantId();
+    const rooms = [tenantId ? this.room(tenantId) : null, extra].filter((r): r is string => !!r);
+    if (!rooms.length) return this.server.to('__none__');
+    return this.server.to(rooms);
+  }
+
   private alertRoom(a: AlertEvent) {
-    let to = this.server.to('all');
-    if (a.deviceId) to = to.to(`device:${a.deviceId}`);
+    let to = this.to(a.deviceId ? `device:${a.deviceId}` : undefined);
     if (a.condominiumId) to = to.to(`condo:${a.condominiumId}`);
     return to;
   }
 
   @OnEvent(Events.DEVICE_STATUS_CHANGED)
   onStatus(e: DeviceStatusEvent) {
-    this.server.to('all').to(`device:${e.deviceId}`).emit('device.status', e);
+    this.to(`device:${e.deviceId}`).emit('device.status', e);
   }
 }

@@ -23,6 +23,10 @@ export class User {
   active: boolean;
 
   /** Se preenchido, o usuário (síndico, administradora) só acessa este condomínio. */
+  /** Empresa dona do registro. Preenchida pelo banco a partir da empresa da operação. */
+  @Column({ name: 'tenant_id', type: 'uuid', insert: false, update: false })
+  tenantId: string;
+
   @Column({ name: 'condominium_id', type: 'uuid', nullable: true })
   condominiumId: string | null;
 

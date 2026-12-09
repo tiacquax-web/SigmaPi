@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
+import { runAsSystem, setRequestTenant } from '../../common/tenancy/tenant-context.js';
 import { DevicesService } from '../devices/devices.service.js';
 import { IngestionService } from '../readings/ingestion.service.js';
 import { ProviderRegistry } from './provider-registry.service.js';
@@ -40,7 +41,9 @@ export class ProviderWebhooksController {
     @Body() body: unknown,
     @Req() req: RawRequest,
   ) {
-    const conn = await this.providers.loadWithSecrets(connectionId);
+    // A URL identifica a conexão e, com ela, a empresa dona dos dados.
+    const conn = await runAsSystem(() => this.providers.loadWithSecrets(connectionId));
+    setRequestTenant(conn.tenantId);
     if (!conn.enabled) throw new UnauthorizedException('Conexão desabilitada');
     const adapter = this.registry.get(conn.providerCode);
     const ctx = this.providers.buildContext(conn);

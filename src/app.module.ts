@@ -20,6 +20,7 @@ import { PublicApiModule } from './modules/public-api/public-api.module.js';
 import { ReadingsModule } from './modules/readings/readings.module.js';
 import { RealtimeModule } from './modules/realtime/realtime.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
+import { TenantsModule } from './modules/tenants/tenants.module.js';
 import { ReservoirsModule } from './modules/reservoirs/reservoirs.module.js';
 
 @Module({
@@ -31,6 +32,7 @@ import { ReservoirsModule } from './modules/reservoirs/reservoirs.module.js';
     }),
     EventEmitterModule.forRoot({ wildcard: false, maxListeners: 50 }),
     ScheduleModule.forRoot(),
+    TenantsModule,
     AuthModule,
     HealthModule,
     ProvidersModule,

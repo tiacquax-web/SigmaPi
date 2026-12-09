@@ -12,9 +12,11 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'crypto';
 import { Repository } from 'typeorm';
+import { runAsSystem, runWithTenant } from '../../common/tenancy/tenant-context.js';
 import { hashPassword, verifyPassword } from '../../common/utils/password.js';
 import { signToken, TokenPayload, verifyToken } from '../../common/utils/token.js';
 import { ChangePasswordDto, CreateUserDto, LoginDto, SetupDto, UpdateUserDto } from './dto/auth.dto.js';
+import { TenantsService } from '../tenants/tenants.service.js';
 import { User } from './entities/user.entity.js';
 import { UserRole } from './roles.js';
 
@@ -25,6 +27,8 @@ export interface SessionUser {
   role: UserRole;
   /** Preenchido para usuários restritos a um condomínio. */
   condominiumId?: string | null;
+  /** Empresa do usuário. */
+  tenantId: string;
 }
 
 @Injectable()
@@ -38,6 +42,7 @@ export class AuthService implements OnApplicationBootstrap {
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
     private readonly config: ConfigService,
+    private readonly tenants: TenantsService,
   ) {
     const auth = config.get<{ jwtSecret?: string; tokenTtlHours: number }>('auth');
     const adminKey = config.get<string>('adminApiKey');
@@ -56,39 +61,54 @@ export class AuthService implements OnApplicationBootstrap {
     const password = this.config.get<string>('auth.bootstrapPassword');
     if (!email || !password) return;
     try {
-      if ((await this.users.count()) > 0) return;
-      await this.createUser({ name: 'Administrador', email, password, role: UserRole.ADMIN });
+      if (!(await this.needsSetup())) return;
+      const platform = await this.tenants.platformTenant();
+      await runWithTenant(platform.id, () => this.createUser({ name: 'Administrador', email, password, role: UserRole.ADMIN }, false));
       this.logger.log(`Administrador inicial criado: ${email}`);
     } catch (e) {
       this.logger.error(`Não foi possível criar o administrador inicial: ${e}`);
     }
   }
 
+  /** Sistema sem nenhum usuário (em nenhuma empresa). */
   async needsSetup(): Promise<boolean> {
-    return (await this.users.count()) === 0;
+    return (await runAsSystem(() => this.users.count())) === 0;
   }
 
   /** Primeiro acesso: cria o administrador quando o sistema ainda não tem usuários. */
   async setup(dto: SetupDto) {
     if (!(await this.needsSetup())) throw new ForbiddenException('O sistema já foi configurado');
-    const user = await this.createUser({ ...dto, role: UserRole.ADMIN });
+    const platform = await this.tenants.platformTenant();
+    const user = await runWithTenant(platform.id, () => this.createUser({ ...dto, role: UserRole.ADMIN }, false));
     return this.issue(user);
   }
 
   async login(dto: LoginDto) {
-    const user = await this.users.findOne({
-      where: { email: dto.email.trim().toLowerCase() },
-      select: { id: true, name: true, email: true, role: true, active: true, passwordHash: true, condominiumId: true },
-    });
+    // O e-mail é único no sistema todo: o login descobre a empresa pelo usuário.
+    const user = await runAsSystem(() =>
+      this.users.findOne({
+        where: { email: dto.email.trim().toLowerCase() },
+        select: { id: true, name: true, email: true, role: true, active: true, passwordHash: true, condominiumId: true, tenantId: true },
+      }),
+    );
     if (!user || !user.active || !(await verifyPassword(dto.password, user.passwordHash))) {
       throw new UnauthorizedException('E-mail ou senha inválidos');
     }
-    await this.users.update(user.id, { lastLoginAt: new Date() });
+    const tenant = await this.tenants.get(user.tenantId);
+    if (!tenant.active) throw new UnauthorizedException('O acesso desta empresa está suspenso. Fale com o suporte.');
+    await runAsSystem(() => this.users.update(user.id, { lastLoginAt: new Date() }));
     return this.issue(user);
   }
 
-  private issue(user: Pick<User, 'id' | 'name' | 'email' | 'role'> & { condominiumId?: string | null }) {
-    const session: SessionUser = { id: user.id, name: user.name, email: user.email, role: user.role, condominiumId: user.condominiumId ?? null };
+  private issue(user: Pick<User, 'id' | 'name' | 'email' | 'role' | 'tenantId'> & { condominiumId?: string | null }) {
+    const session: SessionUser = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      condominiumId: user.condominiumId ?? null,
+      tenantId: user.tenantId,
+    };
     const token = signToken({ sub: user.id, role: user.role, name: user.name }, this.secret, this.ttl);
     return { token, expiresIn: this.ttl, user: session };
   }
@@ -99,8 +119,8 @@ export class AuthService implements OnApplicationBootstrap {
     if (!payload) return null;
     const hit = this.cache.get(payload.sub);
     if (hit && hit.until > Date.now()) return hit.user;
-    const u = await this.users.findOne({ where: { id: payload.sub } });
-    const user = u && u.active ? { id: u.id, name: u.name, email: u.email, role: u.role, condominiumId: u.condominiumId } : null;
+    const u = await runAsSystem(() => this.users.findOne({ where: { id: payload.sub } }));
+    const user = u && u.active ? { id: u.id, name: u.name, email: u.email, role: u.role, condominiumId: u.condominiumId, tenantId: u.tenantId } : null;
     this.cache.set(payload.sub, { user, until: Date.now() + 30_000 });
     return user;
   }
@@ -110,9 +130,11 @@ export class AuthService implements OnApplicationBootstrap {
     return this.users.find({ order: { name: 'ASC' } });
   }
 
-  async createUser(dto: CreateUserDto) {
+  /** Cria o usuário na empresa atual. */
+  async createUser(dto: CreateUserDto, checkLimit = true) {
     const email = dto.email.trim().toLowerCase();
-    if (await this.users.findOne({ where: { email } })) throw new ConflictException('E-mail já cadastrado');
+    await this.assertEmailFree(email);
+    if (checkLimit) await this.tenants.assertLimit('maxUsers');
     const saved = await this.users.save(
       this.users.create({
         name: dto.name,
@@ -134,13 +156,20 @@ export class AuthService implements OnApplicationBootstrap {
       throw new BadRequestException('Você não pode remover o seu próprio acesso de administrador');
     }
     const { password, ...rest } = dto;
-    if (rest.email) rest.email = rest.email.trim().toLowerCase();
+    if (rest.email) {
+      rest.email = rest.email.trim().toLowerCase();
+      if (rest.email !== user.email) await this.assertEmailFree(rest.email);
+    }
     Object.assign(user, rest);
     if (password) user.passwordHash = await hashPassword(password);
     await this.users.save(user);
     this.cache.delete(id);
     const { passwordHash: _omit, ...safe } = user;
     return safe;
+  }
+
+  private async assertEmailFree(email: string) {
+    if (await runAsSystem(() => this.users.findOne({ where: { email } }))) throw new ConflictException('E-mail já cadastrado');
   }
 
   async removeUser(id: string, actorId?: string) {
@@ -150,11 +179,13 @@ export class AuthService implements OnApplicationBootstrap {
   }
 
   async changePassword(userId: string, dto: ChangePasswordDto) {
-    const user = await this.users.findOne({ where: { id: userId }, select: { id: true, passwordHash: true } });
+    // O próprio usuário (mesmo quando a equipe da plataforma está dentro de outra empresa).
+    const user = await runAsSystem(() => this.users.findOne({ where: { id: userId }, select: { id: true, passwordHash: true } }));
     if (!user || !(await verifyPassword(dto.currentPassword, user.passwordHash))) {
       throw new BadRequestException('Senha atual incorreta');
     }
-    await this.users.update(userId, { passwordHash: await hashPassword(dto.newPassword) });
+    const passwordHash = await hashPassword(dto.newPassword);
+    await runAsSystem(() => this.users.update(userId, { passwordHash }));
     return { ok: true };
   }
 }

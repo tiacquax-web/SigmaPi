@@ -306,7 +306,22 @@ const users: User[] = [
   { id: uid(901), name: 'Central de Operações', email: 'operacao@sigmapi.com.br', role: 'operator', active: true, lastLoginAt: iso(Date.now() - 3 * H), createdAt: iso(Date.now() - 30 * 24 * H) },
   { id: uid(902), name: 'Diretoria', email: 'diretoria@sigmapi.com.br', role: 'viewer', active: true, lastLoginAt: iso(Date.now() - 2 * 24 * H), createdAt: iso(Date.now() - 30 * 24 * H) },
 ];
-const demoUser = { id: users[0].id, name: users[0].name, email: users[0].email, role: 'admin' as const };
+// ---------------------------------------------------------------- empresas (multiempresa)
+const DAY = 86_400_000;
+const platformUsage = () => ({ meters: meters.length, devices: devices.length, condominiums: condos.length, users: users.length, readings24h: devices.length * 288 });
+const tenants: any[] = [
+  { id: 'tnt-0', slug: 'sigmapi', name: 'SigmaPi', isPlatform: true, active: true, branding: { productName: 'SigmaPi' }, domains: [], limits: {}, notes: null, createdAt: iso(Date.now() - 120 * DAY), usage: null },
+  { id: 'tnt-1', slug: 'hidro-gestao', name: 'Hidro Gestão', isPlatform: false, active: true, branding: { productName: 'Hidro Gestão', primaryColor: '#0f9d58', supportEmail: 'suporte@hidrogestao.com.br' }, domains: ['painel.hidrogestao.com.br'], limits: { maxMeters: 1500, maxCondominiums: 40, maxUsers: 25 }, notes: 'Contrato anual, cobrança por medidor.', createdAt: iso(Date.now() - 60 * DAY), usage: { meters: 1284, devices: 1290, condominiums: 31, users: 14, readings24h: 369_792 } },
+  { id: 'tnt-2', slug: 'aquaplan', name: 'AquaPlan Administradora', isPlatform: false, active: true, branding: { productName: 'AquaPlan Monitor', primaryColor: '#7b3fe4' }, domains: [], limits: { maxMeters: 400, maxCondominiums: 10, maxUsers: 10 }, notes: null, createdAt: iso(Date.now() - 21 * DAY), usage: { meters: 388, devices: 388, condominiums: 9, users: 6, readings24h: 111_744 } },
+  { id: 'tnt-3', slug: 'condoluz', name: 'CondoLuz', isPlatform: false, active: false, branding: { productName: 'CondoLuz', primaryColor: '#f2a600' }, domains: [], limits: { maxMeters: 200 }, notes: 'Suspensa: aguardando renovação.', createdAt: iso(Date.now() - 200 * DAY), usage: { meters: 120, devices: 120, condominiums: 4, users: 3, readings24h: 0 } },
+];
+const brandOf = (t: any) => ({ tenantId: t.id, slug: t.slug, name: t.name, productName: t.branding.productName || t.name, logoUrl: t.branding.logoUrl ?? null, primaryColor: t.branding.primaryColor ?? null, supportEmail: t.branding.supportEmail ?? null, isPlatform: t.isPlatform });
+const demoUser = { id: users[0].id, name: users[0].name, email: users[0].email, role: 'admin' as const, tenantId: 'tnt-0', isPlatformAdmin: true, actingAsTenant: false, get tenant() { return brandOf(tenants[0]); } };
+const mergeBrand = (saved: any, patch: any = {}) => {
+  const out = { ...saved, ...patch };
+  for (const k of Object.keys(out)) if (out[k] === '' || out[k] === null || out[k] === undefined) delete out[k];
+  return out;
+};
 
 // ---------------------------------------------------------------- relatórios
 function startOfLocalDay(ms: number, daysAgo = 0) {
@@ -724,6 +739,20 @@ on('DELETE', '/admin/units/:id', (m) => {
   remove(unitsDemo, m[1]);
 });
 on('GET', '/admin/units/:id/consumption', (m, q) => unitConsumption(m[1], q));
+
+on('GET', '/public/branding', (_m, q) => brandOf(tenants.find((t) => t.slug === q.get('tenant') && t.active) ?? tenants[0]));
+on('GET', '/admin/tenant', () => ({ ...tenants[0], usage: platformUsage() }));
+on('PATCH', '/admin/tenant', (_m, _q, b) => Object.assign(tenants[0], { name: b.name ?? tenants[0].name, branding: mergeBrand(tenants[0].branding, b.branding) }));
+on('GET', '/platform/tenants', () => tenants.map((t) => (t.isPlatform ? { ...t, usage: platformUsage() } : t)));
+on('POST', '/platform/tenants', (_m, _q, b) => {
+  if (tenants.some((t) => t.slug === b.slug)) throw Object.assign(new Error('Já existe uma empresa com esse identificador'), { status: 409 });
+  return add(tenants, { id: `tnt-${Date.now()}`, slug: b.slug, name: b.name, isPlatform: false, active: true, branding: mergeBrand({ productName: b.name }, b.branding), domains: b.domains ?? [], limits: b.limits ?? {}, notes: b.notes ?? null, createdAt: iso(Date.now()), usage: { meters: 0, devices: 0, condominiums: 0, users: 1, readings24h: 0 } });
+});
+on('PATCH', '/platform/tenants/:id', (m, _q, b) => {
+  const t = tenants.find((x) => x.id === m[1]) ?? notFound();
+  const { branding, limits, ...rest } = b;
+  return Object.assign(t, rest, { branding: mergeBrand(t.branding, branding), limits: { ...t.limits, ...limits } });
+});
 
 on('GET', '/admin/users', () => users);
 on('POST', '/admin/users', (_m, _q, b) => add(users, { id: uid(Date.now() % 1e9), name: b.name, email: b.email, role: b.role ?? 'viewer', active: true, lastLoginAt: null, createdAt: iso(Date.now()) }));

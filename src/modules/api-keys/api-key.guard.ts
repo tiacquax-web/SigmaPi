@@ -1,6 +1,8 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { SCOPES_KEY } from '../../common/decorators/scopes.decorator.js';
+import { setRequestTenant } from '../../common/tenancy/tenant-context.js';
+import { TenantsService } from '../tenants/tenants.service.js';
 import { ApiKeysService } from './api-keys.service.js';
 
 /**
@@ -12,6 +14,7 @@ export class ApiKeyGuard implements CanActivate {
   constructor(
     private readonly apiKeys: ApiKeysService,
     private readonly reflector: Reflector,
+    private readonly tenants: TenantsService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -20,6 +23,9 @@ export class ApiKeyGuard implements CanActivate {
     const key = String(req.headers['x-api-key'] ?? (auth.startsWith('Bearer ') ? auth.slice(7) : ''));
     const apiKey = await this.apiKeys.validate(key);
     if (!apiKey) throw new UnauthorizedException('Chave de API inválida');
+    const tenant = await this.tenants.get(apiKey.tenantId);
+    if (!tenant.active) throw new ForbiddenException('Empresa desativada');
+    setRequestTenant(apiKey.tenantId);
 
     const required =
       this.reflector.getAllAndOverride<string[]>(SCOPES_KEY, [context.getHandler(), context.getClass()]) ?? [];

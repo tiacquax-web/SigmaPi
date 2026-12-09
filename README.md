@@ -110,7 +110,9 @@ npm run build:web   # build do painel (web/dist), servido pela API
 | Rotas | Cabeçalho | Para quem |
 | --- | --- | --- |
 | `/api/auth/*` | E-mail e senha | Login do painel (devolve um token de sessão) |
-| `/api/admin/*` | `Authorization: Bearer <token>` ou `x-admin-key: <ADMIN_API_KEY>` | Painel e automações de gestão |
+| `/api/admin/*` | `Authorization: Bearer <token>` ou `x-admin-key: <ADMIN_API_KEY>` | Painel e automações de gestão (a chave age na empresa da plataforma ou na indicada em `x-tenant`) |
+| `/api/platform/*` | Administrador da empresa SigmaPi ou `x-admin-key` | Empresas clientes |
+| `/api/public/branding` | Nenhum | Marca da empresa para a tela de login |
 | `/api/v1/*` | `x-api-key: sk_sigmapi_...` | Seus outros sistemas |
 | `/api/integrations/webhooks/:connectionId` | Token/assinatura do provedor | GroupLink, TIM, Metam... |
 
@@ -314,6 +316,28 @@ Os dias são agrupados no fuso `APP_TIMEZONE` (padrão `America/Sao_Paulo`).
 - **Tempo real:** `io('https://SEU_HOST/realtime', { auth: { apiKey } })` com escopo `realtime`.
   Eventos: `reading`, `alert`, `device.status`. Para filtrar: `socket.emit('subscribe', { deviceIds: [...] })`.
 
+## Várias empresas (white-label)
+
+O SigmaPi pode ser vendido para outras empresas. Cada empresa cliente tem seus próprios usuários,
+condomínios, medidores, integrações, chaves de API, webhooks e marca, e **os dados não se misturam**.
+
+- **Isolamento no banco:** as tabelas de dados têm a coluna `tenant_id` e row-level security do Postgres.
+  A API usa o papel `sigmapi_tenant` (criado pela migration) e informa a empresa de cada operação
+  (`app.tenant_id`), então nem uma consulta escrita à mão enxerga outra empresa. A empresa vem do
+  usuário logado, da chave de API ou da URL do webhook de entrada (que identifica a conexão).
+- **Rotinas em segundo plano** (coleta, alertas, resumo diário) rodam empresa por empresa.
+- **Marca:** em *Empresa e marca* cada empresa define nome exibido, logo, cor principal, remetente e
+  e-mail de suporte. O painel, a tela de login e os e-mails saem com a marca dela, com um
+  "powered by SigmaPi" discreto. Link de login com a marca: `https://seu-servidor/?empresa=<identificador>`;
+  um domínio próprio (ex.: `painel.empresa.com.br`) apontado para o servidor também funciona, depois de
+  cadastrado na empresa.
+- **Plataforma:** os administradores da empresa SigmaPi veem *Empresas clientes*, onde criam empresas
+  (com o primeiro administrador), definem limites do plano (medidores, condomínios, usuários),
+  suspendem o acesso e acompanham o uso. O botão **Entrar** abre o painel da empresa para dar suporte
+  (cabeçalho `x-tenant`). Automação: `POST /api/platform/tenants` com `x-admin-key`.
+- O e-mail de login é único no sistema todo: é ele que diz a qual empresa o usuário pertence.
+- `./scripts/smoke-tenants.sh` (roda no CI) confere o isolamento de ponta a ponta.
+
 ## Operação 24/7
 
 - `restart: unless-stopped` e healthcheck no Docker.
@@ -324,7 +348,7 @@ Os dias são agrupados no fuso `APP_TIMEZONE` (padrão `America/Sao_Paulo`).
 
 ## Próximos passos sugeridos
 
-- Multiempresa (cada cliente vendo só os seus dispositivos)
+- Cobrança automática por medidor e relatório de uso mensal por empresa
 - Tela cheia para TV/videowall e app mobile (PWA) com notificações push
 - Envio real de e-mail/WhatsApp/SMS nos alertas
 - Fila (Redis/BullMQ) para webhooks de saída e reprocessamento

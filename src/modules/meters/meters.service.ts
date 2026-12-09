@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { DeviceKind, Metrics } from '../../common/enums.js';
 import { DevicesService } from '../devices/devices.service.js';
 import { ReadingsService } from '../readings/readings.service.js';
+import { TenantsService } from '../tenants/tenants.service.js';
 import { CreateMeterDto, UpdateMeterDto } from './dto/meter.dto.js';
 import { Meter } from './entities/meter.entity.js';
 
@@ -13,6 +14,7 @@ export class MetersService {
     @InjectRepository(Meter) private readonly repo: Repository<Meter>,
     private readonly readings: ReadingsService,
     private readonly devices: DevicesService,
+    private readonly tenants: TenantsService,
   ) {}
 
   findAll(groupName?: string) {
@@ -26,6 +28,7 @@ export class MetersService {
   }
 
   async create(dto: CreateMeterDto) {
+    await this.tenants.assertLimit('maxMeters');
     if (dto.deviceId) await this.devices.update(dto.deviceId, { kind: DeviceKind.METER });
     return this.repo.save(this.repo.create(dto));
   }

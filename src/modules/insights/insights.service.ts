@@ -30,7 +30,7 @@ export class InsightsService {
       ),
       this.db.query(
         `SELECT count(*)::int AS last_hour, count(DISTINCT device_id)::int AS devices_reporting
-           FROM readings WHERE time > now() - interval '1 hour'`,
+           FROM readings WHERE time > now() - interval '1 hour' AND device_id IN (SELECT id FROM devices)`,
       ),
     ]);
 

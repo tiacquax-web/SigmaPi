@@ -9,6 +9,10 @@ export class ProviderConnection {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  /** Empresa dona do registro. Preenchida pelo banco a partir da empresa da operação. */
+  @Column({ name: 'tenant_id', type: 'uuid', insert: false, update: false })
+  tenantId: string;
+
   /** Código do adaptador: grouplink | tim | metam ... */
   @Column({ name: 'provider_code', length: 50 })
   providerCode: string;
