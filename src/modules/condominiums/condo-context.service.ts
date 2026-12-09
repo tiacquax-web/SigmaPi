@@ -68,6 +68,18 @@ export class CondoContextService {
     return ctx;
   }
 
+  /** Contexto de um alerta: pelo dispositivo ou, em alertas do condomínio inteiro, pelo condomínio. */
+  async forAlert(alert: { deviceId: string | null; condominiumId?: string | null }): Promise<CondoContext> {
+    if (alert.deviceId) {
+      const ctx = await this.forDevice(alert.deviceId);
+      if (!ctx.condominium && alert.condominiumId) await this.fillCondo(ctx, alert.condominiumId);
+      return ctx;
+    }
+    const ctx: CondoContext = { condominium: null, unit: null, meter: null, reservoir: null, contacts: [] };
+    if (alert.condominiumId) await this.fillCondo(ctx, alert.condominiumId);
+    return ctx;
+  }
+
   async fillCondo(ctx: CondoContext, condoId: string) {
     const condo = await this.condos.findOne({ where: { id: condoId } });
     if (!condo) return;

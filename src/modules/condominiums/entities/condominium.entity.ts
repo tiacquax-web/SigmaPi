@@ -45,6 +45,10 @@ export class Condominium {
   @Column({ type: 'text', nullable: true })
   notes: string | null;
 
+  /** Ajustes do condomínio sobre os padrões: o que entra no resumo e a sensibilidade dos insights. */
+  @Column({ type: 'jsonb', default: () => "'{}'" })
+  settings: CondoSettings;
+
   @Column({ default: true })
   active: boolean;
 
@@ -53,4 +57,30 @@ export class Condominium {
 
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt: Date;
+}
+
+export type DigestSection = 'consumption' | 'leaks' | 'anomalies' | 'reservoirs' | 'alerts';
+export const DIGEST_SECTIONS: DigestSection[] = ['consumption', 'leaks', 'anomalies', 'reservoirs', 'alerts'];
+
+/** O que vier vazio segue o padrão do SigmaPi (DEFAULT_CONDO_SETTINGS). */
+export interface CondoSettings {
+  /** Seções do resumo diário. Ausente = incluída. */
+  digest?: Partial<Record<DigestSection, boolean>>;
+  /** Vazamento: consumo mínimo em todas as horas de madrugada (litros por hora). */
+  leakMinLitersPerHour?: number;
+  /** Consumo fora do padrão: a partir de quantos % acima da média. */
+  anomalyHighPercent?: number;
+  /** Consumo fora do padrão: abaixo de quantos % da média (ex.: 30 = menos de 30% do normal). */
+  anomalyLowPercent?: number;
+}
+
+export const DEFAULT_CONDO_SETTINGS = { leakMinLitersPerHour: 1, anomalyHighPercent: 50, anomalyLowPercent: 30 } as const;
+
+export function resolveCondoSettings(s: CondoSettings | null | undefined) {
+  return {
+    digest: Object.fromEntries(DIGEST_SECTIONS.map((k) => [k, s?.digest?.[k] ?? true])) as Record<DigestSection, boolean>,
+    leakMinLitersPerHour: s?.leakMinLitersPerHour ?? DEFAULT_CONDO_SETTINGS.leakMinLitersPerHour,
+    anomalyHighPercent: s?.anomalyHighPercent ?? DEFAULT_CONDO_SETTINGS.anomalyHighPercent,
+    anomalyLowPercent: s?.anomalyLowPercent ?? DEFAULT_CONDO_SETTINGS.anomalyLowPercent,
+  };
 }

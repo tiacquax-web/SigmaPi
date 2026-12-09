@@ -1,6 +1,19 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
-import { IsBoolean, IsEnum, IsNumber, IsOptional, IsString, IsUUID, Length } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsBoolean, IsEnum, IsNumber, IsOptional, IsString, IsUUID, Length, ValidateNested } from 'class-validator';
 import { MeterUtility } from '../../../common/enums.js';
+
+export class MeterSettingsDto {
+  @ApiPropertyOptional({ description: 'Não apontar suspeita de vazamento neste medidor' })
+  @IsOptional()
+  @IsBoolean()
+  ignoreLeak?: boolean;
+
+  @ApiPropertyOptional({ description: 'Não apontar consumo fora do padrão neste medidor' })
+  @IsOptional()
+  @IsBoolean()
+  ignoreAnomaly?: boolean;
+}
 
 export class CreateMeterDto {
   @ApiProperty({ example: 'HD-000123' })
@@ -47,6 +60,12 @@ export class CreateMeterDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
+
+  @ApiPropertyOptional({ type: () => MeterSettingsDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => MeterSettingsDto)
+  settings?: MeterSettingsDto;
 }
 
 export class UpdateMeterDto extends PartialType(CreateMeterDto) {}

@@ -180,7 +180,7 @@ export function DashboardPage() {
                     <span className="text-[11px] text-ink-3">{ago(a.triggeredAt)}</span>
                   </div>
                   <div className="mt-1.5 text-sm">{a.message}</div>
-                  <div className="mt-0.5 text-xs text-ink-3">{deviceIdx.get(a.deviceId)?.location?.site ?? deviceIdx.get(a.deviceId)?.name}</div>
+                  <div className="mt-0.5 text-xs text-ink-3">{a.deviceId ? deviceIdx.get(a.deviceId)?.location?.site ?? deviceIdx.get(a.deviceId)?.name : 'Condomínio inteiro'}</div>
                 </li>
               ))}
             </ul>

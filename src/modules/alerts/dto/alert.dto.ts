@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsEnum, IsNumber, IsOptional, IsString, IsUrl, IsUUID, Length, ValidateNested, IsEmail } from 'class-validator';
+import { IsArray, IsBoolean, IsEnum, IsNumber, IsOptional, IsString, IsUrl, IsUUID, Length, ValidateNested, IsEmail, ValidateIf } from 'class-validator';
 import { AlertCondition, AlertSeverity, AlertStatus, DeviceKind } from '../../../common/enums.js';
 import { PaginationQueryDto } from '../../../common/dto/period-query.dto.js';
 
@@ -28,6 +28,12 @@ export class CreateAlertRuleDto {
   @IsOptional()
   @IsUUID()
   deviceId?: string;
+
+  @ApiPropertyOptional({ description: 'Só os dispositivos deste condomínio. Vazio = regra padrão (todos).' })
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsUUID()
+  condominiumId?: string | null;
 
   @ApiPropertyOptional({ enum: DeviceKind })
   @IsOptional()

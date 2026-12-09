@@ -12,8 +12,12 @@ export class Alert {
   @Column({ name: 'rule_id', type: 'uuid', nullable: true })
   ruleId: string | null;
 
-  @Column({ name: 'device_id', type: 'uuid' })
-  deviceId: string;
+  @Column({ name: 'device_id', type: 'uuid', nullable: true })
+  deviceId: string | null;
+
+  /** Preenchido em alertas do condomínio inteiro e nos gerados por regras do condomínio. */
+  @Column({ name: 'condominium_id', type: 'uuid', nullable: true })
+  condominiumId: string | null;
 
   @Column({ type: 'varchar', length: 20 })
   severity: AlertSeverity;

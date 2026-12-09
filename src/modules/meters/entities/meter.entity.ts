@@ -56,9 +56,20 @@ export class Meter {
   @Column({ default: true })
   active: boolean;
 
+  /** Ajustes deste medidor (ex.: piscina que consome de madrugada de propósito). */
+  @Column({ type: 'jsonb', default: () => "'{}'" })
+  settings: MeterSettings;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt: Date;
+}
+
+export interface MeterSettings {
+  /** Não apontar suspeita de vazamento neste medidor. */
+  ignoreLeak?: boolean;
+  /** Não apontar consumo fora do padrão neste medidor. */
+  ignoreAnomaly?: boolean;
 }

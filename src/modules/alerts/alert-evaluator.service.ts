@@ -3,13 +3,21 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { AlertCondition } from '../../common/enums.js';
+import { AlertCondition, Metrics } from '../../common/enums.js';
 import { Events, ReadingsIngestedEvent } from '../../common/events.js';
 import { withClusterLock } from '../../common/utils/cluster-lock.js';
+import { APP_TIMEZONE } from '../../common/utils/timezone.js';
+import { startOfLocalDay } from '../../common/utils/zoned.js';
+import { CondominiumsService } from '../condominiums/condominiums.service.js';
+import { ConsumptionService } from '../reports/consumption.service.js';
 import { DevicesService } from '../devices/devices.service.js';
 import { describe, matches } from './alert-condition.js';
 import { AlertsService } from './alerts.service.js';
 import { AlertRule } from './entities/alert-rule.entity.js';
+
+const CONSUMPTION_METRICS = new Set<string>([Metrics.CONSUMPTION_TODAY, Metrics.CONDO_CONSUMPTION_TODAY]);
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const unitLabel = (u: string) => (u === 'm3' ? 'm³' : u);
 
 /**
  * Motor de alertas.
@@ -24,13 +32,23 @@ export class AlertEvaluatorService {
   constructor(
     private readonly alerts: AlertsService,
     private readonly devices: DevicesService,
+    private readonly condos: CondominiumsService,
+    private readonly consumption: ConsumptionService,
     @InjectDataSource() private readonly db: DataSource,
   ) {}
 
+  /** Dispositivos de cada condomínio citado pelas regras (para regras com alcance de condomínio). */
+  private async condoScopes(rules: AlertRule[]) {
+    const ids = [...new Set(rules.map((r) => r.condominiumId).filter((x): x is string => !!x))];
+    const sets = await Promise.all(ids.map(async (id) => [id, new Set(await this.condos.deviceIds(id))] as const));
+    return new Map(sets);
+  }
+
   @OnEvent(Events.READINGS_INGESTED, { async: true })
   async onReadings(event: ReadingsIngestedEvent): Promise<void> {
-    const rules = (await this.alerts.enabledRules()).filter((r) => r.condition !== AlertCondition.NO_DATA);
+    const rules = (await this.alerts.enabledRules()).filter((r) => r.condition !== AlertCondition.NO_DATA && !CONSUMPTION_METRICS.has(r.metric));
     if (!rules.length) return;
+    const scopes = await this.condoScopes(rules);
     const devices = await this.devices.findByIds([...new Set(event.readings.map((r) => r.deviceId))]);
     const kindById = new Map(devices.map((d) => [d.id, d.kind]));
 
@@ -47,6 +65,7 @@ export class AlertEvaluatorService {
         if (rule.metric !== reading.metric) continue;
         if (rule.deviceId && rule.deviceId !== reading.deviceId) continue;
         if (!rule.deviceId && rule.deviceKind && rule.deviceKind !== kindById.get(reading.deviceId)) continue;
+        if (rule.condominiumId && !scopes.get(rule.condominiumId)?.has(reading.deviceId)) continue;
         try {
           await this.apply(rule, reading.deviceId, reading.value, reading.time);
         } catch (err) {
@@ -56,11 +75,11 @@ export class AlertEvaluatorService {
     }
   }
 
-  private async apply(rule: AlertRule, deviceId: string, value: number, at: Date): Promise<void> {
+  private async apply(rule: AlertRule, deviceId: string | null, value: number, at: Date, message?: string): Promise<void> {
     const triggered = matches(rule.condition, value, rule.threshold);
-    const active = await this.alerts.findActive(rule.id, deviceId);
+    const active = await this.alerts.findActive(rule.id, deviceId, rule.condominiumId);
     if (triggered && !active) {
-      await this.alerts.open(rule, deviceId, value, `${rule.name}: ${rule.metric} = ${value} (${describe(rule.condition, rule.threshold)})`, at);
+      await this.alerts.open(rule, deviceId, value, message ?? `${rule.name}: ${rule.metric} = ${value} (${describe(rule.condition, rule.threshold)})`, at);
     } else if (!triggered && active && rule.autoResolve) {
       await this.alerts.resolve(active.id);
     }
@@ -74,6 +93,7 @@ export class AlertEvaluatorService {
   private async runNoDataCheck(): Promise<void> {
     await this.devices.markStaleOffline(30 * 60 * 1000);
     const rules = (await this.alerts.enabledRules()).filter((r) => r.condition === AlertCondition.NO_DATA);
+    const scopes = await this.condoScopes(rules);
     for (const rule of rules) {
       const rows: { id: string; last_seen_at: Date | null }[] = await this.db.query(
         `SELECT id, last_seen_at FROM devices
@@ -82,6 +102,7 @@ export class AlertEvaluatorService {
       );
       const now = Date.now();
       for (const d of rows) {
+        if (rule.condominiumId && !scopes.get(rule.condominiumId)?.has(d.id)) continue;
         const silentSec = d.last_seen_at ? (now - new Date(d.last_seen_at).getTime()) / 1000 : Infinity;
         const triggered = silentSec > rule.threshold;
         const active = await this.alerts.findActive(rule.id, d.id);
@@ -90,6 +111,48 @@ export class AlertEvaluatorService {
         } else if (!triggered && active && rule.autoResolve) {
           await this.alerts.resolve(active.id);
         }
+      }
+    }
+  }
+
+  /** Regras de consumo do dia: por medidor e do condomínio inteiro. */
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async checkConsumption(): Promise<void> {
+    await withClusterLock(this.db, 'sigmapi:consumption-rules', () => this.runConsumptionCheck());
+  }
+
+  async runConsumptionCheck(now = new Date()): Promise<void> {
+    const rules = (await this.alerts.enabledRules()).filter((r) => CONSUMPTION_METRICS.has(r.metric) && r.condition !== AlertCondition.NO_DATA);
+    if (!rules.length) return;
+    const meters: { id: string; device_id: string; code: string; utility: string; unit: string; multiplier: number; condominium_id: string | null; unit_label: string | null }[] =
+      await this.db.query(
+        `SELECT m.id, m.device_id, m.code, m.utility, m.unit, m.multiplier, u.condominium_id,
+                CASE WHEN u.id IS NULL THEN NULL WHEN u.block = '' THEN u.number ELSE u.block || ' · ' || u.number END AS unit_label
+           FROM meters m LEFT JOIN units u ON u.id = m.unit_id
+          WHERE m.active AND m.device_id IS NOT NULL`,
+      );
+    if (!meters.length) return;
+    const from = startOfLocalDay(now, APP_TIMEZONE, 0);
+    const raw = await this.consumption.totals(meters.map((m) => m.device_id), from, now);
+    const today = new Map(meters.map((m) => [m.device_id, r3((raw.get(m.device_id) ?? 0) * (m.multiplier ?? 1))]));
+
+    for (const rule of rules) {
+      try {
+        if (rule.metric === Metrics.CONDO_CONSUMPTION_TODAY) {
+          if (!rule.condominiumId) continue;
+          const list = meters.filter((m) => m.condominium_id === rule.condominiumId && m.utility === 'water');
+          const total = r3(list.reduce((n, m) => n + (today.get(m.device_id) ?? 0), 0));
+          await this.apply(rule, null, total, now, `${rule.name}: o condomínio consumiu ${total} m³ hoje (${describe(rule.condition, rule.threshold)})`);
+          continue;
+        }
+        const list = meters.filter((m) => (!rule.deviceId || m.device_id === rule.deviceId) && (!rule.condominiumId || m.condominium_id === rule.condominiumId));
+        for (const m of list) {
+          const v = today.get(m.device_id) ?? 0;
+          const who = m.unit_label ? `Unidade ${m.unit_label}` : `Medidor ${m.code}`;
+          await this.apply(rule, m.device_id, v, now, `${rule.name}: ${who} consumiu ${v} ${unitLabel(m.unit)} hoje (${describe(rule.condition, rule.threshold)})`);
+        }
+      } catch (err) {
+        this.logger.error(`Erro ao avaliar regra de consumo ${rule.id}: ${err}`);
       }
     }
   }

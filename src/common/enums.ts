@@ -63,6 +63,10 @@ export const Metrics = {
   TEMPERATURE: 'temperature',
   BATTERY: 'battery',
   SIGNAL: 'signal',
+  /** Regra de consumo: consumo do medidor desde a meia-noite (na unidade do medidor). Calculado, não é leitura. */
+  CONSUMPTION_TODAY: 'consumption_today',
+  /** Regra de consumo: soma do consumo de água do condomínio desde a meia-noite (m³). Exige condominiumId. */
+  CONDO_CONSUMPTION_TODAY: 'condo_consumption_today',
 } as const;
 
 export type MetricName = (typeof Metrics)[keyof typeof Metrics] | string;

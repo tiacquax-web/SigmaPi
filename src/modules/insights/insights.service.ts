@@ -67,8 +67,8 @@ export class InsightsService {
    * (02h–05h, horário local) nas últimas `nights` noites. Consumo contínuo de madrugada
    * é o sinal clássico de vazamento ou torneira aberta.
    */
-  async leakSuspects(nights = 3, minHourly = 0.001) {
-    const meters = (await this.meters.find({ where: { active: true } })).filter((m) => m.deviceId);
+  async leakSuspects(nights = 3, minHourly = 0.001, meterIds?: string[]) {
+    const meters = (await this.meters.find({ where: { active: true } })).filter((m) => m.deviceId && !m.settings?.ignoreLeak && (!meterIds || meterIds.includes(m.id)));
     if (!meters.length) return [];
     const from = await this.startOfDay(nights);
     const points = await this.consumption.byBucket(meters.map((m) => m.deviceId!), from, new Date(), '1 hour');
@@ -82,7 +82,7 @@ export class InsightsService {
       });
       const expectedHours = nights * 3;
       if (night.length < expectedHours) continue;
-      const allConsuming = night.every((p) => p.consumption >= minHourly);
+      const allConsuming = night.every((p) => p.consumption * m.multiplier >= minHourly);
       if (!allConsuming) continue;
       const minNight = Math.min(...night.map((p) => p.consumption));
       suspects.push({
@@ -103,8 +103,8 @@ export class InsightsService {
    * Consumo fora do padrão: compara o consumo de hoje (até agora) com a média do mesmo
    * período nas últimas 4 semanas, no mesmo dia da semana.
    */
-  async consumptionAnomalies(highFactor = 1.5, lowFactor = 0.3) {
-    const meters = (await this.meters.find({ where: { active: true } })).filter((m) => m.deviceId);
+  async consumptionAnomalies(highFactor = 1.5, lowFactor = 0.3, meterIds?: string[]) {
+    const meters = (await this.meters.find({ where: { active: true } })).filter((m) => m.deviceId && !m.settings?.ignoreAnomaly && (!meterIds || meterIds.includes(m.id)));
     if (!meters.length) return [];
     const ids = meters.map((m) => m.deviceId!);
     const now = new Date();

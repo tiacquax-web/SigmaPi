@@ -434,9 +434,13 @@ const anomalies = () => [
 
 // ---------------------------------------------------------------- condomínios
 const condos: Condominium[] = [
-  { id: uid(1000), name: 'Condomínio Paulista Center', externalCode: 'CND-0142', document: '12.345.678/0001-90', address: 'Av. Paulista, 1500', city: 'São Paulo', groupName: 'Condomínio Paulista Center', billingDay: 1, unitNotifications: 'webhook', digestEnabled: true, notes: null, active: true, createdAt: iso(Date.now() - 30 * 24 * H) },
-  { id: uid(1001), name: 'Residencial Vila Mariana', externalCode: 'CND-0207', document: null, address: 'R. Domingos de Morais, 2200', city: 'São Paulo', groupName: 'Residencial Vila Mariana', billingDay: 10, unitNotifications: 'email', digestEnabled: true, notes: null, active: true, createdAt: iso(Date.now() - 20 * 24 * H) },
+  { id: uid(1000), name: 'Condomínio Paulista Center', externalCode: 'CND-0142', document: '12.345.678/0001-90', address: 'Av. Paulista, 1500', city: 'São Paulo', groupName: 'Condomínio Paulista Center', billingDay: 1, unitNotifications: 'webhook', digestEnabled: true, notes: null, active: true, createdAt: iso(Date.now() - 30 * 24 * H), settings: { digest: { reservoirs: true, anomalies: false }, leakMinLitersPerHour: 3 } },
+  { id: uid(1001), name: 'Residencial Vila Mariana', externalCode: 'CND-0207', document: null, address: 'R. Domingos de Morais, 2200', city: 'São Paulo', groupName: 'Residencial Vila Mariana', billingDay: 10, unitNotifications: 'email', digestEnabled: true, notes: null, active: true, createdAt: iso(Date.now() - 20 * 24 * H), settings: {} },
 ];
+rules.push(
+  { id: uid(510), name: 'Unidade acima de 800 L no dia', condominiumId: condos[0].id, deviceId: null, deviceKind: 'meter', metric: 'consumption_today', condition: 'gt', threshold: 0.8, severity: 'warning', autoResolve: true, notify: {}, enabled: true },
+  { id: uid(511), name: 'Condomínio acima de 40 m³ no dia', condominiumId: condos[0].id, deviceId: null, deviceKind: null, metric: 'condo_consumption_today', condition: 'gt', threshold: 40, severity: 'critical', autoResolve: true, notify: {}, enabled: true },
+);
 const unitDefs: [number, string, string, number, string | null][] = [
   [0, 'Torre A', '101', 0, 'Ana Ribeiro'],
   [0, 'Torre A', '102', 1, 'Carlos Menezes'],
@@ -697,6 +701,10 @@ on('GET', '/admin/condominiums/:id/alerts', (m) => {
       const u = unitsDemo.find((x) => metersOfUnit(x).some((mm) => mm.deviceId === a.deviceId));
       return { ...a, deviceName: devices.find((d) => d.id === a.deviceId)?.name, unitId: u?.id ?? null, unitLabel: u?.label ?? null };
     });
+});
+on('GET', '/admin/condominiums/:id/alert-rules', (m) => {
+  const ids = condoDeviceIds(m[1]);
+  return { specific: rules.filter((r) => r.condominiumId === m[1] || (r.deviceId && ids.has(r.deviceId))), defaults: rules.filter((r) => !r.condominiumId && !r.deviceId) };
 });
 on('GET', '/admin/condominiums/:id/notifications', (m) => (m[1] === condos[0].id ? notifLog : []));
 on('GET', '/admin/condominiums/:id/consumption', (m, q) => (q.get('format') === 'csv' ? toCsv(condoConsumption(m[1], q).rows.map(({ unitId: _u, ...r }) => r)) : condoConsumption(m[1], q)));

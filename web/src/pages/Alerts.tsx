@@ -86,7 +86,7 @@ export function AlertsPage() {
               </thead>
               <tbody>
                 {data.items.map((a) => {
-                  const d = devices.get(a.deviceId);
+                  const d = a.deviceId ? devices.get(a.deviceId) : undefined;
                   return (
                     <tr key={a.id}>
                       <td>
@@ -105,6 +105,10 @@ export function AlertsPage() {
                         {d ? (
                           <Link to={`/dispositivos/${d.id}`} className="hover:underline">
                             {d.name}
+                          </Link>
+                        ) : a.condominiumId ? (
+                          <Link to={`/condominios/${a.condominiumId}`} className="hover:underline">
+                            Condomínio inteiro
                           </Link>
                         ) : (
                           <span className="text-ink-3">—</span>

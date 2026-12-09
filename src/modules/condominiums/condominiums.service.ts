@@ -57,12 +57,12 @@ export class CondominiumsService {
         [ids],
       ),
       this.db.query(
-        `SELECT coalesce(u.condominium_id, r.condominium_id) AS condominium_id, count(*)::int AS n
+        `SELECT coalesce(u.condominium_id, r.condominium_id, a.condominium_id) AS condominium_id, count(*)::int AS n
            FROM alerts a
            LEFT JOIN meters m ON m.device_id = a.device_id
            LEFT JOIN units u ON u.id = m.unit_id
            LEFT JOIN reservoirs r ON r.device_id = a.device_id
-          WHERE a.status <> 'resolved' AND coalesce(u.condominium_id, r.condominium_id) = ANY($1::uuid[])
+          WHERE a.status <> 'resolved' AND coalesce(u.condominium_id, r.condominium_id, a.condominium_id) = ANY($1::uuid[])
           GROUP BY 1`,
         [ids],
       ),
@@ -133,19 +133,18 @@ export class CondominiumsService {
   async alerts(condominiumId: string, actor: Actor | undefined, status?: string) {
     await this.get(condominiumId, actor);
     const ids = await this.deviceIds(condominiumId);
-    if (!ids.length) return [];
     return this.db.query(
       `SELECT a.id, a.severity, a.status, a.message, a.value, a.source, a.code,
               a.triggered_at AS "triggeredAt", a.acknowledged_at AS "acknowledgedAt", a.resolved_at AS "resolvedAt",
-              a.device_id AS "deviceId", d.name AS "deviceName",
+              a.device_id AS "deviceId", coalesce(d.name, 'Condomínio inteiro') AS "deviceName",
               u.id AS "unitId", CASE WHEN u.block = '' THEN u.number ELSE u.block || ' · ' || u.number END AS "unitLabel"
          FROM alerts a
-         JOIN devices d ON d.id = a.device_id
+         LEFT JOIN devices d ON d.id = a.device_id
          LEFT JOIN meters m ON m.device_id = a.device_id
          LEFT JOIN units u ON u.id = m.unit_id
-        WHERE a.device_id = ANY($1::uuid[]) AND ($2::text IS NULL OR a.status = $2)
+        WHERE (a.device_id = ANY($1::uuid[]) OR a.condominium_id = $3) AND ($2::text IS NULL OR a.status = $2)
         ORDER BY a.triggered_at DESC LIMIT 300`,
-      [ids, status ?? null],
+      [ids, status ?? null, condominiumId],
     );
   }
 

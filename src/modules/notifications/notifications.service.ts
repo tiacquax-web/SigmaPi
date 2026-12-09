@@ -12,7 +12,7 @@ import { startOfLocalDay } from '../../common/utils/zoned.js';
 import { AlertRule } from '../alerts/entities/alert-rule.entity.js';
 import { CondoContextService } from '../condominiums/condo-context.service.js';
 import { CondominiumsService } from '../condominiums/condominiums.service.js';
-import { Condominium } from '../condominiums/entities/condominium.entity.js';
+import { Condominium, resolveCondoSettings } from '../condominiums/entities/condominium.entity.js';
 import { InsightsService } from '../insights/insights.service.js';
 import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
 import { toCsv } from '../reports/csv.js';
@@ -98,7 +98,7 @@ export class NotificationsService implements OnApplicationBootstrap {
   @OnEvent(Events.ALERT_OPENED, { async: true })
   async onAlertOpened({ alert, rule }: { alert: AlertEvent; rule: AlertRule | null }) {
     try {
-      const ctx = await this.context.forDevice(alert.deviceId);
+      const ctx = await this.context.forAlert(alert);
       const recipients = this.dedupe([
         ...(rule?.notify?.emails ?? []).map((email) => ({ email, name: null })),
         ...ctx.contacts.filter((c) => c.notifyAlerts && c.email).map((c) => ({ email: c.email!, name: c.name })),
@@ -128,14 +128,18 @@ export class NotificationsService implements OnApplicationBootstrap {
   // ------------------------------------------------------------ resumo diário
   async buildDigest(condominiumId: string, now = new Date()) {
     const condo = await this.condos.get(condominiumId);
+    const settings = resolveCondoSettings(condo.settings);
+    const sec = settings.digest;
     const from = startOfLocalDay(now, APP_TIMEZONE, 1);
     const to = startOfLocalDay(now, APP_TIMEZONE, 0);
-    const [consumption, leaksAll, anomaliesAll, reservoirsAll, units] = await Promise.all([
+    const units = await this.condos.listUnits(condominiumId);
+    const meterIds = units.flatMap((u) => u.meters.map((m) => m.id));
+    const none = Promise.resolve([] as never[]);
+    const [consumption, leaksAll, anomaliesAll, reservoirsAll] = await Promise.all([
       this.condos.condoConsumption(condominiumId, undefined, from, to),
-      this.insights.leakSuspects(),
-      this.insights.consumptionAnomalies(),
-      this.reservoirs.listWithState(),
-      this.condos.listUnits(condominiumId),
+      sec.leaks && meterIds.length ? this.insights.leakSuspects(3, settings.leakMinLitersPerHour / 1000, meterIds) : none,
+      sec.anomalies && meterIds.length ? this.insights.consumptionAnomalies(1 + settings.anomalyHighPercent / 100, settings.anomalyLowPercent / 100, meterIds) : none,
+      sec.reservoirs ? this.reservoirs.listWithState() : none,
     ]);
     const unitByMeter = new Map(units.flatMap((u) => u.meters.map((m) => [m.id, u] as const)));
     const ctxUnit = (meterId: string) => {
@@ -148,15 +152,19 @@ export class NotificationsService implements OnApplicationBootstrap {
       .filter((r) => r.condominiumId === condominiumId)
       .map((r) => ({ id: r.id, name: r.name, levelPercent: r.state.levelPercent, volumeLiters: r.state.volumeLiters, status: r.state.status }));
     const deviceIds = [...units.flatMap((u) => u.meters.map((m) => m.deviceId)), ...reservoirsAll.filter((r) => r.condominiumId === condominiumId).map((r) => r.deviceId)].filter(Boolean);
-    const openAlerts: { id: string; severity: string; message: string; triggered_at: Date; status: string }[] = deviceIds.length
+    const openAlerts: { id: string; severity: string; message: string; triggered_at: Date; status: string }[] = sec.alerts
       ? await this.db.query(
-          `SELECT id, severity, message, triggered_at, status FROM alerts WHERE status <> 'resolved' AND device_id = ANY($1::uuid[]) ORDER BY triggered_at DESC LIMIT 20`,
-          [deviceIds],
+          `SELECT id, severity, message, triggered_at, status FROM alerts
+            WHERE status <> 'resolved' AND (device_id = ANY($1::uuid[]) OR condominium_id = $2)
+            ORDER BY triggered_at DESC LIMIT 20`,
+          [deviceIds, condominiumId],
         )
       : [];
     const top = [...consumption.rows].filter((r) => r.consumo !== null).sort((a, b) => (b.consumo ?? 0) - (a.consumo ?? 0)).slice(0, 10);
     return {
       condominium: consumption.condominium,
+      sections: sec,
+      settings: { leakMinLitersPerHour: settings.leakMinLitersPerHour, anomalyHighPercent: settings.anomalyHighPercent, anomalyLowPercent: settings.anomalyLowPercent },
       date: from,
       period: { from, to },
       consumption: { totals: consumption.totals, topUnits: top },
@@ -170,11 +178,12 @@ export class NotificationsService implements OnApplicationBootstrap {
   private digestEmail(d: Awaited<ReturnType<NotificationsService['buildDigest']>>) {
     const day = new Date(d.date).toLocaleDateString('pt-BR', { timeZone: APP_TIMEZONE });
     const water = d.consumption.totals.find((t) => t.tipo === 'water');
+    const s = d.sections;
     const body =
       kpis([
-        { label: 'Consumo de água no dia', value: water ? `${fmtNum(water.total)} m³` : '—' },
-        { label: 'Suspeitas de vazamento', value: String(d.leaks.length), tone: d.leaks.length ? 'red' : undefined },
-        { label: 'Alertas em aberto', value: String(d.openAlerts.length), tone: d.openAlerts.length ? 'red' : undefined },
+        ...(s.consumption ? [{ label: 'Consumo de água no dia', value: water ? `${fmtNum(water.total)} m³` : '—' }] : []),
+        ...(s.leaks ? [{ label: 'Suspeitas de vazamento', value: String(d.leaks.length), tone: d.leaks.length ? ('red' as const) : undefined }] : []),
+        ...(s.alerts ? [{ label: 'Alertas em aberto', value: String(d.openAlerts.length), tone: d.openAlerts.length ? ('red' as const) : undefined }] : []),
       ]) +
       (d.leaks.length
         ? section(
@@ -183,9 +192,11 @@ export class NotificationsService implements OnApplicationBootstrap {
           )
         : '') +
       (d.anomalies.length
-        ? section('Consumo fora do padrão hoje', table(['Unidade', 'Hoje', 'Normal', 'Variação'], d.anomalies.map((a) => [a.unit?.label ?? a.name, `${fmtNum(a.today)} ${unitOf(a.measurementUnit ?? '')}`, fmtNum(a.baseline), `${fmtNum(a.ratio)}×`]), [1, 2, 3]))
+        ? section('Consumo fora do padrão', table(['Unidade', 'Hoje até agora', 'Normal até esta hora', 'Variação'], d.anomalies.map((a) => [a.unit?.label ?? a.name, `${fmtNum(a.today)} ${unitOf(a.measurementUnit ?? '')}`, fmtNum(a.baseline), `${fmtNum(a.ratio)}×`]), [1, 2, 3]))
         : '') +
-      section('Unidades que mais consumiram', table(['Unidade', 'Medidor', 'Consumo', '% do total'], d.consumption.topUnits.map((r) => [r.bloco ? `${r.bloco} · ${r.unidade}` : r.unidade, r.medidor, `${fmtNum(r.consumo)} ${unitOf(r.unidade_medida)}`, r.participacao_pct === null ? '—' : `${fmtNum(r.participacao_pct, 1)}%`]), [2, 3])) +
+      (s.consumption
+        ? section('Unidades que mais consumiram', table(['Unidade', 'Medidor', 'Consumo', '% do total'], d.consumption.topUnits.map((r) => [r.bloco ? `${r.bloco} · ${r.unidade}` : r.unidade, r.medidor, `${fmtNum(r.consumo)} ${unitOf(r.unidade_medida)}`, r.participacao_pct === null ? '—' : `${fmtNum(r.participacao_pct, 1)}%`]), [2, 3]))
+        : '') +
       (d.reservoirs.length ? section('Reservatórios agora', table(['Reservatório', 'Nível', 'Situação'], d.reservoirs.map((r) => [r.name, r.levelPercent === null ? '—' : `${fmtNum(r.levelPercent, 0)}%`, ({ low: 'Abaixo do mínimo', high: 'Acima do máximo', normal: 'Normal', unknown: 'Sem dados' } as Record<string, string>)[r.status]]), [1])) : '') +
       (d.openAlerts.length ? section('Alertas em aberto', table(['Quando', 'Severidade', 'Alerta'], d.openAlerts.map((a) => [fmtDate(a.triggered_at), SEV[a.severity] ?? a.severity, a.message]))) : '');
     return {

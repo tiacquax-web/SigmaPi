@@ -261,6 +261,16 @@ os webhooks continuam funcionando e os e-mails ficam no histórico como "não en
 | `POST /api/admin/condominiums/:id/consumption/send` | `{ from, to }` envia o relatório do período com CSV |
 | `GET /api/admin/condominiums/:id/notifications` | Histórico de e-mails e webhooks do condomínio |
 
+**Padrões e ajustes por condomínio e por medidor.** O que não for ajustado segue o padrão.
+- Regras de alerta: padrão (todos os dispositivos ou todos de um tipo), só de um condomínio (`condominiumId`)
+  ou de um dispositivo. Regras de consumo, conferidas a cada 5 minutos: `consumption_today` (consumo de cada
+  medidor desde a meia-noite) e `condo_consumption_today` (soma do condomínio; o alerta não tem dispositivo e
+  traz `condominiumId`). `GET /api/admin/condominiums/:id/alert-rules` devolve as específicas e as padrão.
+- `settings` do condomínio: seções do resumo diário (`digest.consumption|leaks|anomalies|reservoirs|alerts`),
+  `leakMinLitersPerHour` (padrão 1), `anomalyHighPercent` (50) e `anomalyLowPercent` (30).
+- `settings` do medidor: `ignoreLeak` e `ignoreAnomaly` (ex.: piscina, irrigação).
+- No painel: aba "Alertas e resumo" do condomínio.
+
 **Acesso do síndico.** Um usuário com `condominiumId` só vê o próprio condomínio (unidades, consumo,
 alertas e envios) e só recebe em tempo real os dispositivos dele; as demais rotas respondem 403.
 

@@ -47,6 +47,7 @@ export function useWorstAlerts() {
   const rank = { info: 1, warning: 2, critical: 3 } as const;
   const m = new Map<string, 'critical' | 'warning' | 'info'>();
   for (const a of [...(open.data?.items ?? []), ...(ack.data?.items ?? [])]) {
+    if (!a.deviceId) continue;
     const cur = m.get(a.deviceId);
     if (!cur || rank[a.severity] > rank[cur]) m.set(a.deviceId, a.severity);
   }

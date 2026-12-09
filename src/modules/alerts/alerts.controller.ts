@@ -1,7 +1,8 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
-import { MinRole, UserRole } from '../auth/roles.js';
+import { CondoScoped, MinRole, UserRole } from '../auth/roles.js';
+import { Actor, CondominiumsService } from '../condominiums/condominiums.service.js';
 import { AlertsService } from './alerts.service.js';
 import { AcknowledgeAlertDto, AlertQueryDto, CreateAlertRuleDto, UpdateAlertRuleDto } from './dto/alert.dto.js';
 
@@ -10,7 +11,20 @@ import { AcknowledgeAlertDto, AlertQueryDto, CreateAlertRuleDto, UpdateAlertRule
 @UseGuards(AdminKeyGuard)
 @Controller('admin')
 export class AlertsController {
-  constructor(private readonly alerts: AlertsService) {}
+  constructor(
+    private readonly alerts: AlertsService,
+    private readonly condos: CondominiumsService,
+  ) {}
+
+  /** Regras que valem para o condomínio: as específicas dele e as padrão (de todos). */
+  @CondoScoped()
+  @Get('condominiums/:id/alert-rules')
+  async condoRules(@Param('id', ParseUUIDPipe) id: string, @Req() req: { user?: Actor }) {
+    await this.condos.get(id, req.user);
+    const [all, devices] = await Promise.all([this.alerts.listRules(), this.condos.deviceIds(id)]);
+    const mine = new Set(devices);
+    return { specific: all.filter((r) => r.condominiumId === id || (r.deviceId && mine.has(r.deviceId))), defaults: all.filter((r) => !r.condominiumId && !r.deviceId) };
+  }
 
   @Get('alert-rules')
   listRules() {

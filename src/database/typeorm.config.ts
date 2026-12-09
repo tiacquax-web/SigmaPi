@@ -12,6 +12,7 @@ import { Reservoir } from '../modules/reservoirs/entities/reservoir.entity.js';
 import { InitialSchema1765280000000 } from './migrations/1765280000000-InitialSchema.js';
 import { BatchAndProviderAlarms1765290000000 } from './migrations/1765290000000-BatchAndProviderAlarms.js';
 import { Users1765400000000 } from './migrations/1765400000000-Users.js';
+import { CondoCustomization1765600000000 } from './migrations/1765600000000-CondoCustomization.js';
 import { Condominiums1765500000000 } from './migrations/1765500000000-Condominiums.js';
 import { CondoContact } from '../modules/condominiums/entities/condo-contact.entity.js';
 import { Condominium } from '../modules/condominiums/entities/condominium.entity.js';
@@ -47,7 +48,7 @@ export const ENTITIES = [
   Unit,
   NotificationLog,
 ];
-export const MIGRATIONS = [InitialSchema1765280000000, BatchAndProviderAlarms1765290000000, Users1765400000000, Condominiums1765500000000];
+export const MIGRATIONS = [InitialSchema1765280000000, BatchAndProviderAlarms1765290000000, Users1765400000000, Condominiums1765500000000, CondoCustomization1765600000000];
 
 export function buildDataSourceOptions(db: DbEnv): DataSourceOptions {
   return {

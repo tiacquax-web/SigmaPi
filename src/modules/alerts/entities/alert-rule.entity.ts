@@ -7,8 +7,11 @@ export interface AlertNotifyConfig {
 }
 
 /**
- * Regra de alerta. Vale para um dispositivo específico (deviceId) ou para todos
- * os dispositivos de um tipo (deviceKind). Ex.: "nível < 20% em qualquer reservatório".
+ * Regra de alerta. Alcance, do mais amplo ao mais específico:
+ * - padrão: todos os dispositivos (ou todos de um tipo, deviceKind);
+ * - condomínio (condominiumId): só os medidores das unidades e os reservatórios daquele condomínio;
+ * - dispositivo (deviceId).
+ * Métricas de consumo (consumption_today, condo_consumption_today) são calculadas a cada 5 minutos.
  */
 @Entity('alert_rules')
 export class AlertRule {
@@ -20,6 +23,9 @@ export class AlertRule {
 
   @Column({ name: 'device_id', type: 'uuid', nullable: true })
   deviceId: string | null;
+
+  @Column({ name: 'condominium_id', type: 'uuid', nullable: true })
+  condominiumId: string | null;
 
   @Column({ name: 'device_kind', type: 'varchar', length: 20, nullable: true })
   deviceKind: DeviceKind | null;
