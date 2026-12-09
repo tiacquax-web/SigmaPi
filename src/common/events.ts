@@ -6,6 +6,7 @@ export const Events = {
   ALERT_OPENED: 'alert.opened',
   ALERT_UPDATED: 'alert.updated',
   DEVICE_STATUS_CHANGED: 'device.status_changed',
+  CONNECTION_CHANGED: 'connection.changed',
 } as const;
 
 export interface ReadingEventItem {
@@ -27,6 +28,8 @@ export interface AlertEvent {
   deviceId: string;
   severity: AlertSeverity;
   status: AlertStatus;
+  source: 'rule' | 'provider';
+  code: string | null;
   message: string;
   value: number | null;
   triggeredAt: Date;

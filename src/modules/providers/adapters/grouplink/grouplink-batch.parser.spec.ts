@@ -1,0 +1,74 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { describe, expect, it } from 'vitest';
+import { AlertSeverity, DeviceKind } from '../../../../common/enums.js';
+import { readTabularFile } from '../../batch/file-reader.js';
+import { externalIdOf, normalizeKey, parseGroupLinkBatch } from './grouplink-batch.parser.js';
+
+const FIX = join(process.cwd(), 'test/fixtures/grouplink');
+const load = async (name: string) => readTabularFile(name, readFileSync(join(FIX, name)));
+const opts = { timezone: 'America/Sao_Paulo' };
+
+describe('GroupLink Batch', () => {
+  it('normaliza nomes de colunas em português', () => {
+    expect(normalizeKey('Data de Ativação')).toBe('data_de_ativacao');
+    expect(normalizeKey('Device Id')).toBe('device_id');
+  });
+
+  it('canal 1 é o próprio dispositivo, canais extras ganham sufixo', () => {
+    expect(externalIdOf(128432, 1)).toBe('128432');
+    expect(externalIdOf(128432, '2')).toBe('128432:2');
+    expect(externalIdOf('9', undefined)).toBe('9');
+  });
+
+  it('lê o relatório de leituras: volume em m³, bateria e horário de São Paulo', async () => {
+    const name = 'reading.hrm.water.2025-06-02T05-00.csv';
+    const r = parseGroupLinkBatch(name, await load(name), opts);
+    expect(r.kind).toBe('readings');
+    const volumes = r.readings.filter((x) => x.metric === 'volume');
+    expect(volumes).toHaveLength(5);
+    expect(volumes[0]).toMatchObject({ externalDeviceId: '128432', value: 152.1, unit: 'm3' });
+    // 00:00 em São Paulo (UTC-3) = 03:00 UTC
+    expect(volumes[0].time.toISOString()).toBe('2025-06-02T03:00:00.000Z');
+    expect(r.readings.filter((x) => x.metric === 'battery')).toHaveLength(5);
+    expect(r.devices).toEqual([
+      expect.objectContaining({ externalId: '128432', name: 'Hidrômetro Rua das Palmeiras, 45', kind: DeviceKind.METER }),
+    ]);
+  });
+
+  it('lê alarmes com severidade e descrição em português', async () => {
+    const name = 'alarm.hrm.water.2025-06-02T05-00.csv';
+    const r = parseGroupLinkBatch(name, await load(name), opts);
+    expect(r.kind).toBe('alarms');
+    expect(r.alarms.map((a) => [a.code, a.severity, a.message])).toEqual([
+      ['LEAKAGE', AlertSeverity.INFO, 'GroupLink: Vazamento (LEAKAGE)'],
+      ['REVERSE_FLOW', AlertSeverity.CRITICAL, 'GroupLink: Fluxo reverso (REVERSE_FLOW)'],
+    ]);
+  });
+
+  it('lê o inventário com separador ; e vírgula decimal', async () => {
+    const r = parseGroupLinkBatch('inventario.csv', await load('inventario.csv'), opts);
+    expect(r.kind).toBe('inventory');
+    expect(r.devices[0]).toMatchObject({
+      externalId: '128432',
+      name: 'Hidrômetro Rua das Palmeiras, 45',
+      location: { latitude: -25.4284, longitude: -49.2733, address: 'Rua das Palmeiras, 45 - Curitiba/PR', site: 'Zona Norte' },
+    });
+    expect(r.devices[0].metadata).toMatchObject({ model: 'GL-W200', activatedAt: '2025-01-12T11:15:00.000Z' });
+  });
+
+  it('lê a última leitura dos dispositivos', () => {
+    const r = parseGroupLinkBatch(
+      'latest.csv',
+      [{ device_id: '128433', read_at: '2025-06-02T03:05:40', last_reading: '203.870', unit: 'm3', alerts: 'Consumo Zero', name: 'Av. Sete' }],
+      opts,
+    );
+    expect(r.kind).toBe('latest');
+    expect(r.readings[0]).toMatchObject({ externalDeviceId: '128433', value: 203.87, metric: 'volume' });
+    expect(r.devices[0].metadata).toMatchObject({ activeAlerts: 'Consumo Zero' });
+  });
+
+  it('ignora o arquivo de teste de credenciais', () => {
+    expect(parseGroupLinkBatch('Teste de credenciais GroupLinkOne.csv', [{ a: 1 }]).kind).toBe('ignored');
+  });
+});

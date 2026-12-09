@@ -21,6 +21,14 @@ export class Alert {
   @Column({ type: 'varchar', length: 20, default: AlertStatus.OPEN })
   status: AlertStatus;
 
+  /** rule = regra do SigmaPi; provider = alarme enviado pelo provedor (ex.: GroupLink). */
+  @Column({ type: 'varchar', length: 20, default: 'rule' })
+  source: 'rule' | 'provider';
+
+  /** Código do alarme do provedor (ex.: LEAKAGE). */
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  code: string | null;
+
   @Column({ type: 'text' })
   message: string;
 

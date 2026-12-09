@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
+import { Events } from '../../common/events.js';
 import { Repository } from 'typeorm';
 import { CreateProviderConnectionDto, UpdateProviderConnectionDto } from './dto/provider-connection.dto.js';
 import { ProviderConnection } from './entities/provider-connection.entity.js';
@@ -11,6 +13,7 @@ export class ProvidersService {
   constructor(
     @InjectRepository(ProviderConnection) private readonly repo: Repository<ProviderConnection>,
     private readonly registry: ProviderRegistry,
+    private readonly events: EventEmitter2,
   ) {}
 
   findAll() {
@@ -35,6 +38,7 @@ export class ProvidersService {
         webhookSecret: dto.webhookSecret ?? null,
       }),
     );
+    this.events.emit(Events.CONNECTION_CHANGED, { connectionId: saved.id });
     return this.findOne(saved.id);
   }
 
@@ -42,11 +46,13 @@ export class ProvidersService {
     const conn = await this.loadWithSecrets(id);
     Object.assign(conn, dto);
     await this.repo.save(conn);
+    this.events.emit(Events.CONNECTION_CHANGED, { connectionId: id });
     return this.findOne(id);
   }
 
   async remove(id: string) {
     await this.repo.delete(id);
+    this.events.emit(Events.CONNECTION_CHANGED, { connectionId: id });
   }
 
   /** Carrega a conexão incluindo credenciais (colunas com select: false). */

@@ -10,7 +10,8 @@ import {
   WebhookParseResult,
   WebhookRequest,
 } from '../provider-adapter.interface.js';
-import { MapperSettings, getPath, mapDevices, mapReadings, toList } from './payload-mapper.js';
+import { FieldMap, MapperSettings, getPath, mapDevices, mapReadings, toList } from './payload-mapper.js';
+import { BatchSettings } from '../batch/object-store.js';
 
 export interface HttpProviderSettings extends MapperSettings {
   baseUrl?: string;
@@ -29,6 +30,22 @@ export interface HttpProviderSettings extends MapperSettings {
   /** "token": compara o cabeçalho com o segredo. "hmac-sha256": assina o corpo bruto. */
   webhookAuth?: 'token' | 'hmac-sha256' | 'none';
   timeoutMs?: number;
+  /** Integração Batch: canal de entrega (bucket) onde o provedor grava arquivos. */
+  batch?: BatchSettings;
+  /** Integração MQTT: broker e tópicos a assinar. */
+  mqtt?: MqttSettings;
+}
+
+export interface MqttSettings {
+  /** Ex.: mqtts://broker.exemplo.com:8883 */
+  url: string;
+  topics: string[];
+  clientId?: string;
+  qos?: 0 | 1 | 2;
+  /** Ajustes do mapeamento só para as mensagens MQTT. */
+  fieldMap?: Partial<FieldMap>;
+  /** Se o ID do dispositivo vier no tópico (ex.: devices/<id>/data), a posição dele (0 = primeiro nível). */
+  deviceIdTopicLevel?: number;
 }
 
 /**
@@ -105,6 +122,28 @@ export abstract class HttpProviderAdapter implements ProviderAdapter {
     const a = Buffer.from(provided.replace(/^sha256=/, ''));
     const b = Buffer.from(expected);
     return a.length === b.length && timingSafeEqual(a, b);
+  }
+
+  parseMqttMessage(ctx: ProviderContext, topic: string, payload: Buffer): WebhookParseResult {
+    const s = this.settings(ctx);
+    const mqtt = s.mqtt;
+    const fieldMap = { ...s.fieldMap, list: '', ...(mqtt?.fieldMap ?? {}) };
+    let body: unknown;
+    try {
+      body = JSON.parse(payload.toString('utf8'));
+    } catch {
+      this.logger.warn(`Mensagem MQTT ignorada (não é JSON) no tópico ${topic}`);
+      return { devices: [], readings: [] };
+    }
+    if (mqtt?.deviceIdTopicLevel !== undefined) {
+      const fromTopic = topic.split('/')[mqtt.deviceIdTopicLevel];
+      const inject = (rec: unknown) =>
+        rec && typeof rec === 'object' && getPath(rec, fieldMap.deviceId) === undefined
+          ? { ...(rec as object), [fieldMap.deviceId]: fromTopic }
+          : rec;
+      body = Array.isArray(body) ? body.map(inject) : inject(body);
+    }
+    return { devices: [], readings: mapReadings(body, { ...s, fieldMap }) };
   }
 
   parseWebhook(ctx: ProviderContext, req: WebhookRequest): WebhookParseResult {

@@ -7,7 +7,7 @@ integrando vários sistemas de telemetria (GroupLink primeiro, depois TIM, Metam
 ## Visão geral
 
 ```
- GroupLink ─┐  webhook (push)  ┌──────────────────────── SigmaPi ────────────────────────┐
+ GroupLink ─┐  Batch / MQTT    ┌──────────────────────── SigmaPi ────────────────────────┐
  TIM ───────┼────────────────▶ │ Adaptadores ─▶ Ingestão ─▶ TimescaleDB (hypertable)      │
  Metam ─────┘  API (pull/cron) │                    │                                    │
                                │                    ▼  evento readings.ingested          │
@@ -20,7 +20,7 @@ integrando vários sistemas de telemetria (GroupLink primeiro, depois TIM, Metam
 
 | Módulo | O que faz |
 | --- | --- |
-| `providers` | Conexões com provedores, adaptadores plugáveis, coleta periódica (pull) e recebimento de webhooks (push) |
+| `providers` | Conexões com provedores, adaptadores plugáveis, coleta periódica (pull), webhooks (push), arquivos em bucket (Batch) e MQTT |
 | `devices` | Dispositivos vindos dos provedores, status online/offline e última comunicação |
 | `meters` | Cadastro de medidores (código, unidade consumidora, agrupamento, multiplicador) |
 | `reservoirs` | Reservatórios (capacidade, altura, níveis mínimo/máximo) com nível, volume e situação atuais |
@@ -81,25 +81,90 @@ Escopos das chaves: `devices:read`, `readings:read`, `alerts:read`, `alerts:writ
 
 ## Passo a passo: conectar a GroupLink
 
-1. Criar a conexão:
-   ```bash
-   curl -X POST localhost:3000/api/admin/connections \
-     -H 'x-admin-key: SUA_CHAVE' -H 'content-type: application/json' \
-     -d '{"providerCode":"grouplink","name":"GroupLink - Conta principal",
-          "credentials":{"apiToken":"TOKEN_GROUPLINK","baseUrl":"https://..."},
-          "webhookSecret":"um-segredo-forte"}'
-   ```
-2. **Push (webhook):** cadastrar na GroupLink a URL `https://SEU_HOST/api/integrations/webhooks/<id-da-conexão>`
-   enviando o segredo no cabeçalho `x-grouplink-token`.
-3. **Pull (API):** a coleta roda pelo cron `PROVIDER_SYNC_CRON`. Teste com
-   `POST /api/admin/connections/:id/test` e force uma coleta com `POST /api/admin/connections/:id/sync`.
-4. Os dispositivos aparecem sozinhos em `GET /api/admin/devices`. Cadastre os medidores e reservatórios
-   ligando cada um ao seu dispositivo (`deviceId`).
+A GroupLink (GL One Utilities) entrega os dados de duas formas, e o SigmaPi aceita as duas na mesma conexão:
 
-> **Importante:** os caminhos da API e os nomes dos campos da GroupLink em
-> `src/modules/providers/adapters/grouplink.adapter.ts` são um ponto de partida e precisam ser
-> confirmados com a documentação da GroupLink (Dataoris). Tudo pode ser ajustado por conexão em
-> `settings` (por exemplo `fieldMap`, `metricAliases`, `readingsPath`) sem alterar código.
+- **Batch (arquivos):** a GroupLink grava arquivos `.csv` ou `.parquet` periodicamente num bucket **seu**
+  (AWS S3, Azure Blob ou Google Cloud Storage). O SigmaPi lê os arquivos novos a cada 5 minutos
+  (`BATCH_SYNC_CRON`). [Documentação da GroupLink](https://docs.grouplinkone.com/br/documents/batch-integration-create).
+- **MQTT:** o SigmaPi assina o broker e recebe as mensagens no momento em que chegam.
+
+> As credenciais (chaves do bucket, usuário do MQTT) vão no campo `credentials` da conexão, que fica
+> só no banco e nunca é devolvido pela API. **Nunca coloque credenciais no repositório.**
+> O login do dashboard da GroupLink não é usado pelo SigmaPi.
+
+### 1. Criar o bucket e a credencial
+
+Siga [Configurando o canal de entrega](https://docs.grouplinkone.com/br/documents/setting-up-your-delivery-channel)
+para criar o bucket e o usuário que a GroupLink usa para **gravar**. Para o SigmaPi **ler**, crie uma segunda
+credencial só de leitura no mesmo bucket (S3: `s3:ListBucket` e `s3:GetObject`; Azure: *Storage Blob Data Reader*;
+GCS: *Storage Object Viewer*).
+
+### 2. Criar a integração Batch no dashboard da GroupLink
+
+Em `utilities.grouplinkone.com/developer/batch/create`, escolha os relatórios **Leituras dos Dispositivos**
+(os alarmes vêm junto) e **Inventário**, o formato (`.csv` ou `.parquet`), o destino e a frequência.
+
+### 3. Criar a conexão no SigmaPi
+
+AWS S3:
+
+```bash
+curl -X POST localhost:3000/api/admin/connections \
+  -H 'x-admin-key: SUA_CHAVE' -H 'content-type: application/json' \
+  -d '{
+    "providerCode": "grouplink",
+    "name": "GroupLink - HRM",
+    "settings": { "batch": { "driver": "s3", "bucket": "meu-bucket", "prefix": "", "region": "sa-east-1" } },
+    "credentials": { "accessKeyId": "...", "secretAccessKey": "..." }
+  }'
+```
+
+| Destino | `settings.batch` | `credentials` |
+| --- | --- | --- |
+| AWS S3 (ou compatível) | `driver: "s3"`, `bucket`, `region`, `endpoint` (opcional), `prefix` | `accessKeyId`, `secretAccessKey` |
+| Azure Blob | `driver: "azure"`, `accountUrl` (`https://<conta>.blob.core.windows.net`), `bucket` (= container), `prefix` | `tenantId`, `clientId`, `clientSecret` |
+| Google Cloud Storage | `driver: "gcs"`, `bucket`, `prefix` | `projectId`, `credentialsJson` |
+| Pasta local (testes) | `driver: "local"`, `path`, `prefix` | nenhuma |
+
+Opções extras de `settings.batch`: `timezone` (fuso das datas dos arquivos, padrão `America/Sao_Paulo`),
+`vertical` (`water_gas` ou `energy`) e `maxFilesPerRun` (padrão 50).
+
+### 4. Acompanhar
+
+- `POST /api/admin/connections/:id/batch/import`: importa agora, sem esperar o agendamento.
+- `GET /api/admin/connections/:id/batch/files`: arquivos processados, tipo detectado, linhas, leituras e erros.
+- `DELETE /api/admin/connections/:id/batch/files/:fileId`: reimporta um arquivo na próxima rodada.
+
+Cada arquivo é importado uma única vez (controle por caminho + etag). O tipo do relatório é reconhecido pelas
+colunas, então o nome do arquivo não importa:
+
+| Relatório GroupLink | O que vira no SigmaPi |
+| --- | --- |
+| Leituras dos Dispositivos (`device_id`, `reading`, `reading_date`, `battery`...) | Leituras `volume` (m³) e `battery`, dispositivo tipo medidor |
+| Alarmes (`alarm.<...>`, `alarm_code`, `alarm_criticality`) | Alertas com origem `provider`: Vazamento, Fluxo reverso, Fraude magnética... (LOW = info, MEDIUM = warning, HIGH = critical) |
+| Inventário (`Device Id`, `Nome do dispositivo`, `Endereço`, `Latitude`...) | Nome, endereço, grupo, coordenadas, modelo e fator de pulso do dispositivo |
+| Última Leitura dos Dispositivos (`read_at`, `last_reading`) | Última leitura e dados cadastrais |
+
+Dispositivos com vários canais: o canal 1 é o próprio dispositivo e os demais viram `<device_id>:<canal>`.
+
+### MQTT
+
+```json
+"settings": {
+  "mqtt": {
+    "url": "mqtts://BROKER:8883",
+    "topics": ["TOPICO/#"],
+    "deviceIdTopicLevel": 2,
+    "fieldMap": { "deviceId": "device_id", "time": "reading_date" }
+  }
+},
+"credentials": { "mqttUsername": "...", "mqttPassword": "..." }
+```
+
+As mensagens JSON passam pelo mesmo mapeamento de campos (`fieldMap` e `metricAliases`). Se o ID do
+dispositivo vier no tópico (ex.: `grouplink/devices/<id>/data`), informe a posição em `deviceIdTopicLevel`.
+O broker, os tópicos e o formato da mensagem são fornecidos pela GroupLink na liberação do MQTT;
+`GET /api/admin/mqtt/status` mostra se a conexão está ativa.
 
 ## Como adicionar um novo provedor
 
@@ -168,4 +233,4 @@ Os dias são agrupados no fuso `APP_TIMEZONE` (padrão `America/Sao_Paulo`).
 - Login de usuários com perfis (substituir a `ADMIN_API_KEY`) e multiempresa
 - Envio real de e-mail/WhatsApp/SMS nos alertas
 - Fila (Redis/BullMQ) para webhooks de saída e reprocessamento
-- Confirmar o contrato da API da GroupLink e ajustar o adaptador
+- Validar com arquivos reais da GroupLink (relatórios de Energia e formato exato das mensagens MQTT)
