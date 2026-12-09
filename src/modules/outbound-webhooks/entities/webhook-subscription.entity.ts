@@ -1,6 +1,14 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
-export const WEBHOOK_EVENTS = ['readings.ingested', 'alert.opened', 'alert.updated', 'device.status_changed'] as const;
+export const WEBHOOK_EVENTS = [
+  'readings.ingested',
+  'alert.opened',
+  'alert.updated',
+  'device.status_changed',
+  'insight.leak_suspected',
+  'condominium.digest',
+  'condominium.consumption_report',
+] as const;
 export type WebhookEventName = (typeof WEBHOOK_EVENTS)[number];
 
 /** Assinatura de webhook: o SigmaPi envia (push) eventos para os outros sistemas. */

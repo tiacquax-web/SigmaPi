@@ -23,6 +23,8 @@ export interface SessionUser {
   name: string;
   email: string;
   role: UserRole;
+  /** Preenchido para usuários restritos a um condomínio. */
+  condominiumId?: string | null;
 }
 
 @Injectable()
@@ -76,7 +78,7 @@ export class AuthService implements OnApplicationBootstrap {
   async login(dto: LoginDto) {
     const user = await this.users.findOne({
       where: { email: dto.email.trim().toLowerCase() },
-      select: { id: true, name: true, email: true, role: true, active: true, passwordHash: true },
+      select: { id: true, name: true, email: true, role: true, active: true, passwordHash: true, condominiumId: true },
     });
     if (!user || !user.active || !(await verifyPassword(dto.password, user.passwordHash))) {
       throw new UnauthorizedException('E-mail ou senha inválidos');
@@ -85,8 +87,8 @@ export class AuthService implements OnApplicationBootstrap {
     return this.issue(user);
   }
 
-  private issue(user: Pick<User, 'id' | 'name' | 'email' | 'role'>) {
-    const session: SessionUser = { id: user.id, name: user.name, email: user.email, role: user.role };
+  private issue(user: Pick<User, 'id' | 'name' | 'email' | 'role'> & { condominiumId?: string | null }) {
+    const session: SessionUser = { id: user.id, name: user.name, email: user.email, role: user.role, condominiumId: user.condominiumId ?? null };
     const token = signToken({ sub: user.id, role: user.role, name: user.name }, this.secret, this.ttl);
     return { token, expiresIn: this.ttl, user: session };
   }
@@ -98,7 +100,7 @@ export class AuthService implements OnApplicationBootstrap {
     const hit = this.cache.get(payload.sub);
     if (hit && hit.until > Date.now()) return hit.user;
     const u = await this.users.findOne({ where: { id: payload.sub } });
-    const user = u && u.active ? { id: u.id, name: u.name, email: u.email, role: u.role } : null;
+    const user = u && u.active ? { id: u.id, name: u.name, email: u.email, role: u.role, condominiumId: u.condominiumId } : null;
     this.cache.set(payload.sub, { user, until: Date.now() + 30_000 });
     return user;
   }
@@ -117,6 +119,7 @@ export class AuthService implements OnApplicationBootstrap {
         email,
         role: dto.role ?? UserRole.VIEWER,
         active: dto.active ?? true,
+        condominiumId: dto.condominiumId ?? null,
         passwordHash: await hashPassword(dto.password),
       }),
     );
@@ -127,7 +130,7 @@ export class AuthService implements OnApplicationBootstrap {
   async updateUser(id: string, dto: UpdateUserDto, actorId?: string) {
     const user = await this.users.findOne({ where: { id } });
     if (!user) throw new NotFoundException('Usuário não encontrado');
-    if (actorId === id && (dto.active === false || (dto.role && dto.role !== UserRole.ADMIN))) {
+    if (actorId === id && (dto.active === false || (dto.role && dto.role !== UserRole.ADMIN) || dto.condominiumId)) {
       throw new BadRequestException('Você não pode remover o seu próprio acesso de administrador');
     }
     const { password, ...rest } = dto;

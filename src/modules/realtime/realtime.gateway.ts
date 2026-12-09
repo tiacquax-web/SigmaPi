@@ -13,6 +13,7 @@ import { ApiScope } from '../../common/enums.js';
 import { AlertEvent, DeviceStatusEvent, Events, ReadingsIngestedEvent } from '../../common/events.js';
 import { ApiKeysService } from '../api-keys/api-keys.service.js';
 import { AuthService } from '../auth/auth.service.js';
+import { CondominiumsService } from '../condominiums/condominiums.service.js';
 
 /**
  * Tempo real via Socket.IO no namespace /realtime.
@@ -29,6 +30,7 @@ export class RealtimeGateway implements OnGatewayConnection {
   constructor(
     private readonly apiKeys: ApiKeysService,
     private readonly auth: AuthService,
+    private readonly condos: CondominiumsService,
   ) {}
 
   async handleConnection(client: Socket): Promise<void> {
@@ -38,6 +40,13 @@ export class RealtimeGateway implements OnGatewayConnection {
       if (!user) {
         client.emit('error', { message: 'Sessão inválida ou expirada' });
         client.disconnect(true);
+        return;
+      }
+      if (user.condominiumId) {
+        // Acesso de síndico: só os dispositivos do próprio condomínio.
+        const ids = await this.condos.deviceIds(user.condominiumId);
+        client.data.allowed = new Set(ids);
+        ids.forEach((id) => client.join(`device:${id}`));
         return;
       }
       client.join('all');
@@ -56,6 +65,11 @@ export class RealtimeGateway implements OnGatewayConnection {
 
   @SubscribeMessage('subscribe')
   subscribe(@ConnectedSocket() client: Socket, @MessageBody() body: { deviceIds?: string[] }) {
+    const allowed = client.data.allowed as Set<string> | undefined;
+    if (allowed) {
+      const ids = (body?.deviceIds ?? []).filter((id) => allowed.has(id));
+      return { subscribed: ids.length ? ids : [...allowed] };
+    }
     const ids = body?.deviceIds ?? [];
     if (ids.length) {
       client.leave('all');

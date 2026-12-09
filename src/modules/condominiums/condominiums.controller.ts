@@ -1,0 +1,134 @@
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
+import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
+import { toCsv } from '../reports/csv.js';
+import { CondoScoped } from '../auth/roles.js';
+import { Actor, CondominiumsService } from './condominiums.service.js';
+import {
+  CreateCondominiumDto,
+  CreateContactDto,
+  CreateUnitDto,
+  PeriodDto,
+  UpdateCondominiumDto,
+  UpdateContactDto,
+  UpdateUnitDto,
+} from './dto/condominium.dto.js';
+
+type Req = { user?: Actor };
+
+@ApiTags('Gestão: Condomínios e unidades')
+@ApiBearerAuth()
+@UseGuards(AdminKeyGuard)
+@Controller('admin')
+export class CondominiumsController {
+  constructor(private readonly svc: CondominiumsService) {}
+
+  @CondoScoped()
+  @Get('condominiums')
+  list(@Req() req: Req) {
+    return this.svc.list(req.user);
+  }
+
+  @Post('condominiums')
+  create(@Body() dto: CreateCondominiumDto) {
+    return this.svc.create(dto);
+  }
+
+  /** Cria condomínios e unidades a partir do grupo e da unidade consumidora dos medidores. */
+  @Post('condominiums/import-from-meters')
+  importFromMeters() {
+    return this.svc.importFromMeters();
+  }
+
+  @CondoScoped()
+  @Get('condominiums/:id')
+  get(@Param('id', ParseUUIDPipe) id: string, @Req() req: Req) {
+    return this.svc.get(id, req.user);
+  }
+
+  @Patch('condominiums/:id')
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCondominiumDto) {
+    return this.svc.update(id, dto);
+  }
+
+  @Delete('condominiums/:id')
+  remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.svc.remove(id);
+  }
+
+  @CondoScoped()
+  @Get('condominiums/:id/contacts')
+  contacts(@Param('id', ParseUUIDPipe) id: string, @Req() req: Req) {
+    return this.svc.listContacts(id, req.user);
+  }
+
+  @Post('condominiums/:id/contacts')
+  addContact(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateContactDto) {
+    return this.svc.addContact(id, dto);
+  }
+
+  @Patch('condominiums/:id/contacts/:contactId')
+  updateContact(@Param('id', ParseUUIDPipe) id: string, @Param('contactId', ParseUUIDPipe) contactId: string, @Body() dto: UpdateContactDto) {
+    return this.svc.updateContact(id, contactId, dto);
+  }
+
+  @Delete('condominiums/:id/contacts/:contactId')
+  removeContact(@Param('id', ParseUUIDPipe) id: string, @Param('contactId', ParseUUIDPipe) contactId: string) {
+    return this.svc.removeContact(id, contactId);
+  }
+
+  @CondoScoped()
+  @Get('condominiums/:id/alerts')
+  alerts(@Param('id', ParseUUIDPipe) id: string, @Query('status') status: string | undefined, @Req() req: Req) {
+    return this.svc.alerts(id, req.user, status);
+  }
+
+  @CondoScoped()
+  @Get('condominiums/:id/units')
+  units(@Param('id', ParseUUIDPipe) id: string, @Req() req: Req) {
+    return this.svc.listUnits(id, req.user);
+  }
+
+  @Post('condominiums/:id/units')
+  createUnit(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateUnitDto) {
+    return this.svc.createUnit(id, dto);
+  }
+
+  /** Leitura inicial, final e consumo de cada unidade no período (JSON ou CSV para rateio). */
+  @CondoScoped()
+  @Get('condominiums/:id/consumption')
+  async consumption(@Param('id', ParseUUIDPipe) id: string, @Query() q: PeriodDto, @Req() req: Req, @Res() res: Response) {
+    const report = await this.svc.condoConsumption(id, req.user, q.from, q.to);
+    if (q.format === 'csv') {
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="consumo-${report.condominium.name.replace(/[^\w-]+/g, '-')}.csv"`);
+      res.send(toCsv(report.rows.map(({ unitId: _u, ...r }) => r)));
+      return;
+    }
+    res.json(report);
+  }
+
+  @CondoScoped()
+  @Get('units/:unitId')
+  unit(@Param('unitId', ParseUUIDPipe) unitId: string, @Req() req: Req) {
+    return this.svc.getUnit(unitId, req.user);
+  }
+
+  @Patch('units/:unitId')
+  updateUnit(@Param('unitId', ParseUUIDPipe) unitId: string, @Body() dto: UpdateUnitDto) {
+    return this.svc.updateUnit(unitId, dto);
+  }
+
+  @Delete('units/:unitId')
+  removeUnit(@Param('unitId', ParseUUIDPipe) unitId: string) {
+    return this.svc.removeUnit(unitId);
+  }
+
+  /** Consumo da unidade em qualquer período: leituras inicial e final, consumo e série. */
+  @CondoScoped()
+  @Get('units/:unitId/consumption')
+  unitConsumption(@Param('unitId', ParseUUIDPipe) unitId: string, @Query() q: PeriodDto, @Req() req: Req) {
+    return this.svc.unitConsumption(unitId, req.user, q.from, q.to);
+  }
+}

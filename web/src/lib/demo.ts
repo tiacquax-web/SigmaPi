@@ -14,6 +14,10 @@ import type {
   LatestReading,
   Meter,
   Reservoir,
+  CondoContact,
+  Condominium,
+  NotificationEntry,
+  Unit,
   User,
   WebhookSub,
 } from './types';
@@ -427,6 +431,114 @@ const anomalies = () => [
   { meterId: meters[12].id, code: meters[12].code, name: meters[12].name, today: 41.8, baseline: 151.3, ratio: 0.28, type: 'abaixo_do_normal', unit: 'm3' },
 ];
 
+
+// ---------------------------------------------------------------- condomínios
+const condos: Condominium[] = [
+  { id: uid(1000), name: 'Condomínio Paulista Center', externalCode: 'CND-0142', document: '12.345.678/0001-90', address: 'Av. Paulista, 1500', city: 'São Paulo', groupName: 'Condomínio Paulista Center', billingDay: 1, unitNotifications: 'webhook', digestEnabled: true, notes: null, active: true, createdAt: iso(Date.now() - 30 * 24 * H) },
+  { id: uid(1001), name: 'Residencial Vila Mariana', externalCode: 'CND-0207', document: null, address: 'R. Domingos de Morais, 2200', city: 'São Paulo', groupName: 'Residencial Vila Mariana', billingDay: 10, unitNotifications: 'email', digestEnabled: true, notes: null, active: true, createdAt: iso(Date.now() - 20 * 24 * H) },
+];
+const unitDefs: [number, string, string, number, string | null][] = [
+  [0, 'Torre A', '101', 0, 'Ana Ribeiro'],
+  [0, 'Torre A', '102', 1, 'Carlos Menezes'],
+  [0, 'Torre A', '201', 2, 'Fernanda Lima'],
+  [0, 'Torre B', '101', 3, null],
+  [1, 'Bloco 1', 'Geral', 5, null],
+  [1, 'Bloco 2', 'Geral', 6, null],
+];
+const unitsDemo: Unit[] = unitDefs.map(([c, block, number, mi, resp], i) => {
+  meters[mi].unitId = uid(1100 + i);
+  return {
+    id: uid(1100 + i),
+    condominiumId: condos[c].id,
+    block,
+    number,
+    label: `${block} · ${number}`,
+    externalCode: `UN-${1200 + i}`,
+    responsibleName: resp,
+    email: resp ? resp.split(' ')[0].toLowerCase() + '@exemplo.com.br' : null,
+    phone: null,
+    notifyAlerts: true,
+    notes: null,
+    meters: [],
+  };
+});
+const metersOfUnit = (u: Unit) => meters.filter((m) => m.unitId === u.id);
+const withMeters = (u: Unit) => ({ ...u, meters: metersOfUnit(u), condominium: condos.find((c) => c.id === u.condominiumId) });
+const contacts: CondoContact[] = [
+  { id: uid(1300), condominiumId: condos[0].id, name: 'Roberto Alves', role: 'sindico', email: 'sindico.paulista@exemplo.com.br', phone: '(11) 99999-1234', notifyAlerts: true, notifyDigest: true },
+  { id: uid(1301), condominiumId: condos[0].id, name: 'Lar Administradora', role: 'administradora', email: 'contato@laradm.com.br', phone: null, notifyAlerts: false, notifyDigest: true },
+  { id: uid(1302), condominiumId: condos[1].id, name: 'Marta Souza', role: 'sindico', email: 'marta@exemplo.com.br', phone: null, notifyAlerts: true, notifyDigest: true },
+];
+const notifLog: NotificationEntry[] = [
+  { id: uid(1400), channel: 'email', kind: 'condominium.digest', recipient: 'sindico.paulista@exemplo.com.br', recipientName: 'Roberto Alves', subject: 'Resumo do dia · Condomínio Paulista Center', status: 'sent', detail: null, createdAt: iso(startOfDay(0) + 7 * H) },
+  { id: uid(1401), channel: 'email', kind: 'condominium.digest', recipient: 'contato@laradm.com.br', recipientName: 'Lar Administradora', subject: 'Resumo do dia · Condomínio Paulista Center', status: 'sent', detail: null, createdAt: iso(startOfDay(0) + 7 * H) },
+  { id: uid(1402), channel: 'webhook', kind: 'condominium.digest', recipient: 'https://gestao.exemplo.com.br/hooks/sigmapi', recipientName: 'Sistema de gestão', subject: 'Resumo do dia · Condomínio Paulista Center', status: 'sent', detail: null, createdAt: iso(startOfDay(0) + 7 * H) },
+  { id: uid(1403), channel: 'webhook', kind: 'insight.leak_suspected', recipient: 'https://gestao.exemplo.com.br/hooks/sigmapi', recipientName: 'Sistema de gestão', subject: 'Suspeita de vazamento · Torre A · 102', status: 'sent', detail: null, createdAt: iso(startOfDay(0) + 7 * H) },
+  { id: uid(1404), channel: 'webhook', kind: 'alert.opened', recipient: 'https://gestao.exemplo.com.br/hooks/sigmapi', recipientName: 'Sistema de gestão', subject: 'GroupLink: vazamento detectado no Apto 102', status: 'sent', detail: null, createdAt: iso(Date.now() - 9 * H) },
+  { id: uid(1405), channel: 'email', kind: 'alert.opened', recipient: 'sindico.paulista@exemplo.com.br', recipientName: 'Roberto Alves', subject: '[Atenção] GroupLink: vazamento detectado no Apto 102', status: 'sent', detail: null, createdAt: iso(Date.now() - 9 * H) },
+];
+function startOfDay(daysAgo: number) {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime() - daysAgo * 24 * H;
+}
+function cycleStartDemo(billingDay: number) {
+  const now = new Date();
+  const s = new Date(now.getFullYear(), now.getMonth(), billingDay);
+  if (now.getDate() < billingDay) s.setMonth(s.getMonth() - 1);
+  return s.getTime();
+}
+function periodOf(q: URLSearchParams, c: Condominium) {
+  const to = Math.min(q.get('to') ? Date.parse(q.get('to')!) : Date.now(), lastSeen());
+  const from = q.get('from') ? Date.parse(q.get('from')!) : cycleStartDemo(c.billingDay);
+  return { from, to };
+}
+const lastSeen = () => Date.now() - 60_000;
+function meterPeriod(m: Meter, from: number, to: number) {
+  const d = devices.find((x) => x.id === m.deviceId)!;
+  const end = Math.min(to, lastTime(d));
+  const a = round(totalizer(d.id, from));
+  const b = round(totalizer(d.id, end));
+  return { initial: { time: iso(from), value: a }, final: { time: iso(end), value: b }, consumption: round(b - a), status: d.status === 'offline' && end < to - 2 * H ? ('parcial' as const) : ('ok' as const) };
+}
+function condoConsumption(id: string, q: URLSearchParams) {
+  const c = condos.find((x) => x.id === id) ?? notFound();
+  const { from, to } = periodOf(q, c);
+  const rows = unitsDemo
+    .filter((u) => u.condominiumId === id)
+    .flatMap((u) =>
+      metersOfUnit(u).map((m) => {
+        const p = meterPeriod(m, from, to);
+        return { unitId: u.id, bloco: u.block, unidade: u.number, codigo_unidade: u.externalCode, responsavel: u.responsibleName, medidor: m.code, tipo: m.utility, leitura_inicial: p.initial.value, data_leitura_inicial: p.initial.time, leitura_final: p.final.value, data_leitura_final: p.final.time, consumo: p.consumption, unidade_medida: m.unit, situacao: p.status, participacao_pct: 0 as number | null };
+      }),
+    );
+  const total = rows.reduce((n, r) => n + (r.consumo ?? 0), 0);
+  rows.forEach((r) => (r.participacao_pct = total ? Math.round(((r.consumo ?? 0) / total) * 1000) / 10 : null));
+  return { condominium: { id: c.id, name: c.name, externalCode: c.externalCode }, period: { from: iso(from), to: iso(to) }, totals: [{ tipo: 'water', unidade: 'm3', total: round(total) }], rows };
+}
+function unitConsumption(id: string, q: URLSearchParams) {
+  const u = unitsDemo.find((x) => x.id === id) ?? notFound();
+  const c = condos.find((x) => x.id === u.condominiumId)!;
+  const { from, to } = periodOf(q, c);
+  const span = (to - from) / (24 * H);
+  const bucket: Bucket = span <= 2 ? '1 hour' : span <= 120 ? '1 day' : '1 week';
+  return {
+    unit: { id: u.id, label: u.label, block: u.block, number: u.number, externalCode: u.externalCode, responsibleName: u.responsibleName },
+    condominium: { id: c.id, name: c.name },
+    period: { from: iso(from), to: iso(to), bucket },
+    meters: metersOfUnit(u).map((m) => {
+      const d = devices.find((x) => x.id === m.deviceId)!;
+      return { meterId: m.id, code: m.code, name: m.name, utility: m.utility, unit: m.unit, ...meterPeriod(m, from, to), series: steps(from, Math.min(to, lastTime(d)), BUCKET_MS[bucket]).map((t) => ({ time: iso(t), consumption: round(totalizer(d.id, Math.min(t + BUCKET_MS[bucket], to)) - totalizer(d.id, t)) })) };
+    }),
+  };
+}
+function steps(from: number, to: number, step: number) {
+  const out: number[] = [];
+  for (let t = from; t < to && out.length < 800; t += step) out.push(t);
+  return out;
+}
+const condoDeviceIds = (id: string) => new Set([...unitsDemo.filter((u) => u.condominiumId === id).flatMap((u) => metersOfUnit(u).map((m) => m.deviceId)), ...reservoirs.filter((r) => r.groupName === condos.find((c) => c.id === id)?.name).map((r) => r.deviceId)]);
+
 // ---------------------------------------------------------------- roteador
 type Handler = (m: RegExpMatchArray, q: URLSearchParams, body: any) => unknown;
 const routes: [string, RegExp, Handler][] = [];
@@ -551,6 +663,59 @@ on('DELETE', '/admin/api-keys/:id', (m) => {
 on('GET', '/admin/webhooks', () => webhooks);
 on('POST', '/admin/webhooks', (_m, _q, b) => ({ ...add(webhooks, { id: uid(Date.now() % 1e9), lastStatus: null, lastDeliveryAt: null, enabled: true, ...b }), secret: 'whsec_' + Math.random().toString(36).slice(2) }));
 on('DELETE', '/admin/webhooks/:id', (m) => void remove(webhooks, m[1]));
+
+
+on('GET', '/admin/notifications/status', () => ({ emailConfigured: true, digestCron: '0 7 * * *' }));
+on('POST', '/admin/notifications/test-email', () => ({ status: 'sent' }));
+on('GET', '/admin/condominiums', () =>
+  condos.map((c) => {
+    const ids = condoDeviceIds(c.id);
+    const us = unitsDemo.filter((u) => u.condominiumId === c.id);
+    return { ...c, unitCount: us.length, meterCount: us.reduce((n, u) => n + metersOfUnit(u).length, 0), openAlerts: alerts.filter((a) => a.status !== 'resolved' && ids.has(a.deviceId)).length };
+  }),
+);
+on('POST', '/admin/condominiums/import-from-meters', () => ({ condosCreated: 0, unitsCreated: 0, metersLinked: 0 }));
+on('POST', '/admin/condominiums', (_m, _q, b) => add(condos, { id: uid(Date.now() % 1e9), active: true, createdAt: iso(Date.now()), billingDay: 1, unitNotifications: 'webhook', digestEnabled: true, ...b }));
+on('GET', '/admin/condominiums/:id', (m) => condos.find((c) => c.id === m[1]) ?? notFound());
+on('PATCH', '/admin/condominiums/:id', (m, _q, b) => Object.assign(condos.find((c) => c.id === m[1]) ?? notFound(), b));
+on('GET', '/admin/condominiums/:id/units', (m) => unitsDemo.filter((u) => u.condominiumId === m[1]).map(withMeters));
+on('POST', '/admin/condominiums/:id/units', (m, _q, b) => {
+  const { meterIds = [], ...rest } = b;
+  const u = add(unitsDemo, { id: uid(Date.now() % 1e9), condominiumId: m[1], block: '', notifyAlerts: true, meters: [], ...rest, label: rest.block ? `${rest.block} · ${rest.number}` : rest.number });
+  meters.forEach((x) => meterIds.includes(x.id) && (x.unitId = u.id));
+  return withMeters(u);
+});
+on('GET', '/admin/condominiums/:id/contacts', (m) => contacts.filter((c) => c.condominiumId === m[1]));
+on('POST', '/admin/condominiums/:id/contacts', (m, _q, b) => add(contacts, { id: uid(Date.now() % 1e9), condominiumId: m[1], notifyAlerts: true, notifyDigest: true, ...b }));
+on('PATCH', '/admin/condominiums/:id/contacts/:cid', (m, _q, b) => Object.assign(contacts.find((c) => c.id === m[2]) ?? notFound(), b));
+on('DELETE', '/admin/condominiums/:id/contacts/:cid', (m) => void remove(contacts, m[2]));
+on('GET', '/admin/condominiums/:id/alerts', (m) => {
+  const ids = condoDeviceIds(m[1]);
+  return alerts
+    .filter((a) => ids.has(a.deviceId))
+    .map((a) => {
+      const u = unitsDemo.find((x) => metersOfUnit(x).some((mm) => mm.deviceId === a.deviceId));
+      return { ...a, deviceName: devices.find((d) => d.id === a.deviceId)?.name, unitId: u?.id ?? null, unitLabel: u?.label ?? null };
+    });
+});
+on('GET', '/admin/condominiums/:id/notifications', (m) => (m[1] === condos[0].id ? notifLog : []));
+on('GET', '/admin/condominiums/:id/consumption', (m, q) => (q.get('format') === 'csv' ? toCsv(condoConsumption(m[1], q).rows.map(({ unitId: _u, ...r }) => r)) : condoConsumption(m[1], q)));
+on('POST', '/admin/condominiums/:id/consumption/send', (m) => ({ emails: contacts.filter((c) => c.condominiumId === m[1] && c.notifyDigest).map((c) => ({ to: c.email, status: 'sent' })) }));
+on('POST', '/admin/condominiums/:id/digest/send', (m) => ({ emails: contacts.filter((c) => c.condominiumId === m[1] && c.notifyDigest).map((c) => ({ to: c.email, status: 'sent' })), leaks: 1, webhookEvents: 2 }));
+on('GET', '/admin/units/:id', (m) => withMeters(unitsDemo.find((u) => u.id === m[1]) ?? notFound()));
+on('PATCH', '/admin/units/:id', (m, _q, b) => {
+  const u = unitsDemo.find((x) => x.id === m[1]) ?? notFound();
+  const { meterIds, ...rest } = b;
+  Object.assign(u, rest);
+  u.label = u.block ? `${u.block} · ${u.number}` : u.number;
+  if (meterIds) meters.forEach((x) => (meterIds.includes(x.id) ? (x.unitId = u.id) : x.unitId === u.id && (x.unitId = null)));
+  return withMeters(u);
+});
+on('DELETE', '/admin/units/:id', (m) => {
+  meters.forEach((x) => x.unitId === m[1] && (x.unitId = null));
+  remove(unitsDemo, m[1]);
+});
+on('GET', '/admin/units/:id/consumption', (m, q) => unitConsumption(m[1], q));
 
 on('GET', '/admin/users', () => users);
 on('POST', '/admin/users', (_m, _q, b) => add(users, { id: uid(Date.now() % 1e9), name: b.name, email: b.email, role: b.role ?? 'viewer', active: true, lastLoginAt: null, createdAt: iso(Date.now()) }));

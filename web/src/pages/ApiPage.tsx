@@ -19,6 +19,9 @@ const EVENTS: { value: string; label: string }[] = [
   { value: 'alert.opened', label: 'Alerta aberto' },
   { value: 'alert.updated', label: 'Alerta reconhecido/resolvido' },
   { value: 'device.status_changed', label: 'Dispositivo online/offline' },
+  { value: 'condominium.digest', label: 'Resumo diário do condomínio' },
+  { value: 'insight.leak_suspected', label: 'Suspeita de vazamento (com a unidade)' },
+  { value: 'condominium.consumption_report', label: 'Relatório de consumo por unidade' },
 ];
 
 function Secret({ label, value, note }: { label: string; value: string; note: string }) {

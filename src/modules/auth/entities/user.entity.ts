@@ -22,6 +22,10 @@ export class User {
   @Column({ default: true })
   active: boolean;
 
+  /** Se preenchido, o usuário (síndico, administradora) só acessa este condomínio. */
+  @Column({ name: 'condominium_id', type: 'uuid', nullable: true })
+  condominiumId: string | null;
+
   @Column({ name: 'last_login_at', type: 'timestamptz', nullable: true })
   lastLoginAt: Date | null;
 

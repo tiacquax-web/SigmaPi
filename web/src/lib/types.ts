@@ -10,6 +10,8 @@ export interface SessionUser {
   name: string;
   email?: string;
   role: Role;
+  /** Acesso de síndico: só enxerga este condomínio. */
+  condominiumId?: string | null;
 }
 
 export interface DeviceLocation {
@@ -72,6 +74,7 @@ export interface Meter {
   groupName: string | null;
   multiplier: number;
   active: boolean;
+  unitId?: string | null;
   latest?: { time: string; value: number; unit: string } | null;
 }
 
@@ -217,6 +220,7 @@ export interface User {
   active: boolean;
   lastLoginAt: string | null;
   createdAt: string;
+  condominiumId?: string | null;
 }
 
 export interface ConsumptionReport {
@@ -242,4 +246,129 @@ export interface DeviceStatusEvent {
   deviceId: string;
   status: DeviceStatus;
   lastSeenAt: string | null;
+}
+
+// ---------------------------------------------------------------- condomínios
+export type UnitNotifications = 'webhook' | 'email' | 'off';
+
+export interface Condominium {
+  id: string;
+  name: string;
+  externalCode: string | null;
+  document: string | null;
+  address: string | null;
+  city: string | null;
+  groupName: string | null;
+  billingDay: number;
+  unitNotifications: UnitNotifications;
+  digestEnabled: boolean;
+  notes: string | null;
+  active: boolean;
+  createdAt: string;
+  unitCount?: number;
+  meterCount?: number;
+  openAlerts?: number;
+}
+
+export type ContactRole = 'sindico' | 'subsindico' | 'administradora' | 'zelador' | 'conselho' | 'manutencao' | 'outro';
+
+export interface CondoContact {
+  id: string;
+  condominiumId: string;
+  name: string;
+  role: ContactRole;
+  email: string | null;
+  phone: string | null;
+  notifyAlerts: boolean;
+  notifyDigest: boolean;
+}
+
+export interface Unit {
+  id: string;
+  condominiumId: string;
+  block: string;
+  number: string;
+  label: string;
+  externalCode: string | null;
+  responsibleName: string | null;
+  email: string | null;
+  phone: string | null;
+  notifyAlerts: boolean;
+  notes: string | null;
+  meters: Meter[];
+  condominium?: Condominium;
+}
+
+export type PeriodStatus = 'ok' | 'parcial' | 'sem_leituras' | 'virada';
+
+export interface CondoConsumptionRow {
+  unitId: string;
+  bloco: string;
+  unidade: string;
+  codigo_unidade: string | null;
+  responsavel: string | null;
+  medidor: string;
+  tipo: string;
+  leitura_inicial: number | null;
+  data_leitura_inicial: string | null;
+  leitura_final: number | null;
+  data_leitura_final: string | null;
+  consumo: number | null;
+  unidade_medida: string;
+  situacao: PeriodStatus;
+  participacao_pct: number | null;
+}
+
+export interface CondoConsumption {
+  condominium: { id: string; name: string; externalCode: string | null };
+  period: { from: string; to: string };
+  totals: { tipo: string; unidade: string; total: number }[];
+  rows: CondoConsumptionRow[];
+}
+
+export interface UnitMeterPeriod {
+  meterId: string;
+  code: string;
+  name: string;
+  utility: string;
+  unit: string;
+  initial: { time: string; value: number } | null;
+  final: { time: string; value: number } | null;
+  consumption: number | null;
+  status: PeriodStatus;
+  series: { time: string; consumption: number }[];
+}
+
+export interface UnitConsumption {
+  unit: Pick<Unit, 'id' | 'label' | 'block' | 'number' | 'externalCode' | 'responsibleName'>;
+  condominium: { id: string; name: string };
+  period: { from: string; to: string; bucket: string };
+  meters: UnitMeterPeriod[];
+}
+
+export interface NotificationEntry {
+  id: string;
+  channel: 'email' | 'webhook';
+  kind: string;
+  recipient: string;
+  recipientName: string | null;
+  subject: string;
+  status: 'sent' | 'failed' | 'skipped';
+  detail: string | null;
+  createdAt: string;
+}
+
+export interface CondoAlert {
+  id: string;
+  severity: Severity;
+  status: AlertStatus;
+  message: string;
+  value: number | null;
+  source: string | null;
+  triggeredAt: string;
+  resolvedAt: string | null;
+  deviceId: string;
+  deviceName: string;
+  unitId: string | null;
+  unitLabel: string | null;
 }

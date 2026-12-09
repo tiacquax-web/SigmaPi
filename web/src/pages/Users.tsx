@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { ago, roleLabel } from '../lib/format';
 import type { Role, User } from '../lib/types';
+import { useCondos } from './Condominiums';
 
 const ROLE_HELP: Record<Role, string> = {
   viewer: 'Vê painéis, mapas, alertas e relatórios.',
@@ -17,6 +18,8 @@ export function UsersPage() {
   const { data, isLoading } = useQuery({ queryKey: ['users'], queryFn: () => api.get<User[]>('/admin/users') });
   const { user: me } = useAuth();
   const [editing, setEditing] = useState<Partial<User> | null>(null);
+  const condos = useCondos();
+  const condoName = new Map((condos.data ?? []).map((c) => [c.id, c.name]));
   return (
     <>
       <PageHeader
@@ -61,7 +64,10 @@ export function UsersPage() {
                     </div>
                     <div className="text-xs text-ink-3">{u.email}</div>
                   </td>
-                  <td>{roleLabel[u.role]}</td>
+                  <td>
+                    {roleLabel[u.role]}
+                    {u.condominiumId && <div className="text-xs text-ink-3">Só {condoName.get(u.condominiumId) ?? 'um condomínio'}</div>}
+                  </td>
                   <td className="text-ink-2">{ago(u.lastLoginAt)}</td>
                   <td>{u.active ? <Tag tone="good">Ativo</Tag> : <Tag>Desativado</Tag>}</td>
                   <td className="text-right">
@@ -88,6 +94,8 @@ function UserForm({ u, self, onClose }: { u: Partial<User>; self: boolean; onClo
   const [role, setRole] = useState<Role>(u.role ?? 'viewer');
   const [active, setActive] = useState(u.active ?? true);
   const [password, setPassword] = useState('');
+  const [condominiumId, setCondominiumId] = useState(u.condominiumId ?? '');
+  const condos = useCondos();
   const done = (m: string) => {
     void qc.invalidateQueries({ queryKey: ['users'] });
     toast(m);
@@ -95,7 +103,7 @@ function UserForm({ u, self, onClose }: { u: Partial<User>; self: boolean; onClo
   };
   const save = useMutation({
     mutationFn: () => {
-      const body = { name, email, role, active, ...(password ? { password } : {}) };
+      const body = { name, email, role, active, condominiumId: condominiumId || null, ...(password ? { password } : {}) };
       return u.id ? api.patch(`/admin/users/${u.id}`, body) : api.post('/admin/users', body);
     },
     onSuccess: () => done(u.id ? 'Usuário atualizado' : 'Usuário criado'),
@@ -138,6 +146,18 @@ function UserForm({ u, self, onClose }: { u: Partial<User>; self: boolean; onClo
           ))}
         </select>
       </Field>
+      {!self && (
+        <Field label="Acesso" hint="Síndicos e administradoras podem ver só o próprio condomínio: unidades, consumo, alertas e envios.">
+          <select className="input" value={condominiumId} onChange={(e) => setCondominiumId(e.target.value)}>
+            <option value="">Todos os condomínios e dispositivos</option>
+            {(condos.data ?? []).map((c) => (
+              <option key={c.id} value={c.id}>
+                Só o condomínio {c.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       <Field label={u.id ? 'Nova senha (opcional)' : 'Senha inicial'} hint="Mínimo de 8 caracteres.">
         <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
       </Field>

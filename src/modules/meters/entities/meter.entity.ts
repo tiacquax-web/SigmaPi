@@ -23,6 +23,10 @@ export class Meter {
   @JoinColumn({ name: 'device_id' })
   device?: Device | null;
 
+  /** Unidade do condomínio à qual o medidor pertence. */
+  @Column({ name: 'unit_id', type: 'uuid', nullable: true })
+  unitId: string | null;
+
   /** Código/identificação do medidor (nº de série, matrícula). */
   @Column({ length: 100, unique: true })
   code: string;

@@ -40,6 +40,8 @@ Escuro por padrão, pensado para ficar aberto 24h numa TV ou monitor da central.
 
 | Tela | O que mostra |
 | --- | --- |
+| Condomínios | Unidades, responsáveis, consumo e rateio de qualquer período, alertas e histórico de envios de cada condomínio |
+| Unidade | Leitura inicial, final e consumo no período escolhido, gráfico por dia, medidores e responsável |
 | Visão geral | Dispositivos online, alertas abertos, consumo de hoje x ontem, reservatórios, mapa, leituras ao vivo |
 | Mapa | Todos os dispositivos com cor por situação (normal, atenção, crítico/offline), agrupados por local |
 | Medidores | Leitura atual, vazão/potência e consumo do dia; cadastro e vínculo com o dispositivo |
@@ -218,6 +220,50 @@ TIM e Metam já têm o esqueleto pronto, aguardando a documentação das APIs.
 Todos os provedores são convertidos para os mesmos nomes, por isso alertas e relatórios funcionam para qualquer um:
 `volume` (m³ acumulado), `flow`, `energy`, `power`, `level_cm`, `level_percent`, `pressure`, `temperature`, `battery`, `signal`.
 
+## Condomínios, unidades e avisos
+
+**Cadastro.** Cada condomínio tem unidades (bloco + número, código no seu sistema, responsável, e-mail) e
+responsáveis (síndico, administradora, zelador...). Os medidores são vinculados às unidades. O botão
+"Montar a partir dos medidores" (`POST /api/admin/condominiums/import-from-meters`) cria condomínios pelo
+grupo do medidor e unidades pela unidade consumidora (ex.: "Bloco A - Apto 101").
+
+**Consumo de qualquer período.**
+- `GET /api/admin/units/:id/consumption?from=&to=`: leitura inicial (última até o início), leitura final
+  (última até o fim), consumo com o multiplicador do medidor e série por hora/dia/semana.
+- `GET /api/admin/condominiums/:id/consumption?from=&to=&format=csv`: uma linha por medidor de cada unidade,
+  com % do total (base para o rateio). Sem datas, usa o ciclo atual a partir do **dia de corte** do condomínio.
+- Situação de cada linha: `ok`, `parcial` (medidor começou depois do início), `sem_leituras` e `virada`
+  (leitura final menor que a inicial: conferir antes do rateio).
+
+**Quem recebe o quê.**
+
+| Para quem | Como | O quê |
+| --- | --- | --- |
+| Unidades | Webhook para o seu sistema (padrão), e-mail direto do SigmaPi ou desligado, por condomínio | Alertas e suspeita de vazamento do medidor da unidade |
+| Síndico, administradora e outros responsáveis | E-mail (SMTP) | Alertas na hora, resumo diário, relatório de consumo do período com CSV |
+| Seu sistema | Webhooks | Os mesmos eventos, com condomínio, unidade, código no seu sistema e contatos |
+
+Os alertas enviados por webhook levam `data.context` com `condominium`, `unit` (incluindo `externalCode`,
+`responsibleName` e `email`), `meter` e `contacts`, para o seu sistema decidir quem avisar e guardar o registro.
+Eventos novos: `condominium.digest` (resumo diário), `insight.leak_suspected` (um por unidade, com a perda
+estimada) e `condominium.consumption_report` (linhas do período).
+
+Variáveis: `SMTP_URL` (qualquer servidor SMTP, ex.: `smtps://usuario:senha@smtp.provedor.com:465`),
+`ALERT_EMAIL_FROM` e `DIGEST_CRON` (padrão `0 7 * * *`, no fuso `APP_TIMEZONE`; `off` desliga). Sem `SMTP_URL`
+os webhooks continuam funcionando e os e-mails ficam no histórico como "não enviado".
+
+| Rota | Descrição |
+| --- | --- |
+| `GET /api/admin/notifications/status` | Se o e-mail está configurado e o horário do resumo |
+| `POST /api/admin/notifications/test-email` | `{ "to": "..." }` envia um e-mail de teste |
+| `GET /api/admin/condominiums/:id/digest` | Prévia do resumo diário (mesmo conteúdo do e-mail e do webhook) |
+| `POST /api/admin/condominiums/:id/digest/send` | Envia o resumo agora |
+| `POST /api/admin/condominiums/:id/consumption/send` | `{ from, to }` envia o relatório do período com CSV |
+| `GET /api/admin/condominiums/:id/notifications` | Histórico de e-mails e webhooks do condomínio |
+
+**Acesso do síndico.** Um usuário com `condominiumId` só vê o próprio condomínio (unidades, consumo,
+alertas e envios) e só recebe em tempo real os dispositivos dele; as demais rotas respondem 403.
+
 ## Alertas
 
 Exemplo: avisar quando qualquer reservatório ficar abaixo de 20%:
@@ -252,7 +298,8 @@ Os dias são agrupados no fuso `APP_TIMEZONE` (padrão `America/Sao_Paulo`).
 - **Consulta (pull):** `GET /api/v1/devices`, `/meters`, `/reservoirs`, `/devices/:id/readings`, `/alerts`,
   `/reports/*`, `/insights/*`. Documentação completa em `/docs`.
 - **Eventos (push):** cadastre em `POST /api/admin/webhooks` a URL e os eventos
-  (`readings.ingested`, `alert.opened`, `alert.updated`, `device.status_changed`).
+  (`readings.ingested`, `alert.opened`, `alert.updated`, `device.status_changed`, `condominium.digest`,
+  `insight.leak_suspected`, `condominium.consumption_report`).
   Cada envio leva `X-SigmaPi-Signature: sha256=<HMAC do corpo com o secret>`, com até 3 novas tentativas.
 - **Tempo real:** `io('https://SEU_HOST/realtime', { auth: { apiKey } })` com escopo `realtime`.
   Eventos: `reading`, `alert`, `device.status`. Para filtrar: `socket.emit('subscribe', { deviceIds: [...] })`.

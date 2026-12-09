@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
-import { IsBoolean, IsEmail, IsEnum, IsOptional, IsString, Length } from 'class-validator';
+import { IsBoolean, IsEmail, IsEnum, IsOptional, IsString, IsUUID, Length, ValidateIf } from 'class-validator';
 import { UserRole } from '../roles.js';
 
 export class LoginDto {
@@ -39,6 +39,12 @@ export class CreateUserDto extends SetupDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
+
+  @ApiPropertyOptional({ description: 'Restringe o usuário a um condomínio (síndico, administradora). Vazio = acesso a tudo.' })
+  @IsOptional()
+  @ValidateIf((o) => o.condominiumId !== null)
+  @IsUUID()
+  condominiumId?: string | null;
 }
 
 export class UpdateUserDto extends PartialType(CreateUserDto) {}

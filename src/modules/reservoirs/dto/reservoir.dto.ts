@@ -17,6 +17,11 @@ export class CreateReservoirDto {
   @IsString()
   groupName?: string;
 
+  @ApiPropertyOptional({ description: 'Condomínio do reservatório' })
+  @IsOptional()
+  @IsUUID()
+  condominiumId?: string;
+
   @ApiProperty({ example: 20000 })
   @IsNumber()
   @IsPositive()

@@ -1,0 +1,370 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, In, IsNull, Repository } from 'typeorm';
+import { Metrics } from '../../common/enums.js';
+import { APP_TIMEZONE } from '../../common/utils/timezone.js';
+import { cycleStart } from '../../common/utils/zoned.js';
+import { Meter } from '../meters/entities/meter.entity.js';
+import { ConsumptionService } from '../reports/consumption.service.js';
+import { Reservoir } from '../reservoirs/entities/reservoir.entity.js';
+import {
+  CreateCondominiumDto,
+  CreateContactDto,
+  CreateUnitDto,
+  UpdateCondominiumDto,
+  UpdateContactDto,
+  UpdateUnitDto,
+} from './dto/condominium.dto.js';
+import { CondoContact } from './entities/condo-contact.entity.js';
+import { Condominium } from './entities/condominium.entity.js';
+import { Unit, unitLabel } from './entities/unit.entity.js';
+import { periodConsumption, ReadingPoint, shares } from './period-consumption.js';
+
+/** Usuário da requisição: quem tem condominiumId só enxerga o próprio condomínio. */
+export interface Actor {
+  condominiumId?: string | null;
+}
+
+@Injectable()
+export class CondominiumsService {
+  constructor(
+    @InjectRepository(Condominium) private readonly condos: Repository<Condominium>,
+    @InjectRepository(CondoContact) private readonly contacts: Repository<CondoContact>,
+    @InjectRepository(Unit) private readonly units: Repository<Unit>,
+    @InjectRepository(Meter) private readonly meters: Repository<Meter>,
+    @InjectRepository(Reservoir) private readonly reservoirs: Repository<Reservoir>,
+    @InjectDataSource() private readonly db: DataSource,
+    private readonly consumption: ConsumptionService,
+  ) {}
+
+  assertAccess(actor: Actor | undefined, condominiumId: string) {
+    if (actor?.condominiumId && actor.condominiumId !== condominiumId) {
+      throw new ForbiddenException('Acesso restrito ao seu condomínio');
+    }
+  }
+
+  // ------------------------------------------------------------ condomínios
+  async list(actor?: Actor) {
+    const where = actor?.condominiumId ? { id: actor.condominiumId } : {};
+    const list = await this.condos.find({ where, order: { name: 'ASC' } });
+    if (!list.length) return [];
+    const ids = list.map((c) => c.id);
+    const [unitCounts, meterCounts, alertCounts] = await Promise.all([
+      this.db.query(`SELECT condominium_id, count(*)::int AS n FROM units WHERE condominium_id = ANY($1::uuid[]) GROUP BY 1`, [ids]),
+      this.db.query(
+        `SELECT u.condominium_id, count(m.id)::int AS n FROM meters m JOIN units u ON u.id = m.unit_id
+          WHERE u.condominium_id = ANY($1::uuid[]) GROUP BY 1`,
+        [ids],
+      ),
+      this.db.query(
+        `SELECT coalesce(u.condominium_id, r.condominium_id) AS condominium_id, count(*)::int AS n
+           FROM alerts a
+           LEFT JOIN meters m ON m.device_id = a.device_id
+           LEFT JOIN units u ON u.id = m.unit_id
+           LEFT JOIN reservoirs r ON r.device_id = a.device_id
+          WHERE a.status <> 'resolved' AND coalesce(u.condominium_id, r.condominium_id) = ANY($1::uuid[])
+          GROUP BY 1`,
+        [ids],
+      ),
+    ]);
+    const idx = (rows: { condominium_id: string; n: number }[]) => new Map(rows.map((r) => [r.condominium_id, r.n]));
+    const [u, m, a] = [idx(unitCounts), idx(meterCounts), idx(alertCounts)];
+    return list.map((c) => ({ ...c, unitCount: u.get(c.id) ?? 0, meterCount: m.get(c.id) ?? 0, openAlerts: a.get(c.id) ?? 0 }));
+  }
+
+  async get(id: string, actor?: Actor) {
+    this.assertAccess(actor, id);
+    const c = await this.condos.findOne({ where: { id } });
+    if (!c) throw new NotFoundException('Condomínio não encontrado');
+    return c;
+  }
+
+  create(dto: CreateCondominiumDto) {
+    return this.condos.save(this.condos.create({ ...dto, groupName: dto.groupName ?? dto.name }));
+  }
+
+  async update(id: string, dto: UpdateCondominiumDto) {
+    return this.condos.save(Object.assign(await this.get(id), dto));
+  }
+
+  async remove(id: string) {
+    await this.db.transaction(async (m) => {
+      const unitIds = (await m.find(Unit, { where: { condominiumId: id } })).map((u) => u.id);
+      if (unitIds.length) await m.update(Meter, { unitId: In(unitIds) }, { unitId: null });
+      await m.update(Reservoir, { condominiumId: id }, { condominiumId: null });
+      await m.delete(Unit, { condominiumId: id });
+      await m.delete(CondoContact, { condominiumId: id });
+      await m.delete(Condominium, { id });
+    });
+  }
+
+  // ------------------------------------------------------------ responsáveis
+  async listContacts(condominiumId: string, actor?: Actor) {
+    await this.get(condominiumId, actor);
+    return this.contacts.find({ where: { condominiumId }, order: { role: 'ASC', name: 'ASC' } });
+  }
+
+  async addContact(condominiumId: string, dto: CreateContactDto) {
+    await this.get(condominiumId);
+    return this.contacts.save(this.contacts.create({ ...dto, email: dto.email || null, condominiumId }));
+  }
+
+  async updateContact(condominiumId: string, id: string, dto: UpdateContactDto) {
+    const c = await this.contacts.findOne({ where: { id, condominiumId } });
+    if (!c) throw new NotFoundException('Contato não encontrado');
+    return this.contacts.save(Object.assign(c, dto, dto.email === '' ? { email: null } : {}));
+  }
+
+  async removeContact(condominiumId: string, id: string) {
+    await this.contacts.delete({ id, condominiumId });
+  }
+
+  /** Dispositivos do condomínio (medidores das unidades e reservatórios). */
+  async deviceIds(condominiumId: string): Promise<string[]> {
+    const rows: { device_id: string }[] = await this.db.query(
+      `SELECT m.device_id FROM meters m JOIN units u ON u.id = m.unit_id WHERE u.condominium_id = $1
+       UNION SELECT r.device_id FROM reservoirs r WHERE r.condominium_id = $1`,
+      [condominiumId],
+    );
+    return rows.map((r) => r.device_id).filter(Boolean);
+  }
+
+  /** Alertas dos dispositivos do condomínio, com a unidade de cada um. */
+  async alerts(condominiumId: string, actor: Actor | undefined, status?: string) {
+    await this.get(condominiumId, actor);
+    const ids = await this.deviceIds(condominiumId);
+    if (!ids.length) return [];
+    return this.db.query(
+      `SELECT a.id, a.severity, a.status, a.message, a.value, a.source, a.code,
+              a.triggered_at AS "triggeredAt", a.acknowledged_at AS "acknowledgedAt", a.resolved_at AS "resolvedAt",
+              a.device_id AS "deviceId", d.name AS "deviceName",
+              u.id AS "unitId", CASE WHEN u.block = '' THEN u.number ELSE u.block || ' · ' || u.number END AS "unitLabel"
+         FROM alerts a
+         JOIN devices d ON d.id = a.device_id
+         LEFT JOIN meters m ON m.device_id = a.device_id
+         LEFT JOIN units u ON u.id = m.unit_id
+        WHERE a.device_id = ANY($1::uuid[]) AND ($2::text IS NULL OR a.status = $2)
+        ORDER BY a.triggered_at DESC LIMIT 300`,
+      [ids, status ?? null],
+    );
+  }
+
+  // ------------------------------------------------------------ unidades
+  async listUnits(condominiumId: string, actor?: Actor) {
+    await this.get(condominiumId, actor);
+    const units = await this.units.find({ where: { condominiumId } });
+    const meters = units.length ? await this.meters.find({ where: { unitId: In(units.map((u) => u.id)) } }) : [];
+    return units
+      .map((u) => ({ ...u, label: unitLabel(u), meters: meters.filter((m) => m.unitId === u.id) }))
+      .sort((a, b) => a.block.localeCompare(b.block, 'pt-BR', { numeric: true }) || a.number.localeCompare(b.number, 'pt-BR', { numeric: true }));
+  }
+
+  async getUnit(id: string, actor?: Actor) {
+    const u = await this.units.findOne({ where: { id } });
+    if (!u) throw new NotFoundException('Unidade não encontrada');
+    this.assertAccess(actor, u.condominiumId);
+    const meters = await this.meters.find({ where: { unitId: id } });
+    const condominium = await this.condos.findOne({ where: { id: u.condominiumId } });
+    return { ...u, label: unitLabel(u), meters, condominium };
+  }
+
+  async createUnit(condominiumId: string, dto: CreateUnitDto) {
+    await this.get(condominiumId);
+    const { meterIds, ...rest } = dto;
+    const exists = await this.units.findOne({ where: { condominiumId, block: rest.block ?? '', number: rest.number } });
+    if (exists) throw new BadRequestException('Já existe uma unidade com esse bloco e número');
+    const unit = await this.units.save(this.units.create({ ...rest, block: rest.block ?? '', email: rest.email || null, condominiumId }));
+    if (meterIds) await this.setMeters(unit.id, meterIds);
+    return this.getUnit(unit.id);
+  }
+
+  async updateUnit(id: string, dto: UpdateUnitDto) {
+    const unit = await this.units.findOne({ where: { id } });
+    if (!unit) throw new NotFoundException('Unidade não encontrada');
+    const { meterIds, ...rest } = dto;
+    Object.assign(unit, rest);
+    if (rest.email === '') unit.email = null;
+    await this.units.save(unit);
+    if (meterIds) await this.setMeters(id, meterIds);
+    return this.getUnit(id);
+  }
+
+  async removeUnit(id: string) {
+    await this.meters.update({ unitId: id }, { unitId: null });
+    await this.units.delete(id);
+  }
+
+  private async setMeters(unitId: string, meterIds: string[]) {
+    await this.meters.update({ unitId }, { unitId: null });
+    if (meterIds.length) await this.meters.update({ id: In(meterIds) }, { unitId });
+  }
+
+  /**
+   * Cria condomínios e unidades a partir do cadastro dos medidores (grupo + unidade consumidora),
+   * útil depois de importar o inventário da GroupLink. Não altera o que já existe.
+   */
+  async importFromMeters() {
+    const meters = await this.meters.find({ where: { unitId: IsNull() } });
+    let condosCreated = 0;
+    let unitsCreated = 0;
+    let linked = 0;
+    for (const m of meters) {
+      if (!m.groupName) continue;
+      let condo = await this.condos.findOne({ where: { groupName: m.groupName } });
+      if (!condo) {
+        condo = await this.condos.save(this.condos.create({ name: m.groupName, groupName: m.groupName }));
+        condosCreated++;
+      }
+      if (!m.consumerUnit) continue;
+      const { block, number } = splitUnit(m.consumerUnit);
+      let unit = await this.units.findOne({ where: { condominiumId: condo.id, block, number } });
+      if (!unit) {
+        unit = await this.units.save(this.units.create({ condominiumId: condo.id, block, number }));
+        unitsCreated++;
+      }
+      await this.meters.update(m.id, { unitId: unit.id });
+      linked++;
+    }
+    await this.db.query(
+      `UPDATE reservoirs r SET condominium_id = c.id FROM condominiums c
+        WHERE r.condominium_id IS NULL AND r.group_name IS NOT NULL AND r.group_name = c.group_name`,
+    );
+    return { condosCreated, unitsCreated, metersLinked: linked };
+  }
+
+  // ------------------------------------------------------------ consumo por período
+  /** Período padrão: do início do ciclo de leitura do condomínio até agora. */
+  defaultPeriod(condo: Condominium, from?: Date, to?: Date) {
+    const end = to ?? new Date();
+    return { from: from ?? cycleStart(end, APP_TIMEZONE, condo.billingDay ?? 1), to: end };
+  }
+
+  /** Leitura do totalizador em `at`: a última até `at` ou, se não houver, a primeira depois (até `limit`). */
+  async readingsAt(deviceIds: string[], metric: string, at: Date, limit: Date, edge: 'start' | 'end') {
+    const out = new Map<string, ReadingPoint>();
+    if (!deviceIds.length) return out;
+    const before: { device_id: string; time: Date; value: number }[] = await this.db.query(
+      `SELECT DISTINCT ON (device_id) device_id, time, value FROM readings
+        WHERE metric = $1 AND device_id = ANY($2::uuid[]) AND time <= $3 AND time > $3::timestamptz - interval '60 days'
+        ORDER BY device_id, time DESC`,
+      [metric, deviceIds, at],
+    );
+    before.forEach((r) => out.set(r.device_id, { time: new Date(r.time), value: Number(r.value) }));
+    if (edge === 'start') {
+      const missing = deviceIds.filter((id) => !out.has(id));
+      if (missing.length) {
+        const after: { device_id: string; time: Date; value: number }[] = await this.db.query(
+          `SELECT DISTINCT ON (device_id) device_id, time, value FROM readings
+            WHERE metric = $1 AND device_id = ANY($2::uuid[]) AND time > $3 AND time <= $4
+            ORDER BY device_id, time ASC`,
+          [metric, missing, at, limit],
+        );
+        after.forEach((r) => out.set(r.device_id, { time: new Date(r.time), value: Number(r.value) }));
+      }
+    }
+    return out;
+  }
+
+  /** Leitura inicial, final e consumo de cada medidor no período. */
+  async meterPeriod(meters: Meter[], from: Date, to: Date) {
+    const byMetric = new Map<string, Meter[]>();
+    for (const m of meters.filter((x) => x.deviceId)) {
+      const metric = m.utility === 'energy' ? Metrics.ENERGY : Metrics.VOLUME;
+      byMetric.set(metric, [...(byMetric.get(metric) ?? []), m]);
+    }
+    const result = new Map<string, ReturnType<typeof periodConsumption>>();
+    for (const [metric, list] of byMetric) {
+      const ids = list.map((m) => m.deviceId!);
+      const [start, end] = await Promise.all([this.readingsAt(ids, metric, from, to, 'start'), this.readingsAt(ids, metric, to, to, 'end')]);
+      for (const m of list) {
+        const raw = periodConsumption(start.get(m.deviceId!) ?? null, end.get(m.deviceId!) ?? null, from, 1);
+        const k = m.multiplier ?? 1;
+        result.set(m.id, {
+          ...raw,
+          initial: raw.initial && { ...raw.initial, value: r3(raw.initial.value * k)! },
+          final: raw.final && { ...raw.final, value: r3(raw.final.value * k)! },
+          consumption: raw.consumption === null ? null : Math.round(raw.consumption * k * 1000) / 1000,
+        });
+      }
+    }
+    return result;
+  }
+
+  /** Consumo de uma unidade no período, com série diária por medidor. */
+  async unitConsumption(unitId: string, actor: Actor | undefined, from?: Date, to?: Date) {
+    const unit = await this.getUnit(unitId, actor);
+    const period = this.defaultPeriod(unit.condominium!, from, to);
+    const per = await this.meterPeriod(unit.meters, period.from, period.to);
+    const deviceIds = unit.meters.map((m) => m.deviceId).filter((x): x is string => !!x);
+    const spanDays = (period.to.getTime() - period.from.getTime()) / 86400_000;
+    const bucket = spanDays <= 2 ? '1 hour' : spanDays <= 120 ? '1 day' : '1 week';
+    const points = await this.consumption.byBucket(deviceIds, period.from, period.to, bucket);
+    return {
+      unit: { id: unit.id, label: unit.label, block: unit.block, number: unit.number, externalCode: unit.externalCode, responsibleName: unit.responsibleName },
+      condominium: { id: unit.condominiumId, name: unit.condominium?.name },
+      period: { ...period, bucket },
+      meters: unit.meters.map((m) => ({
+        meterId: m.id,
+        code: m.code,
+        name: m.name,
+        utility: m.utility,
+        unit: m.unit,
+        ...per.get(m.id),
+        series: points
+          .filter((p) => p.deviceId === m.deviceId)
+          .map((p) => ({ time: p.bucket, consumption: Math.round(p.consumption * (m.multiplier ?? 1) * 1000) / 1000 })),
+      })),
+    };
+  }
+
+  /** Relatório do condomínio: uma linha por medidor de cada unidade (base para o rateio). */
+  async condoConsumption(condominiumId: string, actor: Actor | undefined, from?: Date, to?: Date) {
+    const condo = await this.get(condominiumId, actor);
+    const period = this.defaultPeriod(condo, from, to);
+    const units = await this.listUnits(condominiumId);
+    const meters = units.flatMap((u) => u.meters.map((m) => ({ unit: u, meter: m })));
+    const per = await this.meterPeriod(meters.map((x) => x.meter), period.from, period.to);
+    const rows = meters.map(({ unit, meter }) => {
+      const p = per.get(meter.id);
+      return {
+        unitId: unit.id,
+        bloco: unit.block,
+        unidade: unit.number,
+        codigo_unidade: unit.externalCode,
+        responsavel: unit.responsibleName,
+        medidor: meter.code,
+        tipo: meter.utility,
+        leitura_inicial: r3(p?.initial?.value),
+        data_leitura_inicial: p?.initial?.time ?? null,
+        leitura_final: r3(p?.final?.value),
+        data_leitura_final: p?.final?.time ?? null,
+        consumo: p?.consumption ?? null,
+        unidade_medida: meter.unit,
+        situacao: p?.status ?? 'sem_leituras',
+        participacao_pct: null as number | null,
+      };
+    });
+    for (const t of new Set(rows.map((r) => r.tipo))) {
+      const group = rows.filter((r) => r.tipo === t);
+      shares(group.map((r) => r.consumo)).forEach((v, i) => (group[i].participacao_pct = v));
+    }
+    const totals = [...new Set(rows.map((r) => `${r.tipo}|${r.unidade_medida}`))].map((k) => {
+      const [tipo, unidade] = k.split('|');
+      return { tipo, unidade, total: Math.round(rows.filter((r) => r.tipo === tipo && r.unidade_medida === unidade).reduce((s, r) => s + (r.consumo ?? 0), 0) * 1000) / 1000 };
+    });
+    return { condominium: { id: condo.id, name: condo.name, externalCode: condo.externalCode }, period, totals, rows };
+  }
+}
+
+/** "Torre A - 101", "Bloco 2 Apto 34", "101" → bloco e número. */
+export function splitUnit(s: string): { block: string; number: string } {
+  const t = s.trim();
+  const m = t.match(/^(.*?)[\s·\-/,]+(?:apto\.?|ap\.?|apartamento|unidade|casa|loja|sala)?\s*([\w-]+)$/i);
+  if (m && m[1] && /\d|bloco|torre|ed/i.test(m[1])) return { block: m[1].trim().replace(/[\s·\-/,]+$/, ''), number: m[2] };
+  return { block: '', number: t.replace(/^(apto\.?|ap\.?|apartamento|unidade)\s*/i, '') };
+}
+
+/** Leituras com 3 casas (litros), como no visor do hidrômetro. */
+function r3(v: number | null | undefined) {
+  return v === null || v === undefined ? null : Math.round(v * 1000) / 1000;
+}

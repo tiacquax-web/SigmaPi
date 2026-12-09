@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
 import { AuthService, SessionUser } from './auth.service.js';
 import { ChangePasswordDto, CreateUserDto, LoginDto, SetupDto, UpdateUserDto } from './dto/auth.dto.js';
-import { MinRole, UserRole } from './roles.js';
+import { CondoScoped, MinRole, UserRole } from './roles.js';
 
 type AuthedRequest = { user: SessionUser & { id: string | null } };
 
@@ -30,6 +30,7 @@ export class AuthController {
 
   @ApiBearerAuth()
   @UseGuards(AdminKeyGuard)
+  @CondoScoped()
   @Get('me')
   me(@Req() req: AuthedRequest) {
     return req.user;
@@ -38,6 +39,7 @@ export class AuthController {
   @ApiBearerAuth()
   @UseGuards(AdminKeyGuard)
   @MinRole(UserRole.VIEWER)
+  @CondoScoped()
   @Post('password')
   changePassword(@Req() req: AuthedRequest, @Body() dto: ChangePasswordDto) {
     return this.auth.changePassword(req.user.id ?? '', dto);

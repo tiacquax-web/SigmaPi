@@ -1,0 +1,169 @@
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsArray, IsBoolean, IsDate, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min, ValidateIf } from 'class-validator';
+
+export class CreateCondominiumDto {
+  @ApiProperty({ example: 'Condomínio Paulista Center' })
+  @IsString()
+  @Length(2, 200)
+  name: string;
+
+  @ApiPropertyOptional({ description: 'Código no seu sistema de gestão' })
+  @IsOptional()
+  @IsString()
+  externalCode?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  document?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  address?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  city?: string;
+
+  @ApiPropertyOptional({ description: 'Agrupamento usado nos medidores e reservatórios' })
+  @IsOptional()
+  @IsString()
+  groupName?: string;
+
+  @ApiPropertyOptional({ default: 1 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(28)
+  billingDay?: number;
+
+  @ApiPropertyOptional({ enum: ['webhook', 'email', 'off'], default: 'webhook' })
+  @IsOptional()
+  @IsIn(['webhook', 'email', 'off'])
+  unitNotifications?: 'webhook' | 'email' | 'off';
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  digestEnabled?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  notes?: string;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
+}
+export class UpdateCondominiumDto extends PartialType(CreateCondominiumDto) {}
+
+export const CONTACT_ROLES = ['sindico', 'subsindico', 'administradora', 'zelador', 'conselho', 'manutencao', 'outro'] as const;
+
+export class CreateContactDto {
+  @ApiProperty()
+  @IsString()
+  @Length(2, 150)
+  name: string;
+
+  @ApiPropertyOptional({ enum: CONTACT_ROLES, default: 'sindico' })
+  @IsOptional()
+  @IsIn(CONTACT_ROLES as unknown as string[])
+  role?: (typeof CONTACT_ROLES)[number];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateIf((o) => o.email !== '')
+  @IsEmail()
+  email?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  notifyAlerts?: boolean;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  notifyDigest?: boolean;
+}
+export class UpdateContactDto extends PartialType(CreateContactDto) {}
+
+export class CreateUnitDto {
+  @ApiPropertyOptional({ example: 'Torre A', description: 'Bloco/torre (vazio se não houver)' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 50)
+  block?: string;
+
+  @ApiProperty({ example: '101' })
+  @IsString()
+  @Length(1, 50)
+  number: string;
+
+  @ApiPropertyOptional({ description: 'Código da unidade no seu sistema de gestão' })
+  @IsOptional()
+  @IsString()
+  externalCode?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  responsibleName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateIf((o) => o.email !== '')
+  @IsEmail()
+  email?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  notifyAlerts?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  notes?: string;
+
+  @ApiPropertyOptional({ type: [String], description: 'Medidores da unidade' })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('all', { each: true })
+  meterIds?: string[];
+}
+export class UpdateUnitDto extends PartialType(CreateUnitDto) {}
+
+export class PeriodDto {
+  @ApiPropertyOptional({ description: 'Início (ISO 8601). Padrão: início do ciclo atual.' })
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  from?: Date;
+
+  @ApiPropertyOptional({ description: 'Fim (ISO 8601). Padrão: agora.' })
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  to?: Date;
+
+  @ApiPropertyOptional({ enum: ['json', 'csv'], default: 'json' })
+  @IsOptional()
+  @IsIn(['json', 'csv'])
+  format?: 'json' | 'csv';
+}
