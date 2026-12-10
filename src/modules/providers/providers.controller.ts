@@ -57,13 +57,15 @@ export class ProvidersController {
   @Post('connections/:id/test')
   async test(@Param('id', ParseUUIDPipe) id: string) {
     const conn = await this.providers.loadWithSecrets(id);
+    let report;
     try {
-      await this.registry.get(conn.providerCode).testConnection(this.providers.buildContext(conn));
+      report = await this.registry.get(conn.providerCode).testConnection(this.providers.buildContext(conn));
     } catch (err) {
       if (err instanceof HttpException) throw err;
       throw new BadGatewayException(err instanceof Error ? err.message : String(err));
     }
-    return { ok: true };
+    if (report?.health) await this.providers.markSync(id, { health: report.health });
+    return { ok: true, ...(report ?? {}) };
   }
 
   @Post('connections/:id/sync')

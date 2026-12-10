@@ -659,7 +659,7 @@ on('POST', '/admin/connections/:id/health', (m) => {
   return c.health;
 });
 on('DELETE', '/admin/connections/:id', (m) => void remove(connections, m[1]));
-on('POST', '/admin/connections/:id/test', () => ({ ok: true }));
+on('POST', '/admin/connections/:id/test', () => ({ ok: true, checks: ['Chave aceita pela SPC Manager', '12 unidade(s) consumidora(s) no escopo da chave, 11 com leitura hoje', 'Health check: serviço operando'] }));
 on('POST', '/admin/connections/:id/sync', (m) => {
   const c = connections.find((x) => x.id === m[1]) ?? notFound();
   c.lastSyncAt = iso(Date.now());

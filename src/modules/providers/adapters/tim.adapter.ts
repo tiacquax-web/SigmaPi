@@ -1,8 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { localDate, zonedMidnight } from '../../../common/utils/zoned.js';
 import { APP_TIMEZONE } from '../../../common/utils/timezone.js';
+import { getPath } from './payload-mapper.js';
 import {
   CollectCursor,
+  ConnectionTestReport,
   CollectResult,
   NormalizedDevice,
   NormalizedReading,
@@ -117,12 +119,44 @@ export class TimAdapter implements ProviderAdapter {
     }
   }
 
-  /** Valida a chave com uma consulta pequena: a leitura consolidada de hoje. */
-  async testConnection(ctx: ProviderContext): Promise<void> {
+  /**
+   * Teste de verdade: (1) consulta a leitura consolidada de hoje com a chave e exige a resposta
+   * no formato da documentação (lista `Medicao`); (2) consulta o health check. Chave recusada,
+   * URL errada (HTML/404) ou resposta fora do formato fazem o teste falhar com a causa.
+   */
+  async testConnection(ctx: ProviderContext): Promise<ConnectionTestReport> {
     const s = this.settings(ctx);
     const now = new Date();
-    const today = localDays(now, now, this.tz(s))[0];
-    await new SpcClient(s, ctx.credentials).query(s.endpoints.latest || s.endpoints.alarms, this.params(s, today, this.unitQueries(s)[0]));
+    const tz = this.tz(s);
+    const today = localDays(now, now, tz)[0];
+    const client = new SpcClient(s, ctx.credentials);
+    const body = await client.query(s.endpoints.latest || s.endpoints.detail, this.params(s, today, this.unitQueries(s)[0]));
+    const list = body && typeof body === 'object' ? getPath(body, s.fields.list) : undefined;
+    if (!Array.isArray(list)) {
+      const sample = typeof body === 'string' ? body.slice(0, 120) : JSON.stringify(body ?? null).slice(0, 120);
+      throw new Error(`SPC Manager respondeu, mas fora do formato esperado (sem a lista "${s.fields.list}"). Confira a URL base. Início da resposta: ${sample}`);
+    }
+    const m = mapMeasurements(body, s, tz, s.filters.units ?? []);
+    const withData = new Set(m.readings.map((r) => r.externalDeviceId)).size;
+    const checks = [
+      `Chave aceita pela SPC Manager (consulta de ${today})`,
+      `${m.devices.length} unidade(s) consumidora(s) no escopo da chave${m.devices.length ? `, ${withData} com leitura hoje` : ''}`,
+    ];
+    let health: ProviderHealth | undefined;
+    if (s.endpoints.health) {
+      try {
+        const h = await client.health();
+        health = mapHealth(h.body, s, h.httpStatus, now);
+        checks.push(`Health check: serviço ${health.status === 'ok' ? 'operando' : health.status === 'degraded' ? 'instável' : 'fora do ar'}`);
+      } catch (err) {
+        checks.push(`Health check falhou: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    return {
+      checks,
+      ...(health ? { health } : {}),
+      details: { units: m.devices.slice(0, 5).map((d) => ({ code: d.externalId, name: d.name })) },
+    };
   }
 
   /** Tempo real: cada leitura nova publicada no broker MQTT da SPC Manager. */
