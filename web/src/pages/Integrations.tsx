@@ -22,8 +22,12 @@ export function IntegrationsPage() {
   const providerName = new Map((providers ?? []).map((p) => [p.code, p.name]));
 
   const test = useMutation({
-    mutationFn: (id: string) => api.post<{ ok: boolean }>(`/admin/connections/${id}/test`),
-    onSuccess: () => toast('Conexão OK: o provedor respondeu'),
+    mutationFn: (id: string) => api.post<{ ok: boolean; checks?: string[]; health?: ProviderHealth }>(`/admin/connections/${id}/test`),
+    onSuccess: (r) => {
+      const nothing = r.checks?.length === 1 && r.checks[0].startsWith('Nada foi testado');
+      toast(r.checks?.length ? r.checks.join('. ') : 'O provedor respondeu', nothing ? 'info' : r.health && r.health.status !== 'ok' ? 'error' : 'good');
+      void qc.invalidateQueries({ queryKey: ['connections'] });
+    },
     onError: (e) => toast(`Falha no teste: ${(e as Error).message}`, 'error'),
   });
   const sync = useMutation({

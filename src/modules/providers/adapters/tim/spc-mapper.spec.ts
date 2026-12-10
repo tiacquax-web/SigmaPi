@@ -140,6 +140,7 @@ describe('SPC Manager: coleta (servidor simulado)', () => {
         if (req.url === '/external-integration/api/v1/measurement') return res.end(JSON.stringify(detail(date)));
         if (req.url === '/external-integration/api/v1/measurement-detail') return res.end(JSON.stringify(detail(date)));
         if (req.url === '/external-integration/api/v1/alarms') return res.end(JSON.stringify(alarms(date)));
+        if (req.url?.startsWith('/html')) return res.end(JSON.stringify({ mensagem: 'página qualquer' }));
         res.writeHead(404).end();
       });
     });
@@ -185,11 +186,22 @@ describe('SPC Manager: coleta (servidor simulado)', () => {
     expect(r.warnings?.length).toBeGreaterThan(0);
   });
 
-  it('testa a conexão com a leitura consolidada', async () => {
+  it('testa a conexão de verdade: chave, formato da resposta e saúde', async () => {
     mode = 'ok';
     requests.length = 0;
-    await new TimAdapter().testConnection(ctx());
-    expect(requests.map((x) => [x.method, x.url])).toEqual([['POST', '/external-integration/api/v1/measurement']]);
+    const r = await new TimAdapter().testConnection(ctx());
+    expect(requests.map((x) => [x.method, x.url, x.key])).toEqual([
+      ['POST', '/external-integration/api/v1/measurement', 'segredo'],
+      ['GET', '/external-integration/health/live', 'segredo'],
+    ]);
+    expect(r.checks[1]).toBe('3 unidade(s) consumidora(s) no escopo da chave, 2 com leitura hoje');
+    expect(r.health?.status).toBe('ok');
+  });
+
+  it('falha o teste quando a resposta não está no formato da SPC Manager', async () => {
+    mode = 'ok';
+    const wrong = { ...ctx(), credentials: { apiToken: 'segredo', baseUrl: baseUrl.replace('/external-integration/api/v1', '/html') } };
+    await expect(new TimAdapter().testConnection(wrong)).rejects.toThrow();
   });
 
   it('adia a coleta quando a API pede para esperar (429)', async () => {

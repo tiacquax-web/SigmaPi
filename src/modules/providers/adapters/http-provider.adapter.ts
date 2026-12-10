@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import axios, { AxiosInstance } from 'axios';
 import { createHmac, timingSafeEqual } from 'crypto';
 import {
+  ConnectionTestReport,
   NormalizedDevice,
   NormalizedReading,
   ProviderAdapter,
@@ -84,8 +85,14 @@ export abstract class HttpProviderAdapter implements ProviderAdapter {
     return axios.create({ baseURL, headers, timeout: s.timeoutMs ?? 15000 });
   }
 
-  async testConnection(ctx: ProviderContext): Promise<void> {
-    await this.listDevices(ctx);
+  async testConnection(ctx: ProviderContext): Promise<ConnectionTestReport> {
+    const s = this.settings(ctx);
+    if (!this.capabilities.pull || !s.devicesPath) {
+      // Sem rota de consulta configurada não há o que chamar: não dizer que o provedor respondeu.
+      return { checks: ['Nada foi testado pela API: esta conexão não tem rota de consulta configurada (dados chegam por Batch, MQTT ou webhook)'] };
+    }
+    const devices = await this.listDevices(ctx);
+    return { checks: [`Provedor respondeu: ${devices.length} dispositivo(s)`] };
   }
 
   async listDevices(ctx: ProviderContext): Promise<NormalizedDevice[]> {

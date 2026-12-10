@@ -71,6 +71,14 @@ export interface ProviderHealth {
   services?: { name: string; status: ProviderHealthStatus; message?: string | null }[];
 }
 
+/** O que o teste de conexão verificou de fato (mostrado no painel). */
+export interface ConnectionTestReport {
+  /** Frases curtas, uma por verificação feita. */
+  checks: string[];
+  health?: ProviderHealth;
+  details?: Record<string, unknown>;
+}
+
 export interface CollectCursor {
   /** Leitura mais recente já recebida. */
   since: Date | null;
@@ -109,8 +117,8 @@ export interface ProviderAdapter {
   /** Configurações padrão, mescladas com `connection.settings`. */
   readonly defaultSettings: object;
 
-  /** Testa credenciais/conectividade. Lança erro se falhar. */
-  testConnection(ctx: ProviderContext): Promise<void>;
+  /** Testa credenciais/conectividade. Lança erro se falhar; pode devolver o que foi verificado. */
+  testConnection(ctx: ProviderContext): Promise<void | ConnectionTestReport>;
 
   /** Lista os dispositivos da conta no provedor. */
   listDevices(ctx: ProviderContext): Promise<NormalizedDevice[]>;
