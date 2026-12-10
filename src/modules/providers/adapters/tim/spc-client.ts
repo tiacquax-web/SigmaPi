@@ -35,9 +35,10 @@ function retryAfter(err: AxiosError): Date {
 }
 
 /**
- * Cliente da API REST da SPC Manager. SOMENTE LEITURA: só existe o método GET, porque
- * não há ambiente de homologação e os dados são de produção. As chamadas são feitas uma
- * de cada vez, com espera mínima entre elas e um teto de chamadas por coleta.
+ * Cliente da API REST da SPC Manager. SOMENTE CONSULTA: não há homologação e os dados são
+ * de produção. As rotas de consulta da SPC Manager são POST (o corpo leva os filtros), então
+ * o cliente só chama as rotas de consulta configuradas (lista fechada) e nenhuma outra.
+ * As chamadas são feitas uma de cada vez, com espera mínima entre elas e um teto por coleta.
  */
 export class SpcClient {
   private readonly http: AxiosInstance;
@@ -53,11 +54,39 @@ export class SpcClient {
     const key = credentials.apiToken || credentials.apiKey;
     if (!key) throw new Error('SPC Manager: chave da API não cadastrada na conexão');
     const headers: Record<string, string> = { Accept: 'application/json', 'User-Agent': 'SigmaPi/1.0' };
-    const params: Record<string, string> = {};
-    if (s.auth.queryParam) params[s.auth.queryParam] = key;
-    else headers[s.auth.header || 'Authorization'] = s.auth.scheme ? `${s.auth.scheme} ${key}` : key;
-    this.http = axios.create({ baseURL, headers, params, timeout: s.limits.timeoutMs, maxRedirects: 2 });
+    headers[s.auth.header || 'x-api-key'] = s.auth.scheme ? `${s.auth.scheme} ${key}` : key;
+    this.http = axios.create({ baseURL, headers, timeout: s.limits.timeoutMs, maxRedirects: 0 });
+    this.allowed = new Set([s.endpoints.latest, s.endpoints.detail, s.endpoints.alarms].filter(Boolean));
+    this.origin = new URL(baseURL).origin;
   }
+
+  private readonly origin: string;
+
+  private async throttle(): Promise<void> {
+    if (this.calls >= this.s.limits.maxRequestsPerRun) throw new RequestBudgetExceeded();
+    const wait = this.lastCallAt + this.s.limits.minRequestIntervalMs - Date.now();
+    if (wait > 0) await sleep(wait);
+    this.calls++;
+    this.lastCallAt = Date.now();
+  }
+
+  /**
+   * Health check (GET). Devolve o corpo também com HTTP 503, que a SPC Manager usa quando
+   * o banco dela está fora, mas com o mesmo relatório JSON.
+   */
+  async health(): Promise<{ httpStatus: number; body: unknown }> {
+    const path = this.s.endpoints.health;
+    const url = path.startsWith('/') ? `${this.origin}${path}` : path;
+    await this.throttle();
+    try {
+      const res = await this.http.get(url, { validateStatus: (st) => st === 200 || st === 503 });
+      return { httpStatus: res.status, body: res.data };
+    } catch (err) {
+      throw this.translate(err, path);
+    }
+  }
+
+  private readonly allowed: Set<string>;
 
   get requestsMade(): number {
     return this.calls;
@@ -67,29 +96,36 @@ export class SpcClient {
     return Math.max(0, this.s.limits.maxRequestsPerRun - this.calls);
   }
 
-  async get<T = unknown>(path: string, params: Record<string, string | number> = {}): Promise<T> {
-    if (this.calls >= this.s.limits.maxRequestsPerRun) throw new RequestBudgetExceeded();
-    const wait = this.lastCallAt + this.s.limits.minRequestIntervalMs - Date.now();
-    if (wait > 0) await sleep(wait);
-    this.calls++;
-    this.lastCallAt = Date.now();
+  /** Consulta uma rota com os filtros (DataMedicao, CodInstalacao...). */
+  async query<T = unknown>(path: string, params: Record<string, string> = {}): Promise<T> {
+    if (!this.allowed.has(path)) throw new Error(`SPC Manager: rota fora da lista de consultas (${path})`);
+    await this.throttle();
     try {
-      const { data } = await this.http.get<T>(path, { params });
-      return data;
+      if (this.s.method === 'GET') return (await this.http.get<T>(path, { params })).data;
+      const body = this.s.request.wrapper ? { [this.s.request.wrapper]: params } : params;
+      return (await this.http.post<T>(path, body, { headers: { 'Content-Type': 'application/json' } })).data;
     } catch (err) {
-      if (axios.isAxiosError(err)) {
-        const status = err.response?.status;
-        if (status === 429 || status === 503) {
-          throw new ProviderRateLimitError(`SPC Manager pediu para aguardar (HTTP ${status})`, retryAfter(err));
-        }
-        if (status === 401 || status === 403) {
-          throw new Error(`SPC Manager recusou a chave (HTTP ${status}): confira se ela está ativa e não foi revogada`);
-        }
-        if (status === 404) throw new Error(`SPC Manager: endpoint não encontrado (${path}). Ajuste os caminhos na conexão`);
-        if (status) throw new Error(`SPC Manager respondeu HTTP ${status} em ${path}`);
-        throw new Error(`SPC Manager inacessível (${err.code ?? err.message})`);
-      }
-      throw err;
+      throw this.translate(err, path);
     }
+  }
+
+  private translate(err: unknown, path: string): Error {
+    if (axios.isAxiosError(err)) {
+      const status = err.response?.status;
+      if (status === 429 || status === 503) {
+        return new ProviderRateLimitError(`SPC Manager pediu para aguardar (HTTP ${status})`, retryAfter(err));
+      }
+      if (status === 401 || status === 403) {
+        return new Error(`SPC Manager recusou a chave (HTTP ${status}): confira se ela está ativa e não foi revogada`);
+      }
+      if (status === 400) {
+        const detail = typeof err.response?.data === 'object' ? JSON.stringify(err.response?.data).slice(0, 300) : String(err.response?.data ?? '').slice(0, 300);
+        return new Error(`SPC Manager recusou a consulta em ${path} (HTTP 400)${detail ? `: ${detail}` : ''}`);
+      }
+      if (status === 404) return new Error(`SPC Manager: endpoint não encontrado (${path}). Ajuste os caminhos na conexão`);
+      if (status) return new Error(`SPC Manager respondeu HTTP ${status} em ${path}`);
+      return new Error(`SPC Manager inacessível (${err.code ?? err.message})`);
+    }
+    return err instanceof Error ? err : new Error(String(err));
   }
 }

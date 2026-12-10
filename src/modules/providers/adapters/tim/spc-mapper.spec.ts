@@ -3,124 +3,193 @@ import { AddressInfo } from 'net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AlertSeverity, Metrics } from '../../../../common/enums.js';
 import { ProviderContext } from '../../provider-adapter.interface.js';
-import { TimAdapter, localDays } from '../tim.adapter.js';
-import { classifyAlarm, mapAlarms, mapHealth, mapReadings } from './spc-mapper.js';
+import { TimAdapter, localDays, mergeDevices } from '../tim.adapter.js';
+import { mapAlarms, mapHealth, mapMeasurements, mapMqttMessage, parseRegion } from './spc-mapper.js';
 import { ProviderRateLimitError } from './spc-client.js';
 import { resolveSpcSettings } from './spc-settings.js';
 
 const TZ = 'America/Sao_Paulo';
 const s = resolveSpcSettings({});
 
+// Exemplos no formato da documentação da SPC Manager.
+const detail = (date: string) => ({
+  region: 'UTC-3',
+  DataUltimaComunicacao: null,
+  HoraUltimaComunicacao: null,
+  Medicao: [
+    { DataMedicao: date, HoraMedicao: '10:00', CodInstalacao: 'UC1', NomeInstalacao: 'Apto 101', LeituraMecanico: '25.00', NumeroSerieDispositivo: 'D1', NumeroSerieMedidor: 'M1', Unidade: 'm3' },
+    { DataMedicao: date, HoraMedicao: '09:00', CodInstalacao: 'UC1', NomeInstalacao: 'Apto 101', LeituraMecanico: '24.50', NumeroSerieDispositivo: 'D1', NumeroSerieMedidor: 'M1', Unidade: 'm3' },
+    { DataMedicao: date, HoraMedicao: '00:00', CodInstalacao: 'UC2', NomeInstalacao: 'Apto 102', LeituraMecanico: '0', NumeroSerieDispositivo: 'D2', NumeroSerieMedidor: null, Unidade: 'm3' },
+    { DataMedicao: date, HoraMedicao: '08:15', CodInstalacao: 'UC3', NomeInstalacao: 'Bloco A - energia', LeituraMecanico: '1200.40', NumeroSerieDispositivo: 'D3', NumeroSerieMedidor: 'M3', Unidade: 'kWh' },
+  ],
+});
+
+const alarms = (date: string) => ({
+  region: 'UTC-3',
+  LimiteConsumo: [
+    { DataMedicao: date, HoraMedicao: '14:20', CodInstalacao: 'UC1', NumeroSerieDispositivo: 'D1', NumeroSerieMedidor: 'M1', Unidade: 'm3', Descricao: 'Consumo diário acima do limite', CodigoAlarme: 'MAX_CONSUMPTION_DAILY', Limite: '5.00', Consumo: '20.00', Excedente: '15.00' },
+    { DataMedicao: date, HoraMedicao: '00:05', CodInstalacao: 'UC3', Unidade: 'kWh', Descricao: 'Consumo mensal acima do limite', CodigoAlarme: 'MAX_CONSUMPTION_MONTHLY', Limite: '100.00', Consumo: '130.00', Excedente: '30.00' },
+  ],
+  FluxoReverso: [
+    { DataMedicao: date, HoraMedicao: '03:10', CodInstalacao: 'UC2', Unidade: 'm3', Descricao: 'Fluxo reverso detectado', CodigoAlarme: 'REVERSE_FLOW', Volume: '0.05' },
+  ],
+});
+
 describe('SPC Manager: mapeamento', () => {
-  it('lê registros planos com planta e totalizador', () => {
-    const body = {
-      data: [
-        { unitId: 'UC-10', unitName: 'Apto 101', plantId: 'P1', plantName: 'Cond. Central', timestamp: '2026-12-09T10:00:00-03:00', totalizer: '1.234,5', consumption: 0.42 },
-      ],
-    };
-    const { devices, readings } = mapReadings(body, s, TZ, '2026-12-09');
-    expect(devices[0]).toMatchObject({ externalId: 'UC-10', name: 'Apto 101', location: { site: 'Cond. Central' }, metadata: { plantId: 'P1' } });
-    expect(readings).toHaveLength(2);
-    expect(readings.find((r) => r.metric === Metrics.VOLUME)).toMatchObject({ value: 1234.5, unit: 'm³' });
-    expect(readings.find((r) => r.metric === 'consumption')?.time.toISOString()).toBe('2026-12-09T13:00:00.000Z');
+  it('entende o fuso "region"', () => {
+    expect(parseRegion('UTC-3')).toBe(-180);
+    expect(parseRegion('UTC+05:30')).toBe(330);
+    expect(parseRegion('UTC')).toBe(0);
+    expect(parseRegion('qualquer')).toBeNull();
   });
 
-  it('lê leituras horárias aninhadas por unidade, com só a hora', () => {
-    const body = [{ id: 'UC-7', readings: [{ id: 99, hour: 0, consumo: 1 }, { id: 100, hour: 13, consumo: 2 }] }];
-    const { readings } = mapReadings(body, s, TZ, '2026-12-09');
-    expect(readings.map((r) => [r.externalDeviceId, r.time.toISOString(), r.value])).toEqual([
-      ['UC-7', '2026-12-09T03:00:00.000Z', 1],
-      ['UC-7', '2026-12-09T16:00:00.000Z', 2],
+  it('converte o consumo detalhado em leituras de totalizador', () => {
+    const { devices, readings, skipped } = mapMeasurements(detail('2026-12-10'), s, TZ);
+    expect(skipped).toBe(1); // UC2 sem telemetria ("0" às 00:00)
+    expect(devices.map((d) => d.externalId)).toEqual(['UC1', 'UC2', 'UC3']);
+    expect(devices[0]).toMatchObject({ name: 'Apto 101', metadata: { deviceSerial: 'D1', meterSerial: 'M1' } });
+    const uc1 = readings.filter((r) => r.externalDeviceId === 'UC1');
+    expect(uc1.map((r) => [r.time.toISOString(), r.metric, r.value, r.unit])).toEqual([
+      ['2026-12-10T13:00:00.000Z', Metrics.VOLUME, 25, 'm³'],
+      ['2026-12-10T12:00:00.000Z', Metrics.VOLUME, 24.5, 'm³'],
     ]);
+    expect(readings.find((r) => r.externalDeviceId === 'UC3')).toMatchObject({ metric: Metrics.ENERGY, value: 1200.4, unit: 'kWh' });
   });
 
-  it('classifica os dois alarmes e aplica a criticidade do SigmaPi', () => {
-    expect(classifyAlarm('Consumo acima do limite', s)).toBe('consumption_over_limit');
-    expect(classifyAlarm('REVERSE_FLOW', s)).toBe('reverse_flow');
-    expect(classifyAlarm('Fluxo Reverso (CCW)', s)).toBe('reverse_flow');
-    expect(classifyAlarm('bateria fraca', s)).toBe('other');
-
-    const custom = resolveSpcSettings({ alarmSeverity: { consumption_over_limit: 'critical' } });
-    const alarms = mapAlarms(
-      { items: [{ id: 'A1', unitId: 'UC-1', type: 'Consumo acima do limite', value: 3.2, limit: 2, date: '2026-12-09T15:00:00Z' }, { unitId: 'UC-2', type: 'fluxo reverso' }] },
-      custom,
-      TZ,
-      '2026-12-09',
-    );
-    expect(alarms[0]).toMatchObject({ externalDeviceId: 'UC-1', code: 'consumption_over_limit', severity: AlertSeverity.CRITICAL });
-    expect(alarms[0].message).toContain('limite 2');
-    expect(alarms[1]).toMatchObject({ externalDeviceId: 'UC-2', code: 'reverse_flow', severity: AlertSeverity.CRITICAL });
-    expect(alarms[1].time.toISOString()).toBe('2026-12-09T03:00:00.000Z');
+  it('filtra por unidade consumidora', () => {
+    expect(mapMeasurements(detail('2026-12-10'), s, TZ, ['UC3']).readings.map((r) => r.externalDeviceId)).toEqual(['UC3']);
   });
 
-  it('interpreta o status de saúde em formatos comuns', () => {
-    expect(mapHealth({ status: 'UP' }, s).status).toBe('ok');
-    const h = mapHealth({ status: 'UP', components: { api: { status: 'UP' }, coleta: { status: 'DOWN' } } }, s);
-    expect(h.status).toBe('down');
-    expect(h.services).toHaveLength(2);
-    expect(mapHealth({ services: [{ name: 'api', status: 'degraded' }] }, s).status).toBe('degraded');
-    expect(mapHealth({}, s).status).toBe('ok');
+  it('converte LimiteConsumo e FluxoReverso com a criticidade do SigmaPi', () => {
+    const custom = resolveSpcSettings({ alarmSeverity: { consumption_over_limit: 'critical', reverse_flow: 'info' } });
+    const out = mapAlarms(alarms('2026-12-10'), custom, TZ);
+    expect(out.map((a) => [a.externalDeviceId, a.code, a.severity, a.time.toISOString()])).toEqual([
+      ['UC1', 'consumption_over_limit', AlertSeverity.CRITICAL, '2026-12-10T17:20:00.000Z'],
+      ['UC3', 'consumption_over_limit_monthly', AlertSeverity.CRITICAL, '2026-12-10T03:05:00.000Z'],
+      ['UC2', 'reverse_flow', AlertSeverity.INFO, '2026-12-10T06:10:00.000Z'],
+    ]);
+    expect(out[0].message).toBe('Consumo diário acima do limite (consumo 20 m³, limite 5 m³, excedente 15 m³)');
+    expect(out[2].message).toContain('0,05 m³');
+  });
+
+  it('interpreta o health check (ok, degradado e 503)', () => {
+    const deps = (db: string, platform = 'up') => ({
+      platform: platform === 'up' ? { status: 'up' } : { status: 'down', error: 'HTTP 502' },
+      mqttBroker: { status: 'up' },
+      database: db === 'up' ? { status: 'up' } : { status: 'down', error: 'ECONNREFUSED' },
+      messageQueue: { status: 'up' },
+    });
+    expect(mapHealth({ service: { status: 'ok' }, dependencies: deps('up') }, s).status).toBe('ok');
+    const degraded = mapHealth({ service: { status: 'degraded' }, dependencies: deps('up', 'down') }, s);
+    expect(degraded).toMatchObject({ status: 'degraded', message: 'Com falha: Plataforma (HTTP 502)' });
+    expect(degraded.services).toHaveLength(4);
+    expect(mapHealth({ service: { status: 'degraded' }, dependencies: deps('down') }, s, 503).status).toBe('down');
+  });
+
+  it('lê a mensagem MQTT de leitura em tempo real', () => {
+    const msg = {
+      data: '2026-08-17',
+      hora: '10:17:42',
+      leituras: {
+        D22D0012766D: { cliente: 'Ponto da Empada', numero_serie: ' 251802SPC003288', unidade_consumidora: '3000014882', bateria: 85, totalizador: 2963.991 },
+        F21I0000957D: { cliente: 'Outro Cliente', numero_serie: '251802SPC003288', unidade_consumidora: '3000015038', bateria: 85, totalizador: 1234.567 },
+      },
+    };
+    const { devices, readings } = mapMqttMessage(msg, TZ);
+    expect(devices[0]).toMatchObject({ externalId: '3000014882', name: 'Ponto da Empada', metadata: { meterSerial: 'D22D0012766D', deviceSerial: '251802SPC003288' } });
+    expect(readings.filter((r) => r.metric === Metrics.VOLUME).map((r) => [r.externalDeviceId, r.value, r.time.toISOString()])).toEqual([
+      ['3000014882', 2963.991, '2026-08-17T13:17:42.000Z'],
+      ['3000015038', 1234.567, '2026-08-17T13:17:42.000Z'],
+    ]);
+    expect(readings.find((r) => r.metric === Metrics.BATTERY)?.value).toBe(85);
+    const now = new Date('2026-12-10T12:00:00Z');
+    expect(mapMqttMessage({ data: '', hora: '', leituras: msg.leituras }, TZ, now).readings[0].time).toEqual(now);
   });
 
   it('gera os dias locais do período', () => {
     expect(localDays(new Date('2026-11-29T12:00:00Z'), new Date('2026-12-01T12:00:00Z'), TZ)).toEqual(['2026-11-29', '2026-11-30', '2026-12-01']);
     expect(localDays(new Date('2026-12-09T02:00:00Z'), new Date('2026-12-09T12:00:00Z'), TZ)).toEqual(['2026-12-08', '2026-12-09']);
   });
+
+  it('junta dados da mesma unidade vindos de respostas diferentes', () => {
+    const out = mergeDevices([
+      { externalId: 'UC-1', name: 'Apto 11', location: { site: 'Cond. A' }, metadata: { deviceSerial: 'D1' } },
+      { externalId: 'UC-1', name: 'UC-1', metadata: { provider: 'spc-manager' } },
+    ]);
+    expect(out).toEqual([{ externalId: 'UC-1', name: 'Apto 11', location: { site: 'Cond. A' }, metadata: { deviceSerial: 'D1', provider: 'spc-manager' } }]);
+  });
 });
 
 describe('SPC Manager: coleta (servidor simulado)', () => {
   let server: Server;
   let baseUrl = '';
-  const requests: { method: string; url: string; auth?: string }[] = [];
+  const requests: { method: string; url: string; key?: string; body: any }[] = [];
   let mode: 'ok' | 'throttle' = 'ok';
 
   beforeAll(async () => {
     server = createServer((req: IncomingMessage, res) => {
-      requests.push({ method: req.method!, url: req.url!, auth: req.headers.authorization });
-      if (mode === 'throttle') {
-        res.writeHead(429, { 'retry-after': '120' }).end();
-        return;
-      }
-      const url = new URL(req.url!, 'http://x');
-      const date = url.searchParams.get('date');
-      res.setHeader('content-type', 'application/json');
-      if (url.pathname === '/health') return res.end(JSON.stringify({ status: 'UP' }));
-      if (url.pathname === '/readings/hourly')
-        return res.end(JSON.stringify({ data: [{ unitId: 'UC-1', plantName: 'Planta A', readings: [{ hour: 1, consumption: 0.1, totalizer: 10 }] }] }));
-      if (url.pathname === '/readings/latest')
-        return res.end(JSON.stringify({ data: [{ unitId: 'UC-1', unitName: 'Apto 1', timestamp: `${date}T09:15:00-03:00`, totalizer: 10.4 }] }));
-      if (url.pathname === '/alarms') return res.end(JSON.stringify({ data: [{ unitId: 'UC-1', type: 'REVERSE_FLOW' }] }));
-      res.writeHead(404).end();
+      let raw = '';
+      req.on('data', (c) => (raw += c));
+      req.on('end', () => {
+        const body = raw ? JSON.parse(raw) : null;
+        requests.push({ method: req.method!, url: req.url!, key: req.headers['x-api-key'] as string, body });
+        if (mode === 'throttle') return res.writeHead(429, { 'retry-after': '120' }).end();
+        const date = body?.Parametro?.DataMedicao;
+        res.setHeader('content-type', 'application/json');
+        if (req.url === '/external-integration/health/live') return res.end(JSON.stringify({ service: { status: 'ok' }, dependencies: { database: { status: 'up' } } }));
+        if (req.url === '/external-integration/api/v1/measurement') return res.end(JSON.stringify(detail(date)));
+        if (req.url === '/external-integration/api/v1/measurement-detail') return res.end(JSON.stringify(detail(date)));
+        if (req.url === '/external-integration/api/v1/alarms') return res.end(JSON.stringify(alarms(date)));
+        res.writeHead(404).end();
+      });
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/external-integration/api/v1`;
   });
   afterAll(() => new Promise<void>((r) => server.close(() => r())));
 
   const ctx = (settings: Record<string, unknown> = {}): ProviderContext => ({
     connection: { id: 'c1' } as ProviderContext['connection'],
     credentials: { apiToken: 'segredo' },
-    settings: { baseUrl, limits: { minRequestIntervalMs: 0 }, filters: { plants: ['P1', 'P2'] }, ...settings },
+    settings: { baseUrl, limits: { minRequestIntervalMs: 0 }, ...settings },
   });
 
-  it('coleta saúde, leituras e alarmes só com GET, filtrando por planta', async () => {
+  it('consulta só as rotas de consulta, com o corpo Parametro', async () => {
     mode = 'ok';
     requests.length = 0;
     const r = await new TimAdapter().collect(ctx(), { since: null, lastSyncAt: null });
-    expect(requests.every((x) => x.method === 'GET' && x.auth === 'Bearer segredo')).toBe(true);
-    expect(requests.filter((x) => x.url.startsWith('/readings/hourly')).every((x) => /plantId=P1(%2C|,)P2/.test(x.url))).toBe(true);
+    expect(requests.every((x) => x.key === 'segredo')).toBe(true);
+    expect(requests[0]).toMatchObject({ method: 'GET', url: '/external-integration/health/live' });
+    const data = requests.slice(1);
+    expect(data.every((x) => x.method === 'POST')).toBe(true);
+    expect(new Set(data.map((x) => x.url))).toEqual(new Set(['/external-integration/api/v1/measurement-detail', '/external-integration/api/v1/alarms']));
+    expect(data[0].body).toEqual({ Parametro: { DataMedicao: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) } });
     expect(r.health?.status).toBe('ok');
-    expect(r.readings.some((x) => x.metric === Metrics.VOLUME && x.value === 10.4)).toBe(true);
-    expect(r.alarms[0]).toMatchObject({ code: 'reverse_flow', severity: 'critical' });
-    expect(r.devices.find((d) => d.name === 'Apto 1')).toBeTruthy();
+    expect(r.devices).toHaveLength(3);
+    expect(r.alarms.some((a) => a.code === 'reverse_flow')).toBe(true);
+  });
+
+  it('com poucas unidades no filtro, consulta por CodInstalacao', async () => {
+    mode = 'ok';
+    requests.length = 0;
+    const r = await new TimAdapter().collect(ctx({ filters: { units: ['UC1'] }, limits: { minRequestIntervalMs: 0, backfillDays: 0 } }), { since: null, lastSyncAt: null });
+    expect(requests.slice(1).map((x) => x.body.Parametro.CodInstalacao)).toEqual(['UC1', 'UC1']);
+    expect(new Set(r.readings.map((x) => x.externalDeviceId))).toEqual(new Set(['UC1']));
   });
 
   it('respeita o teto de chamadas por coleta', async () => {
     mode = 'ok';
     requests.length = 0;
-    const r = await new TimAdapter().collect(ctx({ limits: { minRequestIntervalMs: 0, maxRequestsPerRun: 2 } }), { since: null, lastSyncAt: null });
-    expect(requests).toHaveLength(2);
+    const r = await new TimAdapter().collect(ctx({ limits: { minRequestIntervalMs: 0, maxRequestsPerRun: 1 } }), { since: null, lastSyncAt: null });
+    expect(requests).toHaveLength(1);
     expect(r.warnings?.length).toBeGreaterThan(0);
+  });
+
+  it('testa a conexão com a leitura consolidada', async () => {
+    mode = 'ok';
+    requests.length = 0;
+    await new TimAdapter().testConnection(ctx());
+    expect(requests.map((x) => [x.method, x.url])).toEqual([['POST', '/external-integration/api/v1/measurement']]);
   });
 
   it('adia a coleta quando a API pede para esperar (429)', async () => {
@@ -130,16 +199,5 @@ describe('SPC Manager: coleta (servidor simulado)', () => {
 
   it('exige chave cadastrada', async () => {
     await expect(new TimAdapter().collect({ ...ctx(), credentials: {} }, { since: null, lastSyncAt: null })).rejects.toThrow(/chave/);
-  });
-});
-
-describe('SPC Manager: unidades repetidas', () => {
-  it('junta nome e planta vindos de respostas diferentes', async () => {
-    const { mergeDevices } = await import('../tim.adapter.js');
-    const out = mergeDevices([
-      { externalId: 'UC-1', name: 'Apto 11', location: { site: 'Cond. A' }, metadata: { plantId: 'P1' } },
-      { externalId: 'UC-1', name: 'UC-1', metadata: { provider: 'spc-manager' } },
-    ]);
-    expect(out).toEqual([{ externalId: 'UC-1', name: 'Apto 11', location: { site: 'Cond. A' }, metadata: { plantId: 'P1', provider: 'spc-manager' } }]);
   });
 });

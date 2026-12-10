@@ -89,7 +89,10 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
   private connect(conn: ProviderConnection, cfg: MqttSettings): void {
     const c = conn.credentials ?? {};
     const client = mqtt.connect(cfg.url, {
-      clientId: cfg.clientId ?? `sigmapi-${conn.id.slice(0, 8)}-${Math.random().toString(16).slice(2, 8)}`,
+      clientId:
+        cfg.clientId ??
+        (cfg.clientIdFromUsername && c.mqttUsername ? c.mqttUsername : undefined) ??
+        `sigmapi-${conn.id.slice(0, 8)}-${Math.random().toString(16).slice(2, 8)}`,
       username: c.mqttUsername,
       password: c.mqttPassword,
       ca: c.mqttCa,

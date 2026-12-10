@@ -41,6 +41,8 @@ export interface MqttSettings {
   url: string;
   topics: string[];
   clientId?: string;
+  /** O broker exige clientId igual ao usuário (ex.: SPC Manager). */
+  clientIdFromUsername?: boolean;
   qos?: 0 | 1 | 2;
   /** Ajustes do mapeamento só para as mensagens MQTT. */
   fieldMap?: Partial<FieldMap>;

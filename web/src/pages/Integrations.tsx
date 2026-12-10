@@ -241,14 +241,14 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
   });
   const isTim = (conn.providerCode ?? providerCode) === 'tim';
   const [tim, setTim] = useState({
-    plants: ((settings0.filters?.plants ?? []) as string[]).join(', '),
     units: ((settings0.filters?.units ?? []) as string[]).join(', '),
     pollIntervalMinutes: String(settings0.limits?.pollIntervalMinutes ?? ''),
     reverse_flow: String(settings0.alarmSeverity?.reverse_flow ?? 'critical'),
     consumption_over_limit: String(settings0.alarmSeverity?.consumption_over_limit ?? 'warning'),
     other: String(settings0.alarmSeverity?.other ?? 'warning'),
   });
-  const ADVANCED_KEYS = ['endpoints', 'params', 'auth', 'fields', 'metrics', 'alarmTypes', 'timezone'];
+  const ADVANCED_KEYS = ['endpoints', 'method', 'request', 'auth', 'fields', 'unitMetrics', 'alarmCodes', 'timezone'];
+  const SPC_MQTT = { url: 'mqtts://spc-api.nouvenn.com:8883', topics: ['spc/integration/custom/consumption'], clientIdFromUsername: true, qos: 1 };
   const [advanced, setAdvanced] = useState(() => {
     const picked = Object.fromEntries(Object.entries(settings0).filter(([k]) => ADVANCED_KEYS.includes(k)));
     return Object.keys(picked).length ? JSON.stringify(picked, null, 2) : '';
@@ -285,7 +285,7 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
     } else delete settings.mqtt;
     if (isTim) {
       const list = (v: string) => v.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean);
-      settings.filters = { plants: list(tim.plants), units: list(tim.units) };
+      settings.filters = { units: list(tim.units) };
       const limits = { ...(settings0.limits ?? {}) };
       if (tim.pollIntervalMinutes) limits.pollIntervalMinutes = Math.max(5, Number(tim.pollIntervalMinutes));
       else delete limits.pollIntervalMinutes;
@@ -294,7 +294,8 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
       for (const k of ADVANCED_KEYS) delete settings[k];
       if (advanced.trim()) Object.assign(settings, JSON.parse(advanced));
       delete settings.batch;
-      delete settings.mqtt;
+      if (useMqtt) settings.mqtt = { ...SPC_MQTT, ...(settings0.mqtt ?? {}) };
+      else delete settings.mqtt;
     }
     return {
       ...(conn.id ? {} : { providerCode }),
@@ -372,22 +373,28 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
         <>
           <Section title="SPC Manager (TIM): acesso à API" on>
             <p className="mb-3 text-xs text-ink-2">
-              Gere a credencial na própria plataforma SPC Manager e cole aqui. O SigmaPi só faz consultas (leitura), com intervalo mínimo entre coletas, porque os dados são de produção. Se a credencial for revogada lá, a coleta para e o erro aparece nesta tela.
+              Crie a chave em Administração → Integrações na SPC Manager e cole aqui. A planta, o bloco ou a instalação que o SigmaPi enxerga são os do escopo escolhido ao criar a chave. O SigmaPi só faz consultas, com intervalo mínimo entre coletas, porque os dados são de produção. Se a chave for revogada lá, a coleta para e o erro aparece nesta tela.
             </p>
             <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
               {secret('apiToken', 'Chave da API (SPC Manager)')}
               <Field label="URL base da API" hint="Deixe em branco para usar o endereço padrão.">
-                <input className="input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://spc.nouvenn.com/api" />
+                <input className="input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://spc-api.nouvenn.com/external-integration/api/v1" />
               </Field>
-              <Field label="Plantas (filtro)" hint="IDs separados por vírgula. Em branco = todas.">
-                <input className="input" value={tim.plants} onChange={(e) => setTim((t) => ({ ...t, plants: e.target.value }))} />
-              </Field>
-              <Field label="Unidades consumidoras (filtro)" hint="IDs separados por vírgula. Em branco = todas.">
+              <Field label="Unidades consumidoras (filtro)" hint="Códigos (CodInstalacao) separados por vírgula. Em branco = todas do escopo da chave.">
                 <input className="input" value={tim.units} onChange={(e) => setTim((t) => ({ ...t, units: e.target.value }))} />
               </Field>
-              <Field label="Intervalo entre coletas (minutos)" hint="Padrão 15. Mínimo 5.">
+              <Field label="Intervalo entre consultas à API (minutos)" hint="Padrão 15. Com o MQTT ligado, 60 já basta.">
                 <input className="input" type="number" min={5} value={tim.pollIntervalMinutes} placeholder="15" onChange={(e) => setTim((t) => ({ ...t, pollIntervalMinutes: e.target.value }))} />
               </Field>
+            </div>
+          </Section>
+          <Section title="Tempo real: MQTT da SPC Manager" on={useMqtt} setOn={setUseMqtt}>
+            <p className="mb-3 text-xs text-ink-2">
+              A SPC Manager publica cada leitura no momento em que ela chega. Crie as credenciais em Administração → Integrações → aba Integração customizada e cole o usuário e a senha. Broker, porta 8883 com TLS e tópico já vêm preenchidos. Cada cliente só pode ter uma integração MQTT. A API continua sendo consultada para alarmes, saúde e para completar o que o MQTT não trouxer.
+            </p>
+            <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+              {secret('mqttUsername', 'Usuário MQTT (username)')}
+              {secret('mqttPassword', 'Senha MQTT (password)')}
             </div>
           </Section>
           <Section title="Criticidade dos alarmes da SPC Manager" on>
@@ -396,7 +403,7 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
               {(
                 [
                   ['reverse_flow', 'Fluxo reverso'],
-                  ['consumption_over_limit', 'Consumo acima do limite'],
+                  ['consumption_over_limit', 'Consumo acima do limite (diário ou mensal)'],
                   ['other', 'Outros alarmes'],
                 ] as const
               ).map(([k, label]) => (
@@ -412,12 +419,12 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
           </Section>
           <Section title="Ajustes avançados do formato da API" on={false} defaultOpen={!!advanced}>
             <p className="mb-2 text-xs text-ink-2">
-              Só se a resposta da SPC Manager vier num formato diferente do esperado: caminhos (endpoints), nomes dos parâmetros (params), autenticação (auth) e nomes dos campos (fields). Em branco usa o padrão.
+              Só se a SPC Manager mudar o formato da API: caminhos (endpoints), corpo da consulta (request), autenticação (auth) e nomes dos campos (fields). Em branco usa o padrão da documentação.
             </p>
             <textarea
               className="input h-40 font-mono text-xs"
               value={advanced}
-              placeholder={'{\n  "endpoints": { "hourly": "/v1/readings/hourly" },\n  "auth": { "header": "x-api-key", "scheme": "" }\n}'}
+              placeholder={'{\n  "endpoints": { "detail": "/measurement-detail" },\n  "auth": { "header": "X-Api-Key", "scheme": "" }\n}'}
               onChange={(e) => setAdvanced(e.target.value)}
             />
             {advancedError && <div className="mb-3 mt-1 text-xs text-critical">{advancedError}</div>}

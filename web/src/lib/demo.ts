@@ -35,7 +35,7 @@ function noise(a: number, b: number) {
 // ---------------------------------------------------------------- cadastro
 const connections: Connection[] = [
   { id: uid(1), providerCode: 'grouplink', name: 'GroupLink · Condomínios SP', enabled: true, settings: { batch: { driver: 's3', bucket: 'sigmapi-grouplink', region: 'sa-east-1' }, mqtt: { url: 'mqtts://broker.exemplo:8883', topics: ['grouplink/#'] } }, lastSyncAt: iso(Date.now() - 40_000), lastError: null, createdAt: iso(Date.now() - 40 * 24 * H) },
-  { id: uid(2), providerCode: 'tim', name: 'TIM · SPC Manager', enabled: true, settings: { filters: { plants: ['Planta Centro'], units: [] }, limits: { pollIntervalMinutes: 15 } }, lastSyncAt: iso(Date.now() - 70_000), lastError: null, createdAt: iso(Date.now() - 20 * 24 * H), nextSyncAt: iso(Date.now() + 14 * 60_000), health: { status: 'ok', checkedAt: iso(Date.now() - 70_000), services: [{ name: 'API', status: 'ok' }, { name: 'Coleta de pulsos', status: 'ok' }] } },
+  { id: uid(2), providerCode: 'tim', name: 'TIM · SPC Manager', enabled: true, settings: { filters: { units: [] }, limits: { pollIntervalMinutes: 60 }, mqtt: { url: 'mqtts://spc-api.nouvenn.com:8883', topics: ['spc/integration/custom/consumption'], clientIdFromUsername: true } }, lastSyncAt: iso(Date.now() - 70_000), lastError: null, createdAt: iso(Date.now() - 20 * 24 * H), nextSyncAt: iso(Date.now() + 14 * 60_000), health: { status: 'ok', checkedAt: iso(Date.now() - 70_000), services: [{ name: 'Plataforma', status: 'ok' }, { name: 'Broker MQTT', status: 'ok' }, { name: 'Banco de dados', status: 'ok' }, { name: 'Fila de mensagens', status: 'ok' }] } },
   { id: uid(3), providerCode: 'metam', name: 'Metam · Industrial', enabled: true, settings: {}, lastSyncAt: iso(Date.now() - 9 * 60_000), lastError: 'Tempo de resposta acima de 30 s na última coleta', createdAt: iso(Date.now() - 6 * 24 * H) },
 ];
 
@@ -655,7 +655,7 @@ on('POST', '/admin/connections', (_m, _q, b) => add(connections, { id: uid(Date.
 on('PATCH', '/admin/connections/:id', (m, _q, b) => Object.assign(connections.find((x) => x.id === m[1]) ?? notFound(), { name: b.name ?? undefined, enabled: b.enabled ?? true, ...(b.settings ? { settings: b.settings } : {}) }));
 on('POST', '/admin/connections/:id/health', (m) => {
   const c = connections.find((x) => x.id === m[1]) ?? notFound();
-  c.health = { status: 'ok', checkedAt: iso(Date.now()), services: [{ name: 'API', status: 'ok' }, { name: 'Coleta de pulsos', status: 'ok' }] };
+  c.health = { status: 'ok', checkedAt: iso(Date.now()), services: [{ name: 'Plataforma', status: 'ok' }, { name: 'Broker MQTT', status: 'ok' }, { name: 'Banco de dados', status: 'ok' }, { name: 'Fila de mensagens', status: 'ok' }] };
   return c.health;
 });
 on('DELETE', '/admin/connections/:id', (m) => void remove(connections, m[1]));
@@ -667,7 +667,7 @@ on('POST', '/admin/connections/:id/sync', (m) => {
   return { devices: devices.filter((d) => d.connectionId === c.id).length, readings: 42, alarms: c.providerCode === 'tim' ? 1 : 0 };
 });
 
-on('GET', '/admin/mqtt/status', () => [{ connectionId: uid(1), connected: true }]);
+on('GET', '/admin/mqtt/status', () => [{ connectionId: uid(1), connected: true }, { connectionId: uid(2), connected: true }]);
 on('POST', '/admin/connections/:id/batch/import', (m) => ({ connectionId: m[1], filesFound: 2, filesProcessed: 2, readingsInserted: 1248, alarms: 1, errors: [] }));
 on('GET', '/admin/connections/:id/batch/files', () => [
   { id: uid(950), fileKey: 'grouplink/leituras/2026-12-09T13-00.parquet', kind: 'readings', rows: 1248, readingsInserted: 1248, alarms: 1, error: null, processedAt: iso(Date.now() - 50 * 60_000) },

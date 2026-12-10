@@ -1,5 +1,5 @@
-import { DeviceKind } from '../../../../common/enums.js';
-import { parseFlexibleDate, zonedToUtc } from '../../../../common/utils/dates.js';
+import { DeviceKind, Metrics } from '../../../../common/enums.js';
+import { zonedToUtc } from '../../../../common/utils/dates.js';
 import {
   NormalizedAlarm,
   NormalizedDevice,
@@ -8,37 +8,15 @@ import {
   ProviderHealthStatus,
 } from '../../provider-adapter.interface.js';
 import { getPath } from '../payload-mapper.js';
-import { FieldPath, SpcAlarmKind, SpcSettings } from './spc-settings.js';
+import { SpcAlarmKind, SpcSettings } from './spc-settings.js';
 
 type Rec = Record<string, unknown>;
 
-const candidates = (f: FieldPath): string[] => (Array.isArray(f) ? f : [f]);
-
-/** Primeiro valor presente entre os nomes candidatos. */
-export function pick(rec: unknown, f: FieldPath): unknown {
-  for (const path of candidates(f)) {
-    if (!path) continue;
-    const v = getPath(rec, path);
-    if (v !== undefined && v !== null && v !== '') return v;
-  }
-  return undefined;
-}
-
-/** Extrai a lista de registros da resposta. */
-export function extractList(payload: unknown, f: FieldPath): Rec[] {
-  for (const path of candidates(f)) {
-    const v = path ? getPath(payload, path) : payload;
-    if (Array.isArray(v)) return v.filter((x): x is Rec => !!x && typeof x === 'object');
-  }
-  if (payload && typeof payload === 'object' && !Array.isArray(payload)) return [payload as Rec];
-  return [];
-}
-
-function toNumber(v: unknown): number | null {
+/** Números da SPC Manager vêm como texto ("10.00"); aceita também "1.234,56". */
+export function toNumber(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v === 'string' && v.trim() !== '') {
     const s = v.trim();
-    // "1.234,56" (pt-BR) ou "1234.56"
     const normalized = /,\d+$/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s;
     const n = Number(normalized);
     return Number.isFinite(n) ? n : null;
@@ -46,179 +24,136 @@ function toNumber(v: unknown): number | null {
   return null;
 }
 
-/** Remove acentos, espaços e caixa: "Consumo acima do limite" -> "consumo_acima_do_limite". */
-export function normalizeKey(v: unknown): string {
-  return String(v ?? '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_|_$/g, '');
+/** "UTC-3" -> -180 (minutos). "UTC+05:30" -> 330. Sem região reconhecível: null. */
+export function parseRegion(region: unknown): number | null {
+  const r = String(region ?? '').trim();
+  if (/^(UTC|GMT)$/i.test(r)) return 0;
+  const m = r.match(/^(?:UTC|GMT)\s*([+-])(\d{1,2})(?::?(\d{2}))?$/i);
+  if (!m) return null;
+  const mins = Number(m[2]) * 60 + Number(m[3] ?? 0);
+  return m[1] === '-' ? -mins : mins;
 }
 
-function unitIdOf(rec: Rec, s: SpcSettings, parent?: Rec, excludeBareId = false): string | null {
-  const fields = excludeBareId ? candidates(s.fields.unitId).filter((f) => f !== 'id') : s.fields.unitId;
-  const id = pick(rec, fields) ?? (parent ? pick(parent, fields) : undefined);
-  return id === undefined ? null : String(id);
+/** "AAAA-MM-DD" + "HH:MM" no fuso da resposta. */
+export function spcTime(date: unknown, hour: unknown, offsetMin: number | null, tz: string): Date | null {
+  const d = String(date ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!d) return null;
+  const h = String(hour ?? '00:00').match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  const [hh, mi, ss] = h ? [+h[1], +h[2], +(h[3] ?? 0)] : [0, 0, 0];
+  if (offsetMin !== null) return new Date(Date.UTC(+d[1], +d[2] - 1, +d[3], hh, mi, ss) - offsetMin * 60_000);
+  return zonedToUtc(+d[1], +d[2], +d[3], hh, mi, ss, tz);
 }
 
-/** Dispositivo (unidade consumidora) a partir de um registro qualquer da SPC Manager. */
-export function deviceFromRecord(rec: Rec, s: SpcSettings): NormalizedDevice | null {
-  const id = unitIdOf(rec, s);
-  if (!id) return null;
-  const plantId = pick(rec, s.fields.plantId);
-  const plantName = pick(rec, s.fields.plantName);
-  const lat = toNumber(pick(rec, s.fields.latitude));
-  const lng = toNumber(pick(rec, s.fields.longitude));
-  const address = pick(rec, s.fields.address);
-  const name = pick(rec, s.fields.unitName);
-  const site = plantName ?? plantId;
-  return {
-    externalId: id,
-    name: name !== undefined && typeof name !== 'object' ? String(name) : id,
-    kind: DeviceKind.METER,
-    location:
-      lat !== null || lng !== null || address || site
-        ? {
-            latitude: lat ?? undefined,
-            longitude: lng ?? undefined,
-            address: address ? String(address) : undefined,
-            site: site !== undefined ? String(site) : undefined,
-          }
-        : undefined,
-    metadata: {
-      provider: 'spc-manager',
-      ...(plantId !== undefined ? { plantId: String(plantId) } : {}),
-      ...(plantName !== undefined ? { plantName: String(plantName) } : {}),
-    },
-  };
+const str = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : String(v));
+
+function listOf(payload: unknown, path: string): Rec[] {
+  const v = path ? getPath(payload, path) : payload;
+  return Array.isArray(v) ? v.filter((x): x is Rec => !!x && typeof x === 'object') : [];
 }
 
-export function mapUnits(payload: unknown, s: SpcSettings): NormalizedDevice[] {
-  return extractList(payload, s.fields.list)
-    .map((r) => deviceFromRecord(r, s))
-    .filter((d): d is NormalizedDevice => d !== null);
+export interface MeasurementResult {
+  devices: NormalizedDevice[];
+  readings: NormalizedReading[];
+  /** Linhas com "0" (dia sem telemetria), ignoradas. */
+  skipped: number;
 }
 
-/** Instante da leitura: data/hora completa, ou hora (0-23) somada ao dia consultado. */
-function readingTime(rec: Rec, s: SpcSettings, tz: string, day: string | null, parent?: Rec): Date | null {
-  const hour = toNumber(pick(rec, s.fields.hour));
-  const rawTime = pick(rec, s.fields.time) ?? (hour === null && parent ? pick(parent, s.fields.time) : undefined);
-  if (hour !== null && hour >= 0 && hour <= 24) {
-    const base = typeof rawTime === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawTime) ? rawTime : day;
-    if (base) {
-      const [y, m, d] = base.split('-').map(Number);
-      return zonedToUtc(y, m, d, hour, 0, 0, tz);
+/**
+ * Resposta de `measurement-detail`: uma linha por medição do dia, com o totalizador
+ * (`LeituraMecanico`). Vira a métrica `volume` (m³) ou `energy` (kWh). A leitura consolidada
+ * do dia é a mais recente de cada unidade, por isso não precisa de outra chamada.
+ */
+export function mapMeasurements(payload: unknown, s: SpcSettings, tz: string, onlyUnits: string[] = []): MeasurementResult {
+  const f = s.fields;
+  const offset = parseRegion(getPath(payload, f.region));
+  const only = new Set(onlyUnits);
+  const devices = new Map<string, NormalizedDevice>();
+  const readings: NormalizedReading[] = [];
+  let skipped = 0;
+  for (const rec of listOf(payload, f.list)) {
+    const unitId = str(getPath(rec, f.unitId));
+    if (!unitId || (only.size && !only.has(unitId))) continue;
+    const unitLabel = str(getPath(rec, f.unit));
+    devices.set(unitId, {
+      externalId: unitId,
+      name: str(getPath(rec, f.unitName)) ?? unitId,
+      kind: DeviceKind.METER,
+      metadata: {
+        provider: 'spc-manager',
+        deviceSerial: str(getPath(rec, f.deviceSerial)) ?? null,
+        meterSerial: str(getPath(rec, f.meterSerial)) ?? null,
+        ...(unitLabel ? { measurementUnit: unitLabel } : {}),
+      },
+    });
+    const value = toNumber(getPath(rec, f.reading));
+    const time = spcTime(getPath(rec, f.date), getPath(rec, f.hour), offset, tz);
+    // Em dia sem telemetria a SPC Manager devolve "0" às 00:00: não é leitura real.
+    if (value === null || value === 0 || !time) {
+      skipped++;
+      continue;
     }
-  }
-  if (typeof rawTime === 'string' && /^\d{1,2}:\d{2}(:\d{2})?$/.test(rawTime) && day) {
-    const [h, mi, se] = rawTime.split(':').map(Number);
-    const [y, m, d] = day.split('-').map(Number);
-    return zonedToUtc(y, m, d, h, mi, se ?? 0, tz);
-  }
-  return parseFlexibleDate(rawTime, tz);
-}
-
-function readingsFromRecord(rec: Rec, s: SpcSettings, tz: string, day: string | null, parent?: Rec): NormalizedReading[] {
-  // Numa leitura aninhada, a unidade vem do registro pai ("id" do filho seria o da leitura).
-  const unitId = parent ? (unitIdOf(parent, s) ?? unitIdOf(rec, s, undefined, true)) : unitIdOf(rec, s);
-  const time = readingTime(rec, s, tz, day, parent);
-  if (!unitId || !time) return [];
-  const declaredUnit = pick(rec, s.fields.unit);
-  const out: NormalizedReading[] = [];
-  const seen = new Set<string>();
-  for (const [field, metric] of Object.entries(s.metrics)) {
-    if (seen.has(metric)) continue; // o primeiro campo encontrado define a métrica
-    const value = toNumber(getPath(rec, field));
-    if (value === null) continue;
-    seen.add(metric);
-    out.push({
+    const metric = s.unitMetrics[(unitLabel ?? '').toLowerCase()] ?? Metrics.VOLUME;
+    readings.push({
       externalDeviceId: unitId,
       time,
       metric,
       value,
-      unit: declaredUnit !== undefined ? String(declaredUnit) : (s.metricUnits[metric] ?? null),
+      unit: unitLabel === 'm3' ? 'm³' : (unitLabel ?? null),
       raw: rec,
     });
   }
-  return out;
+  return { devices: [...devices.values()], readings, skipped };
 }
 
-/**
- * Leituras (mais recente do dia ou horárias). Aceita registros "planos"
- * ({ unitId, timestamp, totalizer }) ou agrupados por unidade ({ unitId, readings: [...] }).
- */
-export function mapReadings(payload: unknown, s: SpcSettings, tz: string, day: string | null): {
-  devices: NormalizedDevice[];
-  readings: NormalizedReading[];
-} {
-  const devices: NormalizedDevice[] = [];
-  const readings: NormalizedReading[] = [];
-  for (const rec of extractList(payload, s.fields.list)) {
-    const dev = deviceFromRecord(rec, s);
-    if (dev) devices.push(dev);
-    const nested = pick(rec, s.fields.nestedReadings);
-    if (Array.isArray(nested)) {
-      for (const child of nested) {
-        if (child && typeof child === 'object') readings.push(...readingsFromRecord(child as Rec, s, tz, day, rec));
-      }
-    } else {
-      readings.push(...readingsFromRecord(rec, s, tz, day));
-    }
-  }
-  return { devices, readings };
-}
-
-export function classifyAlarm(type: unknown, s: SpcSettings): SpcAlarmKind {
-  const key = normalizeKey(type);
-  if (!key) return 'other';
-  for (const [name, kind] of Object.entries(s.alarmTypes)) {
-    if (normalizeKey(name) === key) return kind;
-  }
-  if (/revers|ccw|contra_?fluxo|retorno/.test(key)) return 'reverse_flow';
-  if (/limit|limite|excess|acima|exceed/.test(key)) return 'consumption_over_limit';
-  return 'other';
-}
-
-const ALARM_LABEL: Record<SpcAlarmKind, string> = {
-  consumption_over_limit: 'Consumo do dia acima do limite definido na SPC Manager',
-  reverse_flow: 'Fluxo reverso detectado (pulsos no sentido contrário)',
+const KIND_LABEL: Record<SpcAlarmKind, string> = {
+  consumption_over_limit: 'Consumo acima do limite',
+  reverse_flow: 'Fluxo reverso detectado',
   other: 'Alarme da SPC Manager',
 };
 
-export function mapAlarms(payload: unknown, s: SpcSettings, tz: string, day: string | null): NormalizedAlarm[] {
+/** Resposta de `alarms`: listas LimiteConsumo e FluxoReverso. */
+export function mapAlarms(payload: unknown, s: SpcSettings, tz: string, onlyUnits: string[] = []): NormalizedAlarm[] {
+  const f = s.fields;
+  const offset = parseRegion(getPath(payload, f.region));
+  const only = new Set(onlyUnits);
   const out: NormalizedAlarm[] = [];
-  for (const rec of extractList(payload, s.fields.list)) {
-    // Num alarme, "id" é o do alarme, não o da unidade.
-    const unitId = unitIdOf(rec, s, undefined, true);
-    if (!unitId) continue;
-    const typeRaw = pick(rec, s.fields.alarmType);
-    const kind = classifyAlarm(typeRaw, s);
-    let time = parseFlexibleDate(pick(rec, s.fields.alarmTime), tz);
-    if (!time && day) {
-      const [y, m, d] = day.split('-').map(Number);
-      time = zonedToUtc(y, m, d, 0, 0, 0, tz);
+  for (const [listName, kind] of Object.entries(f.alarmLists)) {
+    for (const rec of listOf(payload, listName)) {
+      const unitId = str(getPath(rec, f.unitId));
+      if (!unitId || (only.size && !only.has(unitId))) continue;
+      const time = spcTime(getPath(rec, f.date), getPath(rec, f.hour), offset, tz);
+      if (!time) continue;
+      const providerCode = str(getPath(rec, f.alarmCode));
+      const code = (providerCode && s.alarmCodes[providerCode]) || (kind === 'other' ? `spc_${(providerCode ?? 'alarme').toLowerCase()}` : kind);
+      const unit = str(getPath(rec, f.unit));
+      const u = unit === 'm3' ? 'm³' : (unit ?? '');
+      const fmt = (v: unknown) => {
+        const n = toNumber(v);
+        return n === null ? null : `${n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}${u ? ` ${u}` : ''}`;
+      };
+      let message = str(getPath(rec, f.alarmDescription)) ?? KIND_LABEL[kind];
+      const details: string[] = [];
+      if (kind === 'consumption_over_limit') {
+        const c = fmt(getPath(rec, f.consumption));
+        const l = fmt(getPath(rec, f.limit));
+        const e = fmt(getPath(rec, f.excess));
+        if (c) details.push(`consumo ${c}`);
+        if (l) details.push(`limite ${l}`);
+        if (e) details.push(`excedente ${e}`);
+      } else if (kind === 'reverse_flow') {
+        const v = fmt(getPath(rec, f.volume));
+        if (v) details.push(`volume no sentido contrário ${v}`);
+      }
+      if (details.length) message += ` (${details.join(', ')})`;
+      out.push({
+        externalDeviceId: unitId,
+        code: code.slice(0, 50),
+        severity: s.alarmSeverity[kind] ?? s.alarmSeverity.other,
+        message: message.slice(0, 1000),
+        time,
+        raw: rec,
+      });
     }
-    if (!time) continue;
-    const value = toNumber(pick(rec, s.fields.alarmValue));
-    const limit = toNumber(pick(rec, s.fields.alarmLimit));
-    const providerMsg = pick(rec, s.fields.alarmMessage);
-    let message = ALARM_LABEL[kind];
-    if (kind === 'other' && typeRaw !== undefined) message += `: ${String(typeRaw)}`;
-    if (kind === 'consumption_over_limit' && value !== null) {
-      message += ` (consumo ${value}${limit !== null ? `, limite ${limit}` : ''})`;
-    }
-    if (providerMsg && typeof providerMsg === 'string' && providerMsg !== message) message += `. ${providerMsg}`;
-    const alarmId = pick(rec, s.fields.alarmId);
-    out.push({
-      externalDeviceId: unitId,
-      code: kind === 'other' ? `spc_${normalizeKey(typeRaw).slice(0, 40) || 'alarme'}` : kind,
-      severity: s.alarmSeverity[kind] ?? s.alarmSeverity.other,
-      message: message.slice(0, 1000),
-      time,
-      raw: { ...rec, ...(alarmId !== undefined ? { _alarmId: String(alarmId) } : {}) },
-    });
   }
   return out;
 }
@@ -226,7 +161,11 @@ export function mapAlarms(payload: unknown, s: SpcSettings, tz: string, day: str
 export function parseHealthStatus(v: unknown): ProviderHealthStatus {
   if (v === true) return 'ok';
   if (v === false) return 'down';
-  const k = normalizeKey(v);
+  const k = String(v ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim();
   if (!k) return 'unknown';
   if (/^(ok|up|healthy|online|operational|operacional|pass|green|ativo|normal|available)$/.test(k)) return 'ok';
   if (/(degrad|warn|partial|instav|slow|lento|yellow|atencao)/.test(k)) return 'degraded';
@@ -234,41 +173,75 @@ export function parseHealthStatus(v: unknown): ProviderHealthStatus {
   return 'unknown';
 }
 
-const rank: Record<ProviderHealthStatus, number> = { ok: 0, unknown: 1, degraded: 2, down: 3 };
+const DEPENDENCY_LABEL: Record<string, string> = {
+  platform: 'Plataforma',
+  mqttBroker: 'Broker MQTT',
+  database: 'Banco de dados',
+  messageQueue: 'Fila de mensagens',
+};
 
-export function mapHealth(payload: unknown, s: SpcSettings, now = new Date()): ProviderHealth {
-  const status0 = parseHealthStatus(pick(payload, s.fields.healthStatus));
-  const rawServices = pick(payload, s.fields.healthServices);
-  let services: ProviderHealth['services'];
-  if (Array.isArray(rawServices)) {
-    services = rawServices
-      .filter((x): x is Rec => !!x && typeof x === 'object')
-      .map((x) => ({
-        name: String(pick(x, s.fields.serviceName) ?? 'serviço'),
-        status: parseHealthStatus(pick(x, s.fields.serviceStatus)),
-        message: (pick(x, s.fields.healthMessage) as string | undefined) ?? null,
-      }));
-  } else if (rawServices && typeof rawServices === 'object') {
-    // Formato { api: { status: "UP" }, banco: "UP" }
-    services = Object.entries(rawServices as Rec).map(([name, v]) => ({
-      name,
-      status: parseHealthStatus(v && typeof v === 'object' ? pick(v, s.fields.serviceStatus) : v),
-      message: v && typeof v === 'object' ? ((pick(v, s.fields.healthMessage) as string | undefined) ?? null) : null,
-    }));
+/**
+ * Health check da SPC Manager: { service: { status: ok|degraded }, dependencies: { platform,
+ * mqttBroker, database, messageQueue: { status: up|down, error? } } }. HTTP 503 = banco fora.
+ */
+export function mapHealth(payload: unknown, s: SpcSettings, httpStatus = 200, now = new Date()): ProviderHealth {
+  let status = parseHealthStatus(getPath(payload, s.fields.healthStatus));
+  const deps = getPath(payload, s.fields.healthDependencies);
+  const services: NonNullable<ProviderHealth['services']> = [];
+  if (deps && typeof deps === 'object' && !Array.isArray(deps)) {
+    for (const [name, v] of Object.entries(deps as Rec)) {
+      const st = parseHealthStatus(v && typeof v === 'object' ? (v as Rec).status : v);
+      const err = v && typeof v === 'object' ? (v as Rec).error : undefined;
+      services.push({ name: DEPENDENCY_LABEL[name] ?? name, status: st, message: typeof err === 'string' ? err : null });
+    }
   }
-  // Sem status geral: vale o pior status entre os serviços (ou "ok" se a API respondeu sem detalhes).
-  let status = status0;
-  if (services?.length) {
-    const worst = services.reduce<ProviderHealthStatus>((acc, x) => (rank[x.status] > rank[acc] ? x.status : acc), 'ok');
-    if (status === 'unknown' || rank[worst] > rank[status]) status = status === 'unknown' && worst === 'unknown' ? 'unknown' : worst;
-  } else if (status === 'unknown') {
-    status = 'ok';
+  const down = services.filter((x) => x.status === 'down');
+  if (httpStatus === 503) status = 'down';
+  else if (status === 'unknown') status = down.length ? 'degraded' : 'ok';
+  else if (status === 'ok' && down.length) status = 'degraded';
+  const message =
+    httpStatus === 503
+      ? 'Serviço de integração indisponível (banco de dados da SPC Manager fora do ar)'
+      : down.length
+        ? `Com falha: ${down.map((x) => x.name + (x.message ? ` (${x.message})` : '')).join(', ')}`
+        : null;
+  return { status, checkedAt: now.toISOString(), message, ...(services.length ? { services } : {}) };
+}
+
+/**
+ * Mensagem MQTT da SPC Manager (tópico spc/integration/custom/consumption), publicada a cada
+ * leitura nova de um dispositivo: { data, hora (BRT), leituras: { <série do medidor>: {
+ * cliente, numero_serie, unidade_consumidora, bateria, totalizador } } }.
+ * A unidade consumidora é o mesmo código (CodInstalacao) usado pela API.
+ */
+export function mapMqttMessage(payload: unknown, tz: string, receivedAt = new Date()): { devices: NormalizedDevice[]; readings: NormalizedReading[] } {
+  const devices: NormalizedDevice[] = [];
+  const readings: NormalizedReading[] = [];
+  if (!payload || typeof payload !== 'object') return { devices, readings };
+  const p = payload as Rec;
+  // Sem data/hora informadas pelo dispositivo, vale o momento em que a mensagem chegou.
+  const time = str(p.data) ? (spcTime(p.data, str(p.hora) ?? '00:00', null, tz) ?? receivedAt) : receivedAt;
+  const map = p.leituras;
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return { devices, readings };
+  for (const [meterSerial, v] of Object.entries(map as Rec)) {
+    if (!v || typeof v !== 'object') continue;
+    const r = v as Rec;
+    const unitId = str(r.unidade_consumidora)?.trim();
+    if (!unitId) continue;
+    devices.push({
+      externalId: unitId,
+      name: str(r.cliente)?.trim() ?? unitId,
+      kind: DeviceKind.METER,
+      metadata: { provider: 'spc-manager', meterSerial, deviceSerial: str(r.numero_serie)?.trim() ?? null },
+    });
+    const total = toNumber(r.totalizador);
+    if (total !== null && total !== 0) {
+      readings.push({ externalDeviceId: unitId, time, metric: Metrics.VOLUME, value: total, unit: null, raw: { ...r, meterSerial, source: 'mqtt' } });
+    }
+    const battery = toNumber(r.bateria);
+    if (battery !== null) {
+      readings.push({ externalDeviceId: unitId, time, metric: Metrics.BATTERY, value: battery, unit: '%', raw: { source: 'mqtt' } });
+    }
   }
-  const message = pick(payload, s.fields.healthMessage);
-  return {
-    status,
-    checkedAt: now.toISOString(),
-    message: typeof message === 'string' ? message : null,
-    ...(services?.length ? { services } : {}),
-  };
+  return { devices, readings };
 }

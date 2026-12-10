@@ -115,7 +115,16 @@ export class SyncService implements OnApplicationBootstrap {
       const backoffMs = interval ? Math.min(interval * 2 ** Math.min(failures, 8), 360) * 60_000 : 0;
       const nextSyncAt =
         err instanceof ProviderRateLimitError ? err.retryAt : backoffMs ? new Date(Date.now() + backoffMs) : null;
-      await this.providers.markSync(conn.id, { lastError: message.slice(0, 2000), failureCount: failures, nextSyncAt });
+      // Para provedores com saúde monitorada, a falha da consulta também aparece no quadro de saúde.
+      const health: ProviderHealth | undefined = adapter.collect
+        ? { status: err instanceof ProviderRateLimitError ? 'degraded' : 'down', checkedAt: new Date().toISOString(), message: message.slice(0, 500) }
+        : undefined;
+      await this.providers.markSync(conn.id, {
+        lastError: message.slice(0, 2000),
+        failureCount: failures,
+        nextSyncAt,
+        ...(health ? { health } : {}),
+      });
       throw err;
     } finally {
       this.running.delete(conn.id);
