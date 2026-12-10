@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
+import { BadGatewayException, Body, Controller, HttpException, Delete, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
 import { ManualReadingsBatchDto } from '../readings/dto/reading.dto.js';
@@ -57,13 +57,30 @@ export class ProvidersController {
   @Post('connections/:id/test')
   async test(@Param('id', ParseUUIDPipe) id: string) {
     const conn = await this.providers.loadWithSecrets(id);
-    await this.registry.get(conn.providerCode).testConnection(this.providers.buildContext(conn));
+    try {
+      await this.registry.get(conn.providerCode).testConnection(this.providers.buildContext(conn));
+    } catch (err) {
+      if (err instanceof HttpException) throw err;
+      throw new BadGatewayException(err instanceof Error ? err.message : String(err));
+    }
     return { ok: true };
   }
 
   @Post('connections/:id/sync')
-  syncNow(@Param('id', ParseUUIDPipe) id: string) {
-    return this.sync.syncById(id);
+  async syncNow(@Param('id', ParseUUIDPipe) id: string) {
+    try {
+      return await this.sync.syncById(id);
+    } catch (err) {
+      if (err instanceof HttpException) throw err;
+      // Falha do provedor (chave recusada, fora do ar...): mostra a causa em vez de "erro interno".
+      throw new BadGatewayException(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** Consulta agora o status de saúde do serviço do provedor (quando a API dele informa). */
+  @Post('connections/:id/health')
+  checkHealth(@Param('id', ParseUUIDPipe) id: string) {
+    return this.sync.checkHealth(id);
   }
 
   /** Integração Batch: busca agora os arquivos novos no bucket da conexão. */

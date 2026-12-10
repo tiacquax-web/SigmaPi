@@ -60,6 +60,35 @@ export interface NormalizedAlarm {
   raw?: Record<string, unknown>;
 }
 
+/** Situação do serviço do provedor (quando a API dele informa). */
+export type ProviderHealthStatus = 'ok' | 'degraded' | 'down' | 'unknown';
+
+export interface ProviderHealth {
+  status: ProviderHealthStatus;
+  checkedAt: string;
+  message?: string | null;
+  /** Serviços individuais informados pelo provedor (API, coleta, banco...). */
+  services?: { name: string; status: ProviderHealthStatus; message?: string | null }[];
+}
+
+export interface CollectCursor {
+  /** Leitura mais recente já recebida. */
+  since: Date | null;
+  /** Última coleta concluída. */
+  lastSyncAt: Date | null;
+}
+
+export interface CollectResult {
+  devices: NormalizedDevice[];
+  readings: NormalizedReading[];
+  alarms: NormalizedAlarm[];
+  health?: ProviderHealth;
+  /** Chamadas feitas à API do provedor nesta rodada. */
+  requests?: number;
+  /** Avisos que não impedem a coleta (ex.: limite de chamadas atingido, restante fica para depois). */
+  warnings?: string[];
+}
+
 export type BatchFileKind = 'readings' | 'inventory' | 'latest' | 'alarms' | 'ignored';
 
 export interface BatchParseResult {
@@ -88,6 +117,21 @@ export interface ProviderAdapter {
 
   /** Busca leituras novas desde `since` (null = carga inicial). */
   fetchReadings(ctx: ProviderContext, since: Date | null): Promise<NormalizedReading[]>;
+
+  /**
+   * Coleta completa numa rodada só (dispositivos, leituras, alarmes e saúde), dividindo o
+   * mesmo limite de chamadas. Quando existe, substitui listDevices + fetchReadings na coleta.
+   */
+  collect?(ctx: ProviderContext, cursor: CollectCursor): Promise<CollectResult>;
+
+  /** Consulta o status de saúde do serviço do provedor. */
+  checkHealth?(ctx: ProviderContext): Promise<ProviderHealth>;
+
+  /**
+   * Intervalo mínimo entre coletas desta conexão, em minutos (respeita limites do provedor).
+   * Sem valor, a conexão é coletada a cada rodada do cron.
+   */
+  pollIntervalMinutes?(ctx: ProviderContext): number | undefined;
 
   /** Valida autenticidade de um webhook recebido. */
   verifyWebhook(ctx: ProviderContext, req: WebhookRequest): boolean;

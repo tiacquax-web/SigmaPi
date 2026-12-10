@@ -16,6 +16,7 @@ import { ProviderWebhooksController } from './provider-webhooks.controller.js';
 import { ProvidersController } from './providers.controller.js';
 import { ProvidersService } from './providers.service.js';
 import { SyncService } from './sync.service.js';
+import { ProviderAlarmsService } from './provider-alarms.service.js';
 
 /** Para adicionar um provedor: crie o adaptador em ./adapters e inclua-o aqui. */
 const ADAPTERS = [GroupLinkAdapter, TimAdapter, MetamAdapter];
@@ -33,6 +34,7 @@ const ADAPTERS = [GroupLinkAdapter, TimAdapter, MetamAdapter];
     ProviderRegistry,
     ProvidersService,
     SyncService,
+    ProviderAlarmsService,
     BatchImportService,
     MqttIngestService,
   ],

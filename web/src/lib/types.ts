@@ -248,6 +248,29 @@ export interface Connection {
   lastSyncAt: string | null;
   lastError: string | null;
   createdAt: string;
+  /** Próxima coleta automática permitida (intervalo mínimo ou espera após erro). */
+  nextSyncAt?: string | null;
+  failureCount?: number;
+  /** Status de saúde informado pelo provedor (ex.: SPC Manager da TIM). */
+  health?: ProviderHealth | null;
+}
+
+export type ProviderHealthStatus = 'ok' | 'degraded' | 'down' | 'unknown';
+
+export interface ProviderHealth {
+  status: ProviderHealthStatus;
+  checkedAt: string;
+  message?: string | null;
+  services?: { name: string; status: ProviderHealthStatus; message?: string | null }[];
+}
+
+export interface SyncResult {
+  devices: number;
+  readings: number;
+  alarms?: number;
+  requests?: number;
+  warnings?: string[];
+  health?: ProviderHealth;
 }
 
 export interface ApiKey {

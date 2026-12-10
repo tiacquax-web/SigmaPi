@@ -213,6 +213,46 @@ dispositivo vier no tópico (ex.: `grouplink/devices/<id>/data`), informe a posi
 O broker, os tópicos e o formato da mensagem são fornecidos pela GroupLink na liberação do MQTT;
 `GET /api/admin/mqtt/status` mostra se a conexão está ativa.
 
+## Passo a passo: conectar a TIM (SPC Manager)
+
+A TIM entrega os dados pela plataforma **SPC Manager** (Nouvenn), de duas formas, e o SigmaPi usa as duas
+na mesma conexão. Não existe ambiente de homologação: os dados são de produção, então o SigmaPi só consulta.
+
+- **API REST** (`https://spc-api.nouvenn.com/external-integration/api/v1`, chave no cabeçalho `X-Api-Key`).
+  Rotas POST com o corpo `{ "Parametro": { "DataMedicao": "AAAA-MM-DD", "CodInstalacao": "..." } }`:
+  `measurement-detail` (leituras do dia, de hora em hora), `alarms` (LimiteConsumo e FluxoReverso) e
+  `measurement` (leitura consolidada, usada no teste de conexão). Saúde: `GET /external-integration/health/live`.
+- **MQTT** (tempo real): broker `spc-api.nouvenn.com:8883` com TLS, tópico `spc/integration/custom/consumption`,
+  uma mensagem por leitura nova de cada dispositivo. O clientId é o próprio usuário MQTT.
+
+| Na SPC Manager | No SigmaPi |
+|---|---|
+| Unidade consumidora (`CodInstalacao` / `unidade_consumidora`) | Dispositivo do tipo medidor (nome = `NomeInstalacao`; séries do dispositivo e do medidor em `metadata`) |
+| `LeituraMecanico` / `totalizador` | Leitura `volume` (m³) ou `energy` (kWh, pela `Unidade`). Dias sem telemetria ("0") são ignorados |
+| `bateria` (MQTT) | Leitura `battery` (%) |
+| `MAX_CONSUMPTION_DAILY` / `MAX_CONSUMPTION_MONTHLY` | Alertas `consumption_over_limit` / `consumption_over_limit_monthly` (padrão: Atenção) |
+| `REVERSE_FLOW` | Alerta `reverse_flow` (padrão: Crítico) |
+| Health check (serviço e dependências) | Quadro "Serviço do provedor" no card da conexão; HTTP 503 = fora do ar |
+
+A SPC Manager não define criticidade: ela é escolhida no SigmaPi, na conexão (Integrações → editar →
+"Criticidade dos alarmes"). Um alarme vira alerta uma vez só: se for encerrado, não reabre na próxima coleta.
+O que a chave enxerga (cliente, planta, bloco ou instalação) é o escopo escolhido ao criá-la na SPC Manager; no
+SigmaPi dá para restringir ainda mais por unidade consumidora.
+
+1. Na SPC Manager, em Administração → Integrações, crie a chave de API (e, para tempo real, a integração MQTT
+   na aba Integração customizada; cada cliente só pode ter uma).
+2. No SigmaPi, Integrações → Nova conexão → **TIM · SPC Manager** → cole a chave e, se for usar MQTT, ligue
+   "Tempo real" e cole usuário e senha.
+3. Clique em **Testar conexão** e depois em **Sincronizar agora**.
+
+Cuidados com o limite da API: uma chamada por vez, 1 s entre elas, no máximo 40 por coleta, intervalo mínimo
+entre coletas (padrão 15 min; com MQTT ligado, 60 min basta). Se a API responder 429/503 a coleta espera
+(`Retry-After`), e após erros seguidos a espera dobra (até 6 h). Na primeira coleta são buscados ontem e hoje;
+depois de uma parada, no máximo 7 dias. Com MQTT, use uma réplica só do SigmaPi: o broker aceita uma conexão por clientId.
+
+Os caminhos, o corpo da consulta e os nomes dos campos ficam em `src/modules/providers/adapters/tim/spc-settings.ts`
+e podem ser trocados por conexão, sem novo deploy, em "Ajustes avançados do formato da API".
+
 ## Como adicionar um novo provedor
 
 1. Crie `src/modules/providers/adapters/<nome>.adapter.ts` estendendo `HttpProviderAdapter`
@@ -220,7 +260,7 @@ O broker, os tópicos e o formato da mensagem são fornecidos pela GroupLink na 
 2. Registre a classe em `ADAPTERS` dentro de `providers.module.ts`.
 3. Pronto: ele aparece em `GET /api/admin/providers` e já usa ingestão, alertas, relatórios e API.
 
-TIM e Metam já têm o esqueleto pronto, aguardando a documentação das APIs.
+Metam já tem o esqueleto pronto, aguardando a documentação da API.
 
 ## Métricas normalizadas
 

@@ -1,3 +1,4 @@
+import type { ProviderHealth } from '../provider-adapter.interface.js';
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 
 /**
@@ -44,6 +45,18 @@ export class ProviderConnection {
 
   @Column({ name: 'last_error', type: 'text', nullable: true })
   lastError: string | null;
+
+  /** Antes disto a coleta automática não chama o provedor (intervalo mínimo ou espera após erro). */
+  @Column({ name: 'next_sync_at', type: 'timestamptz', nullable: true })
+  nextSyncAt: Date | null;
+
+  /** Falhas seguidas na coleta (a espera entre tentativas cresce com elas). */
+  @Column({ name: 'failure_count', type: 'int', default: 0 })
+  failureCount: number;
+
+  /** Status de saúde do serviço informado pelo provedor na última consulta. */
+  @Column({ type: 'jsonb', nullable: true })
+  health: ProviderHealth | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

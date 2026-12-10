@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleAlert, CircleCheck, Copy, Download, FileText, Pencil, Plug, Plus, RefreshCw, Trash2, Upload, Zap } from 'lucide-react';
+import { Activity, CircleAlert, CircleCheck, Copy, Download, FileText, Pencil, Plug, Plus, RefreshCw, Trash2, Upload, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { Empty, Field, Modal, PageHeader, Spinner, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { parseReadingsCsv } from '../lib/csv';
 import { ago, dateTime } from '../lib/format';
 import { useConnections, useDevices } from '../lib/queries';
-import type { Connection, ProviderInfo } from '../lib/types';
+import type { Connection, ProviderHealth, ProviderHealthStatus, ProviderInfo, SyncResult } from '../lib/types';
 
 export function IntegrationsPage() {
   const { data: conns, isLoading } = useConnections();
@@ -27,11 +27,21 @@ export function IntegrationsPage() {
     onError: (e) => toast(`Falha no teste: ${(e as Error).message}`, 'error'),
   });
   const sync = useMutation({
-    mutationFn: (id: string) => api.post<{ devices: number; readings: number }>(`/admin/connections/${id}/sync`),
+    mutationFn: (id: string) => api.post<SyncResult>(`/admin/connections/${id}/sync`),
     onSuccess: (r) => {
-      toast(`Sincronizado: ${r.devices} dispositivos, ${r.readings} leituras novas`);
+      const extra = [r.alarms ? `${r.alarms} alarmes novos` : '', r.warnings?.length ? r.warnings[0] : ''].filter(Boolean).join('. ');
+      toast(`Sincronizado: ${r.devices} dispositivos, ${r.readings} leituras novas${extra ? `. ${extra}` : ''}`, r.warnings?.length ? 'info' : 'good');
       void qc.invalidateQueries({ queryKey: ['connections'] });
       void qc.invalidateQueries({ queryKey: ['devices'] });
+    },
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+
+  const health = useMutation({
+    mutationFn: (id: string) => api.post<ProviderHealth | null>(`/admin/connections/${id}/health`),
+    onSuccess: (h) => {
+      toast(h ? `Serviço do provedor: ${HEALTH_LABEL[h.status]}` : 'Este provedor não informa status de saúde', h && h.status !== 'ok' ? 'error' : 'good');
+      void qc.invalidateQueries({ queryKey: ['connections'] });
     },
     onError: (e) => toast((e as Error).message, 'error'),
   });
@@ -109,6 +119,14 @@ export function IntegrationsPage() {
                   </div>
                 </div>
                 {c.lastError && <div className="mt-3 rounded-lg bg-critical/10 px-3 py-2 text-xs text-critical">{c.lastError}</div>}
+                {c.health && <HealthBox health={c.health} />}
+                {c.nextSyncAt && new Date(c.nextSyncAt).getTime() > Date.now() && (
+                  <div className="mt-2 text-xs text-ink-3">
+                    Próxima coleta automática: {dateTime(c.nextSyncAt)}
+                    {c.failureCount ? ` (aguardando após ${c.failureCount} falha${c.failureCount > 1 ? 's' : ''})` : ''}
+                  </div>
+                )}
+                {providers?.find((p) => p.code === c.providerCode)?.webhook !== false && (
                 <div className="mt-4">
                   <div className="label">URL do webhook (configure no painel do provedor)</div>
                   <div className="flex gap-2">
@@ -125,6 +143,7 @@ export function IntegrationsPage() {
                     </button>
                   </div>
                 </div>
+                )}
                 <div className="mt-4 flex flex-wrap gap-2">
                   <button className="btn" disabled={test.isPending} onClick={() => test.mutate(c.id)}>
                     <Zap size={14} /> Testar conexão
@@ -132,6 +151,11 @@ export function IntegrationsPage() {
                   <button className="btn" disabled={sync.isPending} onClick={() => sync.mutate(c.id)}>
                     <RefreshCw size={14} className={sync.isPending && sync.variables === c.id ? 'animate-spin' : ''} /> Sincronizar agora
                   </button>
+                  {c.providerCode === 'tim' && (
+                    <button className="btn" disabled={health.isPending} onClick={() => health.mutate(c.id)}>
+                      <Activity size={14} /> Verificar saúde
+                    </button>
+                  )}
                   {!!c.settings?.batch && (
                     <>
                       <button className="btn" disabled={batchRun.isPending} onClick={() => batchRun.mutate(c.id)}>
@@ -155,6 +179,37 @@ export function IntegrationsPage() {
       {files && <BatchFiles conn={files} onClose={() => setFiles(null)} />}
       {importing && <ImportReadings conn={importing} onClose={() => setImporting(null)} />}
     </>
+  );
+}
+
+const HEALTH_LABEL: Record<ProviderHealthStatus, string> = { ok: 'operando', degraded: 'instável', down: 'fora do ar', unknown: 'sem informação' };
+const HEALTH_CLASS: Record<ProviderHealthStatus, string> = {
+  ok: 'bg-good/10 text-good-ink',
+  degraded: 'bg-warning/10 text-warning',
+  down: 'bg-critical/10 text-critical',
+  unknown: 'bg-surface-2 text-ink-2',
+};
+
+function HealthBox({ health }: { health: ProviderHealth }) {
+  return (
+    <div className={`mt-3 rounded-lg px-3 py-2 text-xs ${HEALTH_CLASS[health.status]}`}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex items-center gap-1 font-medium">
+          <Activity size={13} /> Serviço do provedor {HEALTH_LABEL[health.status]}
+        </span>
+        <span className="opacity-75">verificado {ago(health.checkedAt)}</span>
+      </div>
+      {health.message && <div className="mt-1">{health.message}</div>}
+      {!!health.services?.length && (
+        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+          {health.services.map((x) => (
+            <span key={x.name}>
+              {x.name}: {HEALTH_LABEL[x.status]}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -184,6 +239,21 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
     topics: (settings0.mqtt?.topics ?? []).join(', '),
     deviceIdTopicLevel: settings0.mqtt?.deviceIdTopicLevel !== undefined ? String(settings0.mqtt.deviceIdTopicLevel) : '',
   });
+  const isTim = (conn.providerCode ?? providerCode) === 'tim';
+  const [tim, setTim] = useState({
+    units: ((settings0.filters?.units ?? []) as string[]).join(', '),
+    pollIntervalMinutes: String(settings0.limits?.pollIntervalMinutes ?? ''),
+    reverse_flow: String(settings0.alarmSeverity?.reverse_flow ?? 'critical'),
+    consumption_over_limit: String(settings0.alarmSeverity?.consumption_over_limit ?? 'warning'),
+    other: String(settings0.alarmSeverity?.other ?? 'warning'),
+  });
+  const ADVANCED_KEYS = ['endpoints', 'method', 'request', 'auth', 'fields', 'unitMetrics', 'alarmCodes', 'timezone'];
+  const SPC_MQTT = { url: 'mqtts://spc-api.nouvenn.com:8883', topics: ['spc/integration/custom/consumption'], clientIdFromUsername: true, qos: 1 };
+  const [advanced, setAdvanced] = useState(() => {
+    const picked = Object.fromEntries(Object.entries(settings0).filter(([k]) => ADVANCED_KEYS.includes(k)));
+    return Object.keys(picked).length ? JSON.stringify(picked, null, 2) : '';
+  });
+  const [advancedError, setAdvancedError] = useState('');
   const driver = (batch.driver ?? 's3') as Driver;
   const secret = (k: string, label: string, multiline = false) => (
     <Field key={k} label={label} hint={conn.id ? 'Em branco mantém o valor atual.' : undefined}>
@@ -213,6 +283,20 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
         ...(mqtt.deviceIdTopicLevel !== '' ? { deviceIdTopicLevel: Number(mqtt.deviceIdTopicLevel) } : {}),
       };
     } else delete settings.mqtt;
+    if (isTim) {
+      const list = (v: string) => v.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean);
+      settings.filters = { units: list(tim.units) };
+      const limits = { ...(settings0.limits ?? {}) };
+      if (tim.pollIntervalMinutes) limits.pollIntervalMinutes = Math.max(5, Number(tim.pollIntervalMinutes));
+      else delete limits.pollIntervalMinutes;
+      settings.limits = limits;
+      settings.alarmSeverity = { reverse_flow: tim.reverse_flow, consumption_over_limit: tim.consumption_over_limit, other: tim.other };
+      for (const k of ADVANCED_KEYS) delete settings[k];
+      if (advanced.trim()) Object.assign(settings, JSON.parse(advanced));
+      delete settings.batch;
+      if (useMqtt) settings.mqtt = { ...SPC_MQTT, ...(settings0.mqtt ?? {}) };
+      else delete settings.mqtt;
+    }
     return {
       ...(conn.id ? {} : { providerCode }),
       name,
@@ -228,7 +312,19 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
     onClose();
   };
   const save = useMutation({
-    mutationFn: () => (conn.id ? api.patch(`/admin/connections/${conn.id}`, body()) : api.post('/admin/connections', body())),
+    mutationFn: () => {
+      if (isTim && advanced.trim()) {
+        try {
+          const parsed = JSON.parse(advanced);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('precisa ser um objeto { ... }');
+          setAdvancedError('');
+        } catch (e) {
+          setAdvancedError(`JSON inválido: ${(e as Error).message}`);
+          return Promise.reject(new Error('Ajustes avançados com JSON inválido'));
+        }
+      }
+      return conn.id ? api.patch(`/admin/connections/${conn.id}`, body()) : api.post('/admin/connections', body());
+    },
     onSuccess: () => done(conn.id ? 'Conexão atualizada' : 'Conexão criada'),
     onError: (e) => toast((e as Error).message, 'error'),
   });
@@ -273,6 +369,72 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
       </div>
       <p className="mb-4 rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">Credenciais ficam guardadas só no servidor e nunca são exibidas de volta. Use credenciais de leitura sempre que possível.</p>
 
+      {isTim && (
+        <>
+          <Section title="SPC Manager (TIM): acesso à API" on>
+            <p className="mb-3 text-xs text-ink-2">
+              Crie a chave em Administração → Integrações na SPC Manager e cole aqui. A planta, o bloco ou a instalação que o SigmaPi enxerga são os do escopo escolhido ao criar a chave. O SigmaPi só faz consultas, com intervalo mínimo entre coletas, porque os dados são de produção. Se a chave for revogada lá, a coleta para e o erro aparece nesta tela.
+            </p>
+            <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+              {secret('apiToken', 'Chave da API (SPC Manager)')}
+              <Field label="URL base da API" hint="Deixe em branco para usar o endereço padrão.">
+                <input className="input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://spc-api.nouvenn.com/external-integration/api/v1" />
+              </Field>
+              <Field label="Unidades consumidoras (filtro)" hint="Códigos (CodInstalacao) separados por vírgula. Em branco = todas do escopo da chave.">
+                <input className="input" value={tim.units} onChange={(e) => setTim((t) => ({ ...t, units: e.target.value }))} />
+              </Field>
+              <Field label="Intervalo entre consultas à API (minutos)" hint="Padrão 15. Com o MQTT ligado, 60 já basta.">
+                <input className="input" type="number" min={5} value={tim.pollIntervalMinutes} placeholder="15" onChange={(e) => setTim((t) => ({ ...t, pollIntervalMinutes: e.target.value }))} />
+              </Field>
+            </div>
+          </Section>
+          <Section title="Tempo real: MQTT da SPC Manager" on={useMqtt} setOn={setUseMqtt}>
+            <p className="mb-3 text-xs text-ink-2">
+              A SPC Manager publica cada leitura no momento em que ela chega. Crie as credenciais em Administração → Integrações → aba Integração customizada e cole o usuário e a senha. Broker, porta 8883 com TLS e tópico já vêm preenchidos. Cada cliente só pode ter uma integração MQTT. A API continua sendo consultada para alarmes, saúde e para completar o que o MQTT não trouxer.
+            </p>
+            <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+              {secret('mqttUsername', 'Usuário MQTT (username)')}
+              {secret('mqttPassword', 'Senha MQTT (password)')}
+            </div>
+          </Section>
+          <Section title="Criticidade dos alarmes da SPC Manager" on>
+            <p className="mb-3 text-xs text-ink-2">A SPC Manager não define criticidade: ela é escolhida aqui e vale para os alertas abertos a partir dos alarmes dela.</p>
+            <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-3">
+              {(
+                [
+                  ['reverse_flow', 'Fluxo reverso'],
+                  ['consumption_over_limit', 'Consumo acima do limite (diário ou mensal)'],
+                  ['other', 'Outros alarmes'],
+                ] as const
+              ).map(([k, label]) => (
+                <Field key={k} label={label}>
+                  <select className="input" value={tim[k]} onChange={(e) => setTim((t) => ({ ...t, [k]: e.target.value }))}>
+                    <option value="info">Informativo</option>
+                    <option value="warning">Atenção</option>
+                    <option value="critical">Crítico</option>
+                  </select>
+                </Field>
+              ))}
+            </div>
+          </Section>
+          <Section title="Ajustes avançados do formato da API" on={false} defaultOpen={!!advanced}>
+            <p className="mb-2 text-xs text-ink-2">
+              Só se a SPC Manager mudar o formato da API: caminhos (endpoints), corpo da consulta (request), autenticação (auth) e nomes dos campos (fields). Em branco usa o padrão da documentação.
+            </p>
+            <textarea
+              className="input h-40 font-mono text-xs"
+              value={advanced}
+              placeholder={'{\n  "endpoints": { "detail": "/measurement-detail" },\n  "auth": { "header": "X-Api-Key", "scheme": "" }\n}'}
+              onChange={(e) => setAdvanced(e.target.value)}
+            />
+            {advancedError && <div className="mb-3 mt-1 text-xs text-critical">{advancedError}</div>}
+            <div className="h-4" />
+          </Section>
+        </>
+      )}
+
+      {!isTim && (
+        <>
       <Section title="Batch: arquivos num bucket (GroupLink)" on={useBatch} setOn={setUseBatch}>
         <Field label="Destino">
           <select className="input" value={driver} onChange={(e) => setBatch((b) => ({ ...b, driver: e.target.value }))}>
@@ -329,6 +491,8 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
           <input className="input" type="password" value={webhookSecret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" />
         </Field>
       </Section>
+        </>
+      )}
 
       <Field label="Conexão ativa">
         <Toggle checked={enabled} onChange={setEnabled} />

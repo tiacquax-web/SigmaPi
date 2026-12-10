@@ -53,6 +53,9 @@ export class ProvidersService {
       for (const [k, v] of Object.entries(merged)) if (v === '') delete merged[k];
       conn.credentials = merged;
     }
+    // Configuração alterada: libera a próxima coleta sem esperar o intervalo/espera de erro.
+    conn.nextSyncAt = null;
+    conn.failureCount = 0;
     await this.repo.save(conn);
     this.events.emit(Events.CONNECTION_CHANGED, { connectionId: id });
     return this.findOne(id);
@@ -89,7 +92,10 @@ export class ProvidersService {
     return { connection: conn, credentials: conn.credentials ?? {}, settings: conn.settings ?? {} };
   }
 
-  async markSync(id: string, patch: Partial<Pick<ProviderConnection, 'lastSyncAt' | 'syncCursor' | 'lastError'>>) {
-    await this.repo.update(id, patch);
+  async markSync(
+    id: string,
+    patch: Partial<Pick<ProviderConnection, 'lastSyncAt' | 'syncCursor' | 'lastError' | 'nextSyncAt' | 'failureCount' | 'health'>>,
+  ) {
+    await this.repo.update(id, patch as Parameters<Repository<ProviderConnection>['update']>[1]);
   }
 }
