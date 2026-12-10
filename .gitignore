@@ -5,3 +5,5 @@ coverage/
 *.log
 *.tsbuildinfo
 backups/
+.env.*
+!.env.example

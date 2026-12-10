@@ -20,6 +20,7 @@ APP_DIR=/opt/sigmapi
 REPO_URL="${REPO_URL:-https://github.com/tiacquax-web/SigmaPi.git}"
 BRANCH="${BRANCH:-main}"
 export DEBIAN_FRONTEND=noninteractive
+export HOME="${HOME:-/root}"
 
 echo "==> SigmaPi: instalação iniciada em $(date)"
 

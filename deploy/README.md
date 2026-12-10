@@ -54,7 +54,7 @@ o servidor faz uma cópia do banco todo dia às 3h (guarda 7 dias em `/opt/sigma
    `rm /root/sigmapi-acesso.txt`.
 
 O HTTPS é automático (Let's Encrypt). O endereço `sslip.io` funciona sem comprar domínio; para usar
-um domínio seu, veja "Usar um domínio próprio" abaixo.
+um domínio seu, veja "Endereço próprio (Registro.br)" abaixo.
 
 Se o arquivo ainda não existir, a instalação não terminou: veja o andamento com
 `tail -f /var/log/sigmapi-instalar.log`.
@@ -111,14 +111,59 @@ Tudo pelo Console do Droplet:
 | Ver os logs | `cd /opt/sigmapi && docker compose -f deploy/docker-compose.prod.yml logs -f api` |
 | Fazer backup agora | `sudo /opt/sigmapi/deploy/backup.sh` |
 | Restaurar um backup | `sudo /opt/sigmapi/deploy/restaurar.sh backups/ARQUIVO.dump` |
+| Ver se está tudo no ar | `sudo /opt/sigmapi/deploy/verificar.sh` |
+| Trocar o endereço (domínio) | `sudo /opt/sigmapi/deploy/dominio.sh seu.dominio.com.br` |
 | Mudar uma configuração (ex.: SMTP_URL) | `sudo nano /opt/sigmapi/.env` e depois o comando de atualizar |
 
-### Usar um domínio próprio
+## Endereço próprio (Registro.br)
 
-1. No painel do seu domínio (Registro.br, por exemplo), crie um registro **A** de
-   `painel.suaempresa.com.br` apontando para o IP do Droplet.
-2. No Console: `sudo nano /opt/sigmapi/.env`, troque `SIGMAPI_DOMAIN=` pelo domínio novo, salve e
-   rode `sudo /opt/sigmapi/deploy/atualizar.sh`. O certificado HTTPS sai sozinho.
+### 1. Conferir se o site está no ar
+
+1. No painel da DigitalOcean, abra o Droplet e anote o **IP** (ipv4, algo como `164.90.1.2`).
+2. Clique em **Access > Launch Droplet Console** e rode:
+
+   ```bash
+   sudo /opt/sigmapi/deploy/verificar.sh
+   ```
+
+   Ele mostra `[OK]` ou `[!!]` em cada item e diz o que fazer. Se tudo estiver `[OK]`, abra no
+   navegador o endereço que ele mostra (ex.: `https://164-90-1-2.sslip.io`) e entre com o login de
+   `cat /root/sigmapi-acesso.txt`.
+
+   Se aparecer "comando não encontrado", o servidor foi instalado antes desta versão: rode antes
+   `cd /opt/sigmapi && sudo git pull` e repita.
+
+### 2. Registrar o domínio
+
+1. Entre em [registro.br](https://registro.br), pesquise o nome (ex.: `sigmapi.com.br`) e, se
+   estiver livre, clique em **Registrar**. Precisa de CPF ou CNPJ; o `.com.br` custa cerca de
+   R$ 40 por ano (o site mostra o valor exato) e aceita Pix, boleto ou cartão.
+2. Espere o pagamento ser confirmado (o domínio aparece como "Publicado" na lista).
+
+### 3. Apontar o domínio para o servidor
+
+1. No Registro.br, abra o domínio e, em **DNS**, clique em **Configurar zona DNS** (ou
+   "Configurar endereçamento") e escolha **Modo avançado**. Confirme e espere alguns minutos.
+2. Clique em **Nova entrada** e crie:
+   - Tipo **A**, nome vazio (o próprio `sigmapi.com.br`), valor = IP do Droplet.
+   - Tipo **A**, nome `www`, valor = IP do Droplet.
+
+   Se preferir usar um subdomínio (ex.: `painel.suaempresa.com.br`), crie só o registro A com o
+   nome `painel`.
+3. Clique em **Salvar alterações**. Costuma valer em minutos, mas pode levar algumas horas.
+
+### 4. Ligar o HTTPS no domínio
+
+No Console do Droplet, troque pelo seu domínio e rode:
+
+```bash
+sudo /opt/sigmapi/deploy/dominio.sh sigmapi.com.br www.sigmapi.com.br
+```
+
+O comando confere se o DNS já aponta para o servidor (se ainda não, ele avisa e não muda nada),
+troca o endereço e emite o certificado HTTPS (cadeado) sozinho, que também se renova sozinho. No
+fim aparece `Pronto: https://sigmapi.com.br`. O endereço antigo `sslip.io` deixa de ser usado;
+para voltar a ele: `sudo /opt/sigmapi/deploy/dominio.sh --provisorio`.
 
 ## O que fica onde
 
@@ -126,4 +171,5 @@ Tudo pelo Console do Droplet:
 - `deploy/Caddyfile`: HTTPS automático e repasse para a API (inclui WebSocket do painel ao vivo).
 - `deploy/instalar.sh`: prepara o servidor (Docker, firewall, swap), gera os segredos em
   `/opt/sigmapi/.env` e sobe tudo. Pode rodar de novo sem perder dados nem trocar senhas.
+- `deploy/verificar.sh`: diagnóstico em português. `deploy/dominio.sh`: troca o endereço e o HTTPS.
 - `deploy/atualizar.sh`, `deploy/backup.sh`, `deploy/restaurar.sh`: manutenção.
