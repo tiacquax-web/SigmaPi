@@ -251,6 +251,13 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
     consumption_over_limit: String(settings0.alarmSeverity?.consumption_over_limit ?? 'warning'),
     other: String(settings0.alarmSeverity?.other ?? 'warning'),
   });
+  const isMetam = (conn.providerCode ?? providerCode) === 'metam';
+  const [metam, setMetam] = useState({
+    locations: ((settings0.filters?.locations ?? []) as number[]).join(', '),
+    clients: ((settings0.filters?.clients ?? []) as number[]).join(', '),
+    pollIntervalMinutes: String(settings0.limits?.pollIntervalMinutes ?? ''),
+    importAlerts: settings0.importAlerts !== false,
+  });
   const ADVANCED_KEYS = ['endpoints', 'method', 'request', 'auth', 'fields', 'unitMetrics', 'alarmCodes', 'timezone'];
   const SPC_MQTT = { url: 'mqtts://spc-api.nouvenn.com:8883', topics: ['spc/integration/custom/consumption'], clientIdFromUsername: true, qos: 1 };
   const [advanced, setAdvanced] = useState(() => {
@@ -300,6 +307,17 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
       delete settings.batch;
       if (useMqtt) settings.mqtt = { ...SPC_MQTT, ...(settings0.mqtt ?? {}) };
       else delete settings.mqtt;
+    }
+    if (isMetam) {
+      const ids = (v: string) => v.split(/[,;\s]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+      settings.filters = { locations: ids(metam.locations), clients: ids(metam.clients) };
+      const limits = { ...(settings0.limits ?? {}) };
+      if (metam.pollIntervalMinutes) limits.pollIntervalMinutes = Math.max(2, Number(metam.pollIntervalMinutes));
+      else delete limits.pollIntervalMinutes;
+      settings.limits = limits;
+      settings.importAlerts = metam.importAlerts;
+      delete settings.batch;
+      delete settings.mqtt;
     }
     return {
       ...(conn.id ? {} : { providerCode }),
@@ -437,7 +455,34 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
         </>
       )}
 
-      {!isTim && (
+      {isMetam && (
+        <Section title="Metam: acesso à plataforma" on>
+          <p className="mb-3 text-xs text-ink-2">
+            Use o e-mail e a senha de um usuário da plataforma Metam (o mesmo login do painel ou do app). De preferência, peça à Metam um usuário só de consulta para a integração. O SigmaPi só lê os dados: a cada coleta lista os locais, busca as leituras dos que enviaram algo novo e importa os alertas. Cada sensor de nível vira um dispositivo que pode ser ligado a um reservatório.
+          </p>
+          <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+            {secret('username', 'E-mail do usuário Metam')}
+            {secret('password', 'Senha')}
+            <Field label="URL base da API" hint="Deixe em branco para usar o endereço padrão.">
+              <input className="input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://backend.metam.com.br/api" />
+            </Field>
+            <Field label="Intervalo entre coletas (minutos)" hint="Padrão 5.">
+              <input className="input" type="number" min={2} value={metam.pollIntervalMinutes} placeholder="5" onChange={(e) => setMetam((m) => ({ ...m, pollIntervalMinutes: e.target.value }))} />
+            </Field>
+            <Field label="Só estes locais (opcional)" hint="IDs dos locais de instalação na Metam, separados por vírgula. Em branco = todos.">
+              <input className="input" value={metam.locations} onChange={(e) => setMetam((m) => ({ ...m, locations: e.target.value }))} />
+            </Field>
+            <Field label="Só estes clientes (opcional)" hint="IDs dos clientes na Metam, separados por vírgula. Em branco = todos.">
+              <input className="input" value={metam.clients} onChange={(e) => setMetam((m) => ({ ...m, clients: e.target.value }))} />
+            </Field>
+            <Field label="Importar os alertas da Metam">
+              <Toggle checked={metam.importAlerts} onChange={(v) => setMetam((m) => ({ ...m, importAlerts: v }))} />
+            </Field>
+          </div>
+        </Section>
+      )}
+
+      {!isTim && !isMetam && (
         <>
       <Section title="Batch: arquivos num bucket (GroupLink)" on={useBatch} setOn={setUseBatch}>
         <Field label="Destino">

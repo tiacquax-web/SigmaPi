@@ -648,7 +648,7 @@ on('GET', '/admin/reports/alerts', (_m, q) => (q.get('format') === 'csv' ? toCsv
 on('GET', '/admin/providers', () => [
   { code: 'grouplink', name: 'GroupLink (Dataoris)', pull: true, webhook: true },
   { code: 'tim', name: 'TIM · SPC Manager (Nouvenn)', pull: true, webhook: false },
-  { code: 'metam', name: 'Metam', pull: true, webhook: true },
+  { code: 'metam', name: 'Metam (reservatórios)', pull: true, webhook: false },
 ]);
 on('GET', '/admin/connections', () => connections);
 on('POST', '/admin/connections', (_m, _q, b) => add(connections, { id: uid(Date.now() % 1e9), enabled: true, settings: {}, lastSyncAt: null, lastError: null, createdAt: iso(Date.now()), name: b.name, providerCode: b.providerCode }));
