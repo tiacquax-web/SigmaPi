@@ -260,7 +260,23 @@ e podem ser trocados por conexão, sem novo deploy, em "Ajustes avançados do fo
 2. Registre a classe em `ADAPTERS` dentro de `providers.module.ts`.
 3. Pronto: ele aparece em `GET /api/admin/providers` e já usa ingestão, alertas, relatórios e API.
 
-Metam já tem o esqueleto pronto, aguardando a documentação da API.
+## Metam (reservatórios e cisternas)
+
+Conector em `src/modules/providers/adapters/metam.adapter.ts` (+ `metam/`), feito pela documentação Swagger da Metam
+(`https://backend.metam.com.br/api/docs`). Só consulta, por polling (padrão a cada 5 min):
+
+1. Login com **e-mail e senha de um usuário da plataforma Metam** (`POST /api/auth/login`, JWT Bearer). O token fica em
+   memória e é renovado sozinho; um 401 faz novo login. Credenciais só na tela de Integrações, nunca no repositório.
+2. `GET /api/last-report/`: todos os locais de instalação com o último envio. Cada local vira um dispositivo `loc-<id>`.
+3. `GET /api/last-report/{id}`: só dos locais com envio novo desde a última coleta. Cada entrada vira um dispositivo:
+   analógica `loc-<id>-ai-<entrada>` (nível em %, cm, m ou mca vira `level_percent`/`level_cm`, tipo reservatório,
+   pronto para ligar a um reservatório; pressão, temperatura e vazão também) e digital `loc-<id>-di-<entrada>`
+   (com unidade de volume, o contador de pulsos vira `volume` em m³; o estado liga/desliga vira `status` 1/0).
+4. `GET /api/location/received-alerts`: alertas da Metam viram alarmes do provedor no local.
+
+O servidor da Metam limita as requisições (15 por janela): há espera de 4 s entre chamadas e no máximo 30 por coleta.
+Datas sem fuso são lidas como UTC. Unidades e severidades ficam em `metam/metam-settings.ts` e podem ser trocadas por
+conexão em `settings`. **Ainda não validado com dados reais**: falta o login da API (ver "Teste de conexão").
 
 ## Métricas normalizadas
 
