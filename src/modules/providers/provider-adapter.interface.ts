@@ -57,7 +57,33 @@ export interface NormalizedAlarm {
   severity: AlertSeverity;
   message: string;
   time: Date;
+  /** O provedor já informou que o alarme normalizou: o alerta é encerrado no SigmaPi. */
+  resolved?: boolean;
   raw?: Record<string, unknown>;
+}
+
+/**
+ * Reservatório cadastrado no próprio provedor (ex.: widget de reservatório do supervisório da
+ * Metam), ligado ao dispositivo do sensor de nível. Cria ou atualiza o reservatório no SigmaPi.
+ */
+export interface NormalizedReservoir {
+  /** Dispositivo do sensor de nível. */
+  externalDeviceId: string;
+  name: string;
+  groupName?: string | null;
+  capacityLiters?: number | null;
+  heightCm?: number | null;
+  /** Faixas em % do reservatório. */
+  thresholds?: { criticalPercent?: number | null; lowPercent?: number | null; highPercent?: number | null; overflowPercent?: number | null };
+  /** Nome que o provedor dá a cada faixa (ex.: "CUIDADO TRANSBORDO"). */
+  labels?: { critical?: string | null; low?: string | null; high?: string | null; overflow?: string | null };
+  fireReservePercent?: number | null;
+  /** Cria o reservatório se ainda não existir um ligado a este sensor. */
+  create: boolean;
+  /** Atualiza capacidade, altura e faixas (respeitando quem desligou a sincronização). */
+  sync: boolean;
+  /** Dados ao vivo do provedor (nível, tendência, consumo, situação), guardados como estão. */
+  live?: Record<string, unknown>;
 }
 
 /** Situação do serviço do provedor (quando a API dele informa). */
@@ -93,6 +119,8 @@ export interface CollectResult {
   health?: ProviderHealth;
   /** Chamadas feitas à API do provedor nesta rodada. */
   requests?: number;
+  /** Reservatórios cadastrados no provedor. */
+  reservoirs?: NormalizedReservoir[];
   /** Avisos que não impedem a coleta (ex.: limite de chamadas atingido, restante fica para depois). */
   warnings?: string[];
 }

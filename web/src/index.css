@@ -223,3 +223,60 @@ body {
   color: var(--ink);
   border: 1px solid var(--border);
 }
+
+/* Reservatório animado (components/Tank.tsx) */
+.tank .tank-level {
+  transition: transform 1.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tank .tank-wave-front {
+  animation: tank-wave 3.6s linear infinite;
+}
+.tank .tank-wave-back {
+  animation: tank-wave-rev 5.8s linear infinite;
+}
+.tank .tank-bubble {
+  opacity: 0;
+  animation-name: tank-bubble;
+  animation-timing-function: ease-in;
+  animation-iteration-count: infinite;
+}
+.tank .tank-caustic {
+  animation: tank-caustic 7s ease-in-out infinite;
+}
+.tank .tank-drop {
+  animation: tank-drop 1s linear infinite;
+}
+.tank .tank-alert {
+  animation: tank-alert 1.6s ease-in-out infinite;
+}
+@keyframes tank-wave {
+  from { transform: translateX(0); }
+  to { transform: translateX(-66px); }
+}
+@keyframes tank-wave-rev {
+  from { transform: translateX(-66px); }
+  to { transform: translateX(0); }
+}
+@keyframes tank-bubble {
+  0% { transform: translateY(0); opacity: 0; }
+  15% { opacity: 0.55; }
+  85% { opacity: 0.45; }
+  100% { transform: translateY(var(--rise)); opacity: 0; }
+}
+@keyframes tank-caustic {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(170px); }
+}
+@keyframes tank-drop {
+  from { transform: translateY(0); opacity: 0.9; }
+  to { transform: translateY(var(--fall)); opacity: 0.2; }
+}
+@keyframes tank-alert {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.9; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tank .tank-wave-front, .tank .tank-wave-back, .tank .tank-bubble, .tank .tank-caustic, .tank .tank-drop, .tank .tank-alert {
+    animation: none;
+  }
+}

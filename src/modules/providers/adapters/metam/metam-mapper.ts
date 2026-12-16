@@ -128,6 +128,12 @@ export function mapLocationDetail(payload: unknown, loc: MetamLocation, s: Metam
   const lastAt = parseFlexibleDate(p.last_report_date, tz);
   const signal = toNumber(p.signal_power);
   if (lastAt && signal !== null) readings.push({ externalDeviceId: locId, time: lastAt, metric: Metrics.SIGNAL, value: signal, unit: null });
+  // Saídas (relés: bomba, válvula) ligadas = 1, desligadas = 0.
+  if (lastAt) {
+    recs(p.equipment_outputs).forEach((o, i) => {
+      if (typeof o.status === 'boolean') readings.push({ externalDeviceId: locId, time: lastAt, metric: `relay_${i + 1}`, value: o.status ? 1 : 0, unit: null });
+    });
+  }
 
   for (const input of recs(p.analogic_inputs)) {
     if (input.id === undefined || input.id === null) continue;
@@ -259,6 +265,7 @@ export function mapAlerts(
       severity: severityOf(r.severity, s),
       message: `${description}${status && status !== 'new' ? ` (situação na Metam: ${STATUS_LABEL[status] ?? status})` : ''}`.slice(0, 1000),
       time,
+      ...(status === 'normalized' || status === 'finished' ? { resolved: true } : {}),
       raw: r,
     });
   }

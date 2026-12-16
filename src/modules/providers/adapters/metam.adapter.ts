@@ -3,6 +3,7 @@ import {
   CollectCursor,
   CollectResult,
   ConnectionTestReport,
+  NormalizedAlarm,
   NormalizedDevice,
   NormalizedReading,
   ProviderAdapter,
@@ -12,10 +13,48 @@ import {
   WebhookRequest,
 } from '../provider-adapter.interface.js';
 import { MetamClient } from './metam/metam-client.js';
-import { MetamLocation, locationDevice, mapAlerts, mapHealth, mapLocationDetail, parseLocations } from './metam/metam-mapper.js';
+import {
+  ChannelMap,
+  MetamRule,
+  channelsFromDetail,
+  fillPath,
+  mapAlertRules,
+  mapAnalogConfig,
+  mapEquipment,
+  mapEvents,
+  mapLocationAlerts,
+  mapSupervisory,
+} from './metam/metam-extra.js';
+import { MetamLocation, locationDevice, mapAlerts, mapHealth, mapLocationDetail, metamIds, parseLocations } from './metam/metam-mapper.js';
 import { METAM_DEFAULTS, MetamSettings, resolveMetamSettings } from './metam/metam-settings.js';
 import { mergeDevices } from './tim.adapter.js';
 import { ProviderRateLimitError, RequestBudgetExceeded } from './tim/spc-client.js';
+
+interface MetamCache {
+  channels: ChannelMap;
+  /** Quando o cadastro do equipamento/entradas de cada local foi lido (ms). */
+  configAt: Map<number, number>;
+  rulesAt: number;
+  rules: Map<number, MetamRule[]>;
+  /** Dias de histórico ainda a buscar. */
+  history: { locationId: number; from: number; to: number }[];
+}
+
+/** "AAAA-MM-DD HH:MM:SS" no fuso informado (formato que a Metam espera nas datas do histórico). */
+export function wallClock(d: Date, tz: string): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz || 'America/Sao_Paulo',
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(d);
+  const g = (t: string) => parts.find((p) => p.type === t)?.value ?? '00';
+  return `${g('year')}-${g('month')}-${g('day')} ${g('hour')}:${g('minute')}:${g('second')}`;
+}
 
 /**
  * Metam: monitoramento de reservatórios de água, cisternas e afins.
@@ -88,7 +127,7 @@ export class MetamAdapter implements ProviderAdapter {
     const latest = [...locations].sort((a, b) => (b.lastReport?.getTime() ?? 0) - (a.lastReport?.getTime() ?? 0))[0];
     let sensors: { name?: string; unit?: unknown }[] = [];
     if (latest) {
-      const d = mapLocationDetail(await client.get(s.endpoints.locationDetail.replace('{id}', String(latest.id))), latest, s);
+      const d = mapLocationDetail(await client.get(fillPath(s.endpoints.locationDetail, { id: latest.id })), latest, s);
       const inputs = d.devices.filter((x) => x.metadata?.input);
       sensors = inputs.map((x) => ({ name: x.name, unit: x.metadata?.measurementUnit }));
       checks.push(`Último envio: "${latest.name}" com ${inputs.length} entrada(s) e ${d.readings.length} leitura(s)`);
@@ -106,10 +145,23 @@ export class MetamAdapter implements ProviderAdapter {
     };
   }
 
+  /** Cadastros que mudam pouco, guardados entre coletas (por conexão). */
+  private readonly caches = new Map<string, MetamCache>();
+
+  private cacheFor(connectionId: string): MetamCache {
+    let c = this.caches.get(connectionId);
+    if (!c) {
+      c = { channels: new Map(), configAt: new Map(), rulesAt: 0, rules: new Map(), history: [] };
+      this.caches.set(connectionId, c);
+    }
+    return c;
+  }
+
   async collect(ctx: ProviderContext, cursor: CollectCursor): Promise<CollectResult> {
     let s = this.settings(ctx);
     const now = new Date();
     const client = new MetamClient(s, ctx.credentials);
+    const cache = this.cacheFor(ctx.connection?.id ?? 'default');
     s = { ...s, timezone: await client.timezone() };
     const result: CollectResult = { devices: [], readings: [], alarms: [], warnings: [] };
     const budget = (label: string) => (err: unknown) => {
@@ -119,9 +171,16 @@ export class MetamAdapter implements ProviderAdapter {
       }
       throw err;
     };
+    /** Partes opcionais: uma falha (ex.: usuário sem permissão) vira aviso e não derruba a coleta. */
+    const optional = (label: string) => (err: unknown) => {
+      if (err instanceof RequestBudgetExceeded) return budget(label)(err);
+      if (err instanceof ProviderRateLimitError) throw err;
+      result.warnings!.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
+    };
 
     // 1) Locais (inventário + data do último envio).
     const locations = await this.listLocations(client, s);
+    const byId = new Map(locations.map((l) => [l.id, l]));
     result.devices.push(...locations.map(locationDevice));
 
     // 2) Detalhe só de quem enviou algo depois da última coleta (com folga). Os que enviaram há
@@ -134,8 +193,9 @@ export class MetamAdapter implements ProviderAdapter {
     const unknownUnits = new Set<string>();
     await (async () => {
       for (const loc of due) {
-        const body = await client.get(s.endpoints.locationDetail.replace('{id}', String(loc.id)));
+        const body = await client.get(fillPath(s.endpoints.locationDetail, { id: loc.id }));
         const d = mapLocationDetail(body, loc, s);
+        channelsFromDetail(body, loc.id, cache.channels);
         result.devices.push(...d.devices);
         result.readings.push(...d.readings);
         d.unknownUnits.forEach((u) => unknownUnits.add(u));
@@ -143,21 +203,128 @@ export class MetamAdapter implements ProviderAdapter {
     })().catch(budget('Leituras'));
     if (unknownUnits.size) result.warnings!.push(`Unidades sem métrica conhecida (gravadas como "analog"): ${[...unknownUnits].join(', ')}`);
 
-    // 3) Alertas da Metam, do mais novo para o mais antigo, até chegar na última coleta.
+    // 3) Cadastro do equipamento e das entradas (capacidade e altura do reservatório), relido
+    // de tempos em tempos.
+    const refreshMs = Math.max(1, s.limits.configRefreshHours) * 3600_000;
+    await (async () => {
+      for (const loc of locations) {
+        if (!s.endpoints.equipment || !s.endpoints.analogInputs) break;
+        if (!loc.imei || now.getTime() - (cache.configAt.get(loc.id) ?? 0) < refreshMs) continue;
+        const eq = await client.get(fillPath(s.endpoints.equipment, { imei: loc.imei }));
+        result.devices.push(mapEquipment(eq, loc.id));
+        const inputs = await client.get(fillPath(s.endpoints.analogInputs, { imei: loc.imei }));
+        result.devices.push(...mapAnalogConfig(inputs, loc.id, cache.channels));
+        cache.configAt.set(loc.id, now.getTime());
+      }
+    })().catch(optional('Cadastro dos equipamentos'));
+
+    // 4) Supervisório: widgets de reservatório (capacidade, faixas, tendência, consumo do dia).
+    const widgetDevices = new Map<number, string>();
+    if (s.endpoints.supervisories && (s.reservoirs.sync || s.reservoirs.autoCreate)) {
+      result.reservoirs = [];
+      await (async () => {
+        const list = await client.get(s.endpoints.supervisories, { limit: s.limits.pageSize, page: 1 });
+        const ids = (Array.isArray((list as { data?: unknown })?.data) ? (list as { data: { id?: unknown }[] }).data : [])
+          .map((x) => Number(x?.id))
+          .filter((x) => Number.isFinite(x))
+          .slice(0, s.limits.maxSupervisories);
+        let pending = 0;
+        for (const id of ids) {
+          const body = await client.get(fillPath(s.endpoints.supervisoryDetail, { id }));
+          const r = mapSupervisory(body, id, cache.channels, byId, s, now);
+          result.reservoirs!.push(...r.reservoirs);
+          r.widgetDevices.forEach((v, k) => widgetDevices.set(k, v));
+          pending += r.pending;
+        }
+        if (pending) result.warnings!.push(`${pending} reservatório(s) do supervisório aguardando o cadastro das entradas (vêm na próxima coleta)`);
+      })().catch(optional('Supervisório'));
+    }
+
+    // 5) Regras de alerta configuradas na Metam (ficam no dispositivo do local).
+    if (s.endpoints.alertRules && now.getTime() - cache.rulesAt >= refreshMs) {
+      await (async () => {
+        const rules = new Map<number, MetamRule[]>();
+        let page: number | null = 1;
+        for (let i = 0; page && i < 5; i++) {
+          const r = mapAlertRules(await client.get(s.endpoints.alertRules, { limit: s.limits.pageSize, page }), locations);
+          r.byLocation.forEach((v, k) => rules.set(k, [...(rules.get(k) ?? []), ...v]));
+          page = r.nextPage && r.nextPage !== page ? r.nextPage : null;
+        }
+        cache.rules = rules;
+        cache.rulesAt = now.getTime();
+        for (const loc of locations) {
+          const list = rules.get(loc.id) ?? [];
+          result.devices.push({
+            externalId: metamIds.location(loc.id),
+            metadata: { alertRules: list.map((x) => ({ id: x.id, description: x.description, severity: x.severity, widgetId: x.widgetId, reservoirType: x.reservoirType, active: x.active })) },
+          });
+        }
+      })().catch(optional('Regras de alerta'));
+    }
+
+    // 6) Alertas da Metam, do mais novo para o mais antigo, até chegar na última coleta. Os locais
+    // com alerta recente são lidos um a um, para saber a regra (e o sensor) e se já normalizou.
     if (s.importAlerts && s.endpoints.alerts) {
       const since = cursor.lastSyncAt ? new Date(cursor.lastSyncAt.getTime() - margin) : new Date(now.getTime() - 24 * 3600_000);
       let unmatched = 0;
+      const global: NormalizedAlarm[] = [];
       await (async () => {
         let page: number | null = 1;
         for (let i = 0; page && i < s.limits.maxAlertPages; i++) {
           const body = await client.get(s.endpoints.alerts, { limit: s.limits.pageSize, page, order_by: 'date', order: 'desc' });
-          const a = mapAlerts(body, locations, s, since);
-          result.alarms.push(...a.alarms);
+          const a = mapAlerts(body, locations, s, new Date(since.getTime() - 24 * 3600_000));
+          global.push(...a.alarms);
           unmatched += a.unmatched;
           page = a.reachedOld ? null : a.nextPage;
         }
       })().catch(budget('Alertas'));
       if (unmatched) this.logger.warn(`Metam: ${unmatched} alerta(s) sem local correspondente na listagem (ignorados)`);
+
+      const ruleWidget = new Map<number, number | null>();
+      cache.rules.forEach((list) => list.forEach((r) => ruleWidget.set(r.id, r.widgetId)));
+      const detailed = new Set<string>();
+      const recentLocs = [...new Set(global.map((a) => a.externalDeviceId))]
+        .map((ext) => locations.find((l) => metamIds.location(l.id) === ext))
+        .filter((l): l is MetamLocation => !!l);
+      if (s.endpoints.locationAlerts) {
+        await (async () => {
+          for (const loc of recentLocs.slice(0, 5)) {
+            const body = await client.get(fillPath(s.endpoints.locationAlerts, { id: loc.id }));
+            result.alarms.push(...mapLocationAlerts(body, loc, ruleWidget, widgetDevices, s, since));
+            detailed.add(metamIds.location(loc.id));
+          }
+        })().catch(optional('Alertas por local'));
+      }
+      // Locais não detalhados: fica o alerta da listagem geral (no local), se for novo.
+      result.alarms.push(...global.filter((a) => !detailed.has(a.externalDeviceId) && a.time >= since && !a.resolved));
+    }
+
+    // 7) Histórico: na primeira coleta (ou depois de uma parada longa) traz os últimos dias, um
+    // dia por chamada, aos poucos, para não estourar o limite de chamadas.
+    const gap = cursor.lastSyncAt ? now.getTime() - cursor.lastSyncAt.getTime() : Infinity;
+    if (s.backfillDays > 0 && s.endpoints.events && gap > 20 * 60_000) {
+      const start = Math.max(cursor.lastSyncAt ? cursor.lastSyncAt.getTime() - margin : 0, now.getTime() - s.backfillDays * 24 * 3600_000);
+      for (const loc of due) {
+        if (cache.history.some((j) => j.locationId === loc.id)) continue;
+        for (let to = now.getTime() - 25 * 60_000; to > start; to -= 24 * 3600_000) {
+          cache.history.push({ locationId: loc.id, from: Math.max(start, to - 24 * 3600_000), to });
+        }
+      }
+    }
+    if (cache.history.length) {
+      await (async () => {
+        for (let i = 0; i < s.limits.maxHistoryCallsPerRun && cache.history.length; i++) {
+          const job = cache.history[0];
+          if (!cache.channels.has(job.locationId)) break; // aguarda conhecer as entradas
+          const body = await client.get(fillPath(s.endpoints.events, { id: job.locationId }), {
+            start_date_hour: wallClock(new Date(job.from), s.timezone),
+            end_date_hour: wallClock(new Date(job.to), s.timezone),
+          });
+          result.readings.push(...mapEvents(body, job.locationId, cache.channels, s));
+          cache.history.shift();
+        }
+      })().catch(optional('Histórico'));
+      if (cache.history.length) result.warnings!.push(`Histórico: faltam ${cache.history.length} dia(s) de envios; vêm nas próximas coletas`);
     }
 
     result.health = { status: 'ok', checkedAt: now.toISOString(), message: 'API respondendo às consultas' };

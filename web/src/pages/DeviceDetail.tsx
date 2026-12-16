@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { BarsChart, TimeSeriesChart, TsPoint } from '../components/charts';
 import { Tank } from '../components/Tank';
+import { tankPropsOf } from '../lib/reservoir';
 import { AlertStatusBadge, Card, Empty, ErrorBox, Field, Modal, PageHeader, Segmented, SeverityBadge, Spinner, StatusPill, Tag, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -231,7 +232,7 @@ function ReservoirPanel({ reservoirId }: { reservoirId: string }) {
   if (!r) return null;
   return (
     <div className="card mb-4 flex flex-wrap items-center gap-8 p-5">
-      <Tank level={r.state?.levelPercent ?? null} min={r.minLevelPercent} max={r.maxLevelPercent} size="lg" />
+      <Tank {...tankPropsOf(r, f)} size="lg" marks />
       <div className="grid flex-1 grid-cols-2 gap-6 md:grid-cols-4">
         <Kpi label="Nível agora" value={pct(r.state?.levelPercent, 1)} tone={r.state?.status === 'low' ? 'critical' : undefined} />
         <Kpi label="Volume" value={liters(r.state?.volumeLiters)} sub={`de ${liters(r.capacityLiters)}`} />

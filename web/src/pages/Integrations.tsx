@@ -257,6 +257,10 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
     clients: ((settings0.filters?.clients ?? []) as number[]).join(', '),
     pollIntervalMinutes: String(settings0.limits?.pollIntervalMinutes ?? ''),
     importAlerts: settings0.importAlerts !== false,
+    reservoirsSync: settings0.reservoirs?.sync !== false,
+    reservoirsCreate: settings0.reservoirs?.autoCreate !== false,
+    backfillDays: String(settings0.backfillDays ?? ''),
+    configRefreshHours: String(settings0.limits?.configRefreshHours ?? ''),
   });
   const ADVANCED_KEYS = ['endpoints', 'method', 'request', 'auth', 'fields', 'unitMetrics', 'alarmCodes', 'timezone'];
   const SPC_MQTT = { url: 'mqtts://spc-api.nouvenn.com:8883', topics: ['spc/integration/custom/consumption'], clientIdFromUsername: true, qos: 1 };
@@ -314,8 +318,13 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
       const limits = { ...(settings0.limits ?? {}) };
       if (metam.pollIntervalMinutes) limits.pollIntervalMinutes = Math.max(2, Number(metam.pollIntervalMinutes));
       else delete limits.pollIntervalMinutes;
+      if (metam.configRefreshHours) limits.configRefreshHours = Math.max(1, Number(metam.configRefreshHours));
+      else delete limits.configRefreshHours;
       settings.limits = limits;
       settings.importAlerts = metam.importAlerts;
+      settings.reservoirs = { sync: metam.reservoirsSync, autoCreate: metam.reservoirsCreate };
+      if (metam.backfillDays !== '') settings.backfillDays = Math.min(30, Math.max(0, Number(metam.backfillDays)));
+      else delete settings.backfillDays;
       delete settings.batch;
       delete settings.mqtt;
     }
@@ -458,7 +467,7 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
       {isMetam && (
         <Section title="Metam: acesso à plataforma" on>
           <p className="mb-3 text-xs text-ink-2">
-            Use o e-mail e a senha de um usuário da plataforma Metam (o mesmo login do painel ou do app). De preferência, peça à Metam um usuário só de consulta para a integração. O SigmaPi só lê os dados: a cada coleta lista os locais, busca as leituras dos que enviaram algo novo e importa os alertas. Cada sensor de nível vira um dispositivo que pode ser ligado a um reservatório.
+            Use o e-mail e a senha de um usuário da plataforma Metam (o mesmo login do painel ou do app). De preferência, peça à Metam um usuário só de consulta para a integração. O SigmaPi só lê os dados, nunca altera nada na Metam: a cada coleta lista os locais, busca as leituras dos que enviaram algo novo, o estado dos relés (bomba), o supervisório e os alertas. Cada sensor de nível vira um dispositivo, ligado sozinho ao reservatório do supervisório.
           </p>
           <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
             {secret('username', 'E-mail do usuário Metam')}
@@ -475,8 +484,26 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
             <Field label="Só estes clientes (opcional)" hint="IDs dos clientes na Metam, separados por vírgula. Em branco = todos.">
               <input className="input" value={metam.clients} onChange={(e) => setMetam((m) => ({ ...m, clients: e.target.value }))} />
             </Field>
-            <Field label="Importar os alertas da Metam">
+            <Field label="Importar os alertas da Metam" hint="Os normalizados na Metam são encerrados aqui também.">
               <Toggle checked={metam.importAlerts} onChange={(v) => setMetam((m) => ({ ...m, importAlerts: v }))} />
+            </Field>
+            <Field label="Dias de histórico na primeira coleta" hint="Padrão 3. Traz os envios anteriores, um dia por chamada. 0 = não traz.">
+              <input className="input" type="number" min={0} max={30} value={metam.backfillDays} placeholder="3" onChange={(e) => setMetam((m) => ({ ...m, backfillDays: e.target.value }))} />
+            </Field>
+          </div>
+          <div className="mt-2 mb-1 text-xs font-semibold uppercase tracking-wide text-ink-3">Reservatórios do supervisório</div>
+          <p className="mb-3 text-xs text-ink-2">
+            Cada widget de reservatório do supervisório da Metam traz a capacidade, a altura, as faixas (crítico, baixo, alto, transbordo), a tendência e o consumo do dia pelo nível.
+          </p>
+          <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+            <Field label="Criar os reservatórios da Metam" hint="Cria aqui os que existem na Metam e ainda não foram cadastrados.">
+              <Toggle checked={metam.reservoirsCreate} onChange={(v) => setMetam((m) => ({ ...m, reservoirsCreate: v }))} />
+            </Field>
+            <Field label="Seguir o cadastro da Metam" hint="Atualiza capacidade, altura e faixas. Cada reservatório pode desligar isso nos próprios ajustes.">
+              <Toggle checked={metam.reservoirsSync} onChange={(v) => setMetam((m) => ({ ...m, reservoirsSync: v }))} />
+            </Field>
+            <Field label="Reler cadastros a cada (horas)" hint="Equipamento, entradas e regras de alerta. Padrão 6.">
+              <input className="input" type="number" min={1} value={metam.configRefreshHours} placeholder="6" onChange={(e) => setMetam((m) => ({ ...m, configRefreshHours: e.target.value }))} />
             </Field>
           </div>
         </Section>

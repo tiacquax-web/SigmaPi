@@ -1,6 +1,6 @@
 import { createServer, IncomingMessage, Server } from 'http';
 import { AddressInfo } from 'net';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlertSeverity, DeviceKind, DeviceStatus, Metrics } from '../../../../common/enums.js';
 import { ProviderContext } from '../../provider-adapter.interface.js';
 import { MetamAdapter } from '../metam.adapter.js';
@@ -177,6 +177,8 @@ describe('Metam: mapeamento', () => {
   });
 });
 
+const BASIC_ONLY = { supervisories: '', equipment: '', analogInputs: '', alertRules: '', locationAlerts: '', events: '' };
+
 describe('Metam: adaptador contra um servidor falso', () => {
   let server: Server;
   let baseUrl = '';
@@ -221,13 +223,15 @@ describe('Metam: adaptador contra um servidor falso', () => {
   const ctx = (settings: Record<string, unknown> = {}, user = 'ops@cliente.com'): ProviderContext => ({
     connection: { id: 'c1' } as ProviderContext['connection'],
     credentials: { username: user, password: 'senha', baseUrl },
-    settings: { limits: { minRequestIntervalMs: 0 }, ...settings },
+    // Só o básico (locais, detalhe, alertas); o que vem além disso tem testes em metam-extra.spec.ts.
+    settings: { limits: { minRequestIntervalMs: 0 }, endpoints: BASIC_ONLY, backfillDays: 0, ...settings },
   });
 
   it('faz login, lê locais, detalhes e alertas, só com GET nas consultas', async () => {
     mode = 'ok';
     requests.length = 0;
-    const r = await new MetamAdapter().collect(ctx(), { since: null, lastSyncAt: null });
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T15:00:00Z') });
+    const r = await new MetamAdapter().collect(ctx(), { since: null, lastSyncAt: null }).finally(() => vi.useRealTimers());
     expect(requests[0]).toMatchObject({ method: 'POST', url: '/api/auth/login' });
     const data = requests.slice(1);
     expect(data.every((x) => x.method === 'GET' && x.auth?.startsWith('Bearer '))).toBe(true);

@@ -137,11 +137,24 @@ export class MetamClient {
     tokenCache.delete(this.cacheKey);
   }
 
+  /** Rotas de consulta liberadas: as configuradas, com {id}/{imei} trocados por um identificador. */
   private readonly allowed = (path: string) => {
     const e = this.s.endpoints;
     const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const detail = new RegExp(`^${e.locationDetail.split('{id}').map(esc).join('\\d+')}$`);
-    return path === e.locations || path === e.alerts || (!!e.timezone && path === e.timezone) || detail.test(path);
+    const templates = [
+      e.locations,
+      e.alerts,
+      e.timezone,
+      e.locationDetail,
+      e.supervisories,
+      e.supervisoryDetail,
+      e.equipment,
+      e.analogInputs,
+      e.alertRules,
+      e.locationAlerts,
+      e.events,
+    ].filter((t): t is string => !!t);
+    return templates.some((t) => new RegExp(`^${esc(t).replace(/\\\{(id|imei)\\\}/g, '[A-Za-z0-9_-]+')}$`).test(path));
   };
 
   /** GET numa rota de consulta, com o token. Um 401 faz um novo login e repete uma vez. */

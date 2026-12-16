@@ -10,6 +10,7 @@ import { IngestedFile } from './entities/ingested-file.entity.js';
 import { BatchImportService } from './batch/batch-import.service.js';
 import { MqttIngestService } from './mqtt/mqtt-ingest.service.js';
 import { AlertsModule } from '../alerts/alerts.module.js';
+import { ReservoirsModule } from '../reservoirs/reservoirs.module.js';
 import { PROVIDER_ADAPTERS, ProviderAdapter } from './provider-adapter.interface.js';
 import { ProviderRegistry } from './provider-registry.service.js';
 import { ProviderWebhooksController } from './provider-webhooks.controller.js';
@@ -22,7 +23,7 @@ import { ProviderAlarmsService } from './provider-alarms.service.js';
 const ADAPTERS = [GroupLinkAdapter, TimAdapter, MetamAdapter];
 
 @Module({
-  imports: [TypeOrmModule.forFeature([ProviderConnection, IngestedFile]), DevicesModule, ReadingsModule, AlertsModule],
+  imports: [TypeOrmModule.forFeature([ProviderConnection, IngestedFile]), DevicesModule, ReadingsModule, AlertsModule, ReservoirsModule],
   controllers: [ProvidersController, ProviderWebhooksController],
   providers: [
     ...ADAPTERS,
