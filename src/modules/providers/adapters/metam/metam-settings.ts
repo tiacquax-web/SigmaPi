@@ -24,7 +24,10 @@ export interface MetamUnitRule {
 
 export interface MetamSettings {
   baseUrl?: string;
-  /** Fuso usado quando a data da Metam vem sem fuso. A API guarda em UTC. */
+  /**
+   * Fuso das datas da Metam. As datas do último envio vêm sem fuso ("16/12/2026 00:42:14"),
+   * no horário local da revenda. Vazio = usa o fuso da revenda informado pela própria Metam.
+   */
   timezone: string;
   endpoints: {
     login: string;
@@ -35,6 +38,8 @@ export interface MetamSettings {
     locationDetail: string;
     /** Alertas recebidos (disparados pelas regras configuradas na Metam). */
     alerts: string;
+    /** Fuso da revenda (ex.: { "timezone": "America/Sao_Paulo" }). */
+    timezone: string;
     /** Saúde do serviço (GET, sem login). Vazio = sem consulta. */
     health: string;
   };
@@ -66,13 +71,14 @@ const pressure: MetamUnitRule = { metric: Metrics.PRESSURE };
 
 export const METAM_DEFAULTS: MetamSettings = {
   baseUrl: process.env.METAM_BASE_URL ?? 'https://backend.metam.com.br/api',
-  timezone: 'UTC',
+  timezone: '',
   endpoints: {
     login: '/auth/login',
     refresh: '/auth/refresh-token',
     locations: '/last-report/',
     locationDetail: '/last-report/{id}',
     alerts: '/location/received-alerts',
+    timezone: '/settings/resale-timezone',
     health: '/healthy_check',
   },
   filters: { locations: [], clients: [] },

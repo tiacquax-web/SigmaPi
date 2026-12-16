@@ -75,11 +75,13 @@ export class MetamAdapter implements ProviderAdapter {
 
   /** Teste de verdade: login, listagem de locais e o detalhe do local que enviou por último. */
   async testConnection(ctx: ProviderContext): Promise<ConnectionTestReport> {
-    const s = this.settings(ctx);
+    let s = this.settings(ctx);
     const client = new MetamClient(s, ctx.credentials);
     client.forget(); // o teste sempre faz login de novo, para validar a senha atual
     await client.token();
     const checks = ['Login aceito pela Metam'];
+    s = { ...s, timezone: await client.timezone() };
+    checks.push(`Datas da Metam lidas no fuso ${s.timezone}`);
     const locations = await this.listLocations(client, s);
     const silent = locations.filter((l) => l.raw.communicating_equipment === false).length;
     checks.push(`${locations.length} local(is) visível(is) para este usuário${silent ? `, ${silent} sem comunicação` : ''}`);
@@ -105,9 +107,10 @@ export class MetamAdapter implements ProviderAdapter {
   }
 
   async collect(ctx: ProviderContext, cursor: CollectCursor): Promise<CollectResult> {
-    const s = this.settings(ctx);
+    let s = this.settings(ctx);
     const now = new Date();
     const client = new MetamClient(s, ctx.credentials);
+    s = { ...s, timezone: await client.timezone() };
     const result: CollectResult = { devices: [], readings: [], alarms: [], warnings: [] };
     const budget = (label: string) => (err: unknown) => {
       if (err instanceof RequestBudgetExceeded) {

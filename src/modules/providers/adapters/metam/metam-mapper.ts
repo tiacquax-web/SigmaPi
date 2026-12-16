@@ -1,5 +1,6 @@
 import { AlertSeverity, DeviceKind, DeviceStatus, Metrics } from '../../../../common/enums.js';
 import { parseFlexibleDate } from '../../../../common/utils/dates.js';
+import { APP_TIMEZONE } from '../../../../common/utils/timezone.js';
 import { NormalizedAlarm, NormalizedDevice, NormalizedReading, ProviderHealth } from '../../provider-adapter.interface.js';
 import { toNumber } from '../tim/spc-mapper.js';
 import { MetamSettings, unitKey } from './metam-settings.js';
@@ -7,6 +8,8 @@ import { MetamSettings, unitKey } from './metam-settings.js';
 type Rec = Record<string, unknown>;
 
 const str = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : String(v).trim() || undefined);
+/** Tira o ruído de ponto flutuante das conversões (2.79 × 100 = 278.99999999999994). */
+const round = (n: number) => Math.round(n * 1e6) / 1e6;
 const recs = (v: unknown): Rec[] => (Array.isArray(v) ? v.filter((x): x is Rec => !!x && typeof x === 'object') : []);
 
 /** Identificadores no SigmaPi: o local e cada entrada viram dispositivos próprios. */
@@ -44,7 +47,7 @@ export function parseLocations(payload: unknown, s: MetamSettings): { items: Met
       clientId,
       clientName: str(r.client_name) ?? null,
       imei: str(r.imei) ?? null,
-      lastReport: parseFlexibleDate(r.last_report, s.timezone),
+      lastReport: parseFlexibleDate(r.last_report, s.timezone || APP_TIMEZONE),
       raw: r,
     });
   }
@@ -100,7 +103,7 @@ export interface DetailResult {
  */
 export function mapLocationDetail(payload: unknown, loc: MetamLocation, s: MetamSettings): DetailResult {
   const p = (payload ?? {}) as Rec;
-  const tz = s.timezone;
+  const tz = s.timezone || APP_TIMEZONE;
   const devices: NormalizedDevice[] = [];
   const readings: NormalizedReading[] = [];
   const unknownUnits = new Set<string>();
@@ -158,7 +161,7 @@ export function mapLocationDetail(payload: unknown, loc: MetamLocation, s: Metam
         externalDeviceId: id,
         time,
         metric: rule?.metric ?? 'analog',
-        value: rule?.factor ? v * rule.factor : v,
+        value: rule?.factor ? round(v * rule.factor) : v,
         unit: rule ? (rule.unit ?? (unit || null)) : unit || null,
         raw: { ...rep, unit, inputId: input.id },
       });
@@ -193,7 +196,7 @@ export function mapLocationDetail(payload: unknown, loc: MetamLocation, s: Metam
       if (!time) continue;
       const pulse = toNumber(rep.pulse);
       if (factor !== undefined && pulse !== null) {
-        readings.push({ externalDeviceId: id, time, metric: Metrics.VOLUME, value: pulse * factor, unit: 'm³', raw: { ...rep, unit, inputId: input.id } });
+        readings.push({ externalDeviceId: id, time, metric: Metrics.VOLUME, value: round(pulse * factor), unit: 'm³', raw: { ...rep, unit, inputId: input.id } });
       }
       if (typeof rep.status === 'boolean') {
         readings.push({ externalDeviceId: id, time, metric: 'status', value: rep.status ? 1 : 0, unit: null });
@@ -236,7 +239,7 @@ export function mapAlerts(
   let reachedOld = false;
   let unmatched = 0;
   for (const r of recs(p.data)) {
-    const time = parseFlexibleDate(r.date, s.timezone);
+    const time = parseFlexibleDate(r.date, s.timezone || APP_TIMEZONE);
     if (!time) continue;
     if (since && time < since) {
       reachedOld = true;

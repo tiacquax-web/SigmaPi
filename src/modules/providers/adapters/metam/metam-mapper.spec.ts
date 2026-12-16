@@ -11,7 +11,7 @@ import { resolveMetamSettings } from './metam-settings.js';
 
 const s = resolveMetamSettings({});
 
-// Exemplos no formato do Swagger da Metam (backend.metam.com.br/api/docs).
+// Exemplos no formato real da Metam: datas "dd/mm/aaaa HH:MM:SS" no fuso da revenda (Brasília).
 const list = (page = 1, next: number | null = null) => ({
   count: 2,
   total_items: 2,
@@ -30,7 +30,7 @@ const list = (page = 1, next: number | null = null) => ({
             imei: '860000000000011',
             model_name: 'M-Level',
             operator_name: 'Vivo',
-            last_report: '2026-12-15T12:00:00',
+            last_report: '15/12/2026 09:00:00',
             is_virtual: false,
             equipment_model_id: 3,
             equipment_outputs: [{ description: 'Bomba 1', status: true }],
@@ -43,7 +43,7 @@ const list = (page = 1, next: number | null = null) => ({
             installation_location_id: 12,
             installation_location_description: 'Caixa Superior',
             imei: '860000000000012',
-            last_report: '2026-12-14T08:00:00',
+            last_report: '14/12/2026 05:00:00',
             communicating_equipment: false,
           },
         ]
@@ -53,7 +53,7 @@ const list = (page = 1, next: number | null = null) => ({
 const detail = (id: number) => ({
   client_name: 'Condomínio Central',
   installation_location_description: id === 11 ? 'Cisterna Bloco A' : 'Caixa Superior',
-  last_report_date: '2026-12-15T12:00:00',
+  last_report_date: '15/12/2026 09:00:00',
   sla: 99.5,
   imei: `8600000000000${id}`,
   firmware_version: '1.2.3',
@@ -67,12 +67,12 @@ const detail = (id: number) => ({
       unit: '%',
       channel: 1,
       reports: [
-        { report_date: '2026-12-15T11:50:00', value: 63.5, trend: 0 },
-        { report_date: '2026-12-15T12:00:00', value: 62, trend: -1 },
+        { report_date: '15/12/2026 08:50:00', value: 63.5, trend: 0 },
+        { report_date: '15/12/2026 09:00:00', value: 62, trend: -1 },
       ],
     },
-    { id: 102, description: 'Altura', unit: 'mca', channel: 2, reports: [{ report_date: '2026-12-15T12:00:00', value: 1.5, trend: 0 }] },
-    { id: 103, description: 'Tensão', unit: 'V', channel: 3, reports: [{ report_date: '2026-12-15T12:00:00', value: 12.1, trend: 0 }] },
+    { id: 102, description: 'Altura', unit: 'mca', channel: 2, reports: [{ report_date: '15/12/2026 09:00:00', value: 1.5, trend: 0 }] },
+    { id: 103, description: 'Tensão', unit: 'V', channel: 3, reports: [{ report_date: '15/12/2026 09:00:00', value: 12.1, trend: 0 }] },
   ],
   digital_inputs: [
     {
@@ -80,14 +80,14 @@ const detail = (id: number) => ({
       description: 'Hidrômetro entrada',
       channel: 1,
       logic_entry: { id: 1, description: 'Hidrômetro', unit: 'L' },
-      reports: [{ report_date: '2026-12-15T12:00:00', status: false, pulse: 12500, daily_value: 300, ct_pulse: 1 }],
+      reports: [{ report_date: '15/12/2026 09:00:00', status: false, pulse: 12500, daily_value: 300, ct_pulse: 1 }],
     },
     {
       id: 202,
       description: 'Boia',
       channel: 2,
       logic_entry: { id: 2, description: 'Estado', unit: '' },
-      reports: [{ report_date: '2026-12-15T12:00:00', status: true, pulse: 0, daily_value: 0, ct_pulse: 0 }],
+      reports: [{ report_date: '15/12/2026 09:00:00', status: true, pulse: 0, daily_value: 0, ct_pulse: 0 }],
     },
   ],
   custom_fields: [],
@@ -133,7 +133,7 @@ describe('Metam: mapeamento', () => {
   it('lista os locais e aplica os filtros', () => {
     const all = parseLocations(list(), s);
     expect(all.items.map((l) => l.id)).toEqual([11, 12]);
-    expect(all.items[0].lastReport?.toISOString()).toBe('2026-12-15T12:00:00.000Z'); // sem fuso = UTC
+    expect(all.items[0].lastReport?.toISOString()).toBe('2026-12-15T12:00:00.000Z'); // 09:00 em Brasília
     expect(parseLocations(list(), resolveMetamSettings({ filters: { locations: [12] } })).items.map((l) => l.id)).toEqual([12]);
     expect(parseLocations(list(), resolveMetamSettings({ filters: { clients: [99] } })).items).toHaveLength(0);
     const dev = locationDevice(all.items[1]);
@@ -201,6 +201,7 @@ describe('Metam: adaptador contra um servidor falso', () => {
           return res.end(JSON.stringify({ access_token: token(logins), refresh_token: 'r', first_access: false }));
         }
         if (url.pathname === '/api/auth/refresh-token') return res.writeHead(401).end('{}');
+        if (url.pathname === '/api/settings/resale-timezone' && req.headers.authorization) return res.end(JSON.stringify({ timezone: 'America/Sao_Paulo' }));
         if (url.pathname === '/api/healthy_check') return res.end(JSON.stringify({ database: 'conectado' }));
         if (!req.headers.authorization?.startsWith('Bearer ')) return res.writeHead(401).end(JSON.stringify({ detail: 'Unauthorized' }));
         if (mode === 'expired' && req.headers.authorization === `Bearer ${token(1)}`) return res.writeHead(401).end('{}');
@@ -230,9 +231,9 @@ describe('Metam: adaptador contra um servidor falso', () => {
     expect(requests[0]).toMatchObject({ method: 'POST', url: '/api/auth/login' });
     const data = requests.slice(1);
     expect(data.every((x) => x.method === 'GET' && x.auth?.startsWith('Bearer '))).toBe(true);
-    expect(data.map((x) => x.url.split('?')[0])).toEqual(['/api/last-report/', '/api/last-report/12', '/api/last-report/11', '/api/location/received-alerts']);
+    expect(data.map((x) => x.url.split('?')[0])).toEqual(['/api/settings/resale-timezone', '/api/last-report/', '/api/last-report/12', '/api/last-report/11', '/api/location/received-alerts']);
     expect(r.devices.find((d) => d.externalId === 'loc-11')?.metadata).toMatchObject({ imei: '860000000000011', firmware: '1.2.3', clientName: 'Condomínio Central' });
-    expect(r.readings.some((x) => x.metric === Metrics.LEVEL_PERCENT)).toBe(true);
+    expect(r.readings.find((x) => x.metric === Metrics.LEVEL_PERCENT)?.time.toISOString()).toBe('2026-12-15T11:50:00.000Z');
     expect(r.alarms.map((a) => a.code)).toEqual(['metam_abc-1']); // o de 01/12 é anterior às últimas 24 h
     expect(r.warnings).toEqual(['Unidades sem métrica conhecida (gravadas como "analog"): V']);
     expect(r.health?.status).toBe('ok');
@@ -260,6 +261,7 @@ describe('Metam: adaptador contra um servidor falso', () => {
     mode = 'ok';
     const r = await new MetamAdapter().collect(ctx({ limits: { minRequestIntervalMs: 0, maxRequestsPerRun: 3 } }), { since: null, lastSyncAt: null });
     expect(r.requests).toBe(3);
+    expect(r.readings).toHaveLength(0); // login, fuso e listagem gastaram as 3
     expect(r.warnings?.[0]).toMatch(/limite de 3 chamadas/);
   });
 
@@ -267,8 +269,9 @@ describe('Metam: adaptador contra um servidor falso', () => {
     mode = 'ok';
     const r = await new MetamAdapter().testConnection(ctx());
     expect(r.checks[0]).toBe('Login aceito pela Metam');
-    expect(r.checks[1]).toBe('2 local(is) visível(is) para este usuário, 1 sem comunicação');
-    expect(r.checks[2]).toMatch(/Cisterna Bloco A.*5 entrada\(s\)/);
+    expect(r.checks[1]).toBe('Datas da Metam lidas no fuso America/Sao_Paulo');
+    expect(r.checks[2]).toBe('2 local(is) visível(is) para este usuário, 1 sem comunicação');
+    expect(r.checks[3]).toMatch(/Cisterna Bloco A.*5 entrada\(s\)/);
     expect(r.health?.status).toBe('ok');
   });
 

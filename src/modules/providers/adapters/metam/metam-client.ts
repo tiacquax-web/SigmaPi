@@ -1,5 +1,6 @@
 import axios, { AxiosError, AxiosInstance } from 'axios';
 import { ProviderRateLimitError, RequestBudgetExceeded } from '../tim/spc-client.js';
+import { APP_TIMEZONE } from '../../../../common/utils/timezone.js';
 import { MetamSettings } from './metam-settings.js';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -9,6 +10,8 @@ interface TokenPair {
   refresh: string | null;
   /** Instante (ms) em que o access token expira. */
   expiresAt: number;
+  /** Fuso da revenda, lido uma vez por login. */
+  timezone?: string;
 }
 
 /** Tokens por usuário (URL + e-mail), para não fazer login a cada coleta. */
@@ -28,6 +31,15 @@ export function jwtExpiry(token: string): number | null {
     return typeof payload?.exp === 'number' ? payload.exp * 1000 : null;
   } catch {
     return null;
+  }
+}
+
+function isValidTimezone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -129,7 +141,7 @@ export class MetamClient {
     const e = this.s.endpoints;
     const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const detail = new RegExp(`^${e.locationDetail.split('{id}').map(esc).join('\\d+')}$`);
-    return path === e.locations || path === e.alerts || detail.test(path);
+    return path === e.locations || path === e.alerts || (!!e.timezone && path === e.timezone) || detail.test(path);
   };
 
   /** GET numa rota de consulta, com o token. Um 401 faz um novo login e repete uma vez. */
@@ -154,6 +166,29 @@ export class MetamClient {
       }
     }
     throw new Error('Metam: não foi possível autenticar');
+  }
+
+  /**
+   * Fuso das datas: o da conexão, senão o da revenda na Metam (consultado uma vez por login e
+   * guardado com o token), senão o do SigmaPi.
+   */
+  async timezone(): Promise<string> {
+    if (this.s.timezone) return this.s.timezone;
+    const cached = tokenCache.get(this.cacheKey);
+    if (cached?.timezone) return cached.timezone;
+    let tz = APP_TIMEZONE;
+    if (this.s.endpoints.timezone) {
+      try {
+        const body = await this.get<{ timezone?: unknown }>(this.s.endpoints.timezone);
+        const v = typeof body?.timezone === 'string' ? body.timezone.trim() : '';
+        if (v && isValidTimezone(v)) tz = v;
+      } catch (err) {
+        if (err instanceof RequestBudgetExceeded || err instanceof ProviderRateLimitError) throw err;
+      }
+    }
+    const entry = tokenCache.get(this.cacheKey);
+    if (entry) entry.timezone = tz;
+    return tz;
   }
 
   /** Saúde do serviço (rota pública). */
