@@ -18,6 +18,11 @@ export class ProviderAlarmsService {
     for (const a of alarms) {
       const device = map.get(a.externalDeviceId);
       if (!device) continue;
+      // Já normalizado no provedor: só encerra o que estiver aberto (não abre alerta velho).
+      if (a.resolved) {
+        await this.alerts.resolveFromProvider(a.code);
+        continue;
+      }
       const alert = await this.alerts.openFromProvider({
         deviceId: device.id,
         code: a.code,

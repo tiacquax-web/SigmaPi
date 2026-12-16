@@ -130,6 +130,28 @@ const reservoirs: Reservoir[] = devices
       minLevelPercent: 20,
       maxLevelPercent: 95,
       active: true,
+      // Formatos e faixas variados para a demonstração; o primeiro imita um reservatório da Metam.
+      settings: { criticalLevelPercent: 10, overflowLevelPercent: 98, shape: (['cilindro', 'caixa', 'cisterna'] as const)[i % 3], ...(i === 0 ? { labels: { critical: 'CUIDADO CRÍTICO', overflow: 'CUIDADO TRANSBORDO' }, syncFromProvider: true } : {}) },
+      source: i === 0 ? 'metam' : null,
+      providerData:
+        i === 0
+          ? {
+              provider: 'metam',
+              supervisoryName: 'Supervisório Paulista Center',
+              trend: 'down',
+              dailyConsumption: 18.6,
+              consumptionUnit: 'm³',
+              communicating: true,
+              lastReport: iso(Date.now() - 4 * 60_000),
+              alertWithoutCommunication: true,
+              delayedCommunicationAlertMinutes: 10,
+              hourlyConsumption: Array.from({ length: new Date().getHours() + 1 }, (_, h) => {
+                const d = new Date();
+                d.setHours(h, 0, 0, 0);
+                return { time: d.toISOString(), value: Math.round((0.4 + Math.max(0, Math.sin(((h - 5) / 24) * Math.PI * 2)) * 3.5) * 10) / 10 };
+              }),
+            }
+          : null,
     };
   });
 
@@ -226,13 +248,23 @@ function latestOf(d: Device, metric?: string): LatestReading[] {
 
 function reservoirState(r: Reservoir) {
   const d = devices.find((x) => x.id === r.deviceId);
-  if (!d) return { levelPercent: null, volumeLiters: null, status: 'unknown' as const, measuredAt: null };
+  if (!d) return { levelPercent: null, volumeLiters: null, status: 'unknown' as const, band: 'unknown' as const, measuredAt: null };
   const t = lastTime(d);
   const lv = Math.round(level(d.id, t) * 10) / 10;
   return {
     levelPercent: lv,
     volumeLiters: Math.round((lv / 100) * r.capacityLiters),
     status: lv < r.minLevelPercent ? ('low' as const) : lv > r.maxLevelPercent ? ('high' as const) : ('normal' as const),
+    band:
+      lv < (r.settings?.criticalLevelPercent ?? -1)
+        ? ('critical' as const)
+        : lv < r.minLevelPercent
+          ? ('low' as const)
+          : lv >= (r.settings?.overflowLevelPercent ?? 101)
+            ? ('overflow' as const)
+            : lv > r.maxLevelPercent
+              ? ('high' as const)
+              : ('normal' as const),
     measuredAt: iso(t),
   };
 }

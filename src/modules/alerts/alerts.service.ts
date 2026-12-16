@@ -139,6 +139,23 @@ export class AlertsService {
     return alert;
   }
 
+  /**
+   * O provedor informou que o alarme normalizou: encerra o alerta aberto com este código. Usado
+   * com códigos únicos por ocorrência (ex.: metam_<uuid>), que valem para qualquer dispositivo
+   * (o alerta pode ter sido aberto no equipamento e normalizado já ligado ao sensor).
+   */
+  async resolveFromProvider(code: string): Promise<boolean> {
+    const active = await this.alerts.find({
+      where: { code, source: 'provider', status: In([AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED]) },
+    });
+    for (const alert of active) {
+      alert.status = AlertStatus.RESOLVED;
+      alert.resolvedAt = new Date();
+      await this.saveAndEmit(alert);
+    }
+    return active.length > 0;
+  }
+
   async acknowledge(id: string, dto: AcknowledgeAlertDto) {
     const alert = await this.get(id);
     if (alert.status !== AlertStatus.OPEN) return alert;

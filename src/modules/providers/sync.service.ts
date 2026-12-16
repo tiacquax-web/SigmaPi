@@ -14,6 +14,7 @@ import { runWithTenant } from '../../common/tenancy/tenant-context.js';
 import { ProviderAlarmsService } from './provider-alarms.service.js';
 import { ProviderHealth } from './provider-adapter.interface.js';
 import { ProviderRateLimitError } from './adapters/tim/spc-client.js';
+import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
 
 /**
  * Coleta periódica (pull) de todos os provedores habilitados.
@@ -32,6 +33,7 @@ export class SyncService implements OnApplicationBootstrap {
     private readonly devices: DevicesService,
     private readonly ingestion: IngestionService,
     private readonly alarms: ProviderAlarmsService,
+    private readonly reservoirs: ReservoirsService,
     @InjectDataSource() private readonly db: DataSource,
   ) {}
 
@@ -77,6 +79,8 @@ export class SyncService implements OnApplicationBootstrap {
       if (adapter.collect) {
         const r = await adapter.collect(ctx, { since: conn.syncCursor, lastSyncAt: conn.lastSyncAt });
         await this.devices.upsertFromProvider(conn.id, r.devices);
+        // Reservatórios antes das leituras, para as regras já acharem o reservatório novo.
+        if (r.reservoirs?.length) await this.reservoirs.syncFromProvider(conn.id, conn.providerCode, r.reservoirs);
         const inserted = await this.ingestion.ingest(conn.id, r.readings);
         const alarms = await this.alarms.ingest(conn.id, r.alarms, { oncePerOccurrence: true });
         newest = r.readings.reduce<Date | null>((acc, x) => (!acc || x.time > acc ? x.time : acc), conn.syncCursor);

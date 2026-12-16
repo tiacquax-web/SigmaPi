@@ -42,7 +42,29 @@ export interface MetamSettings {
     timezone: string;
     /** Saúde do serviço (GET, sem login). Vazio = sem consulta. */
     health: string;
+    /** Supervisórios (painéis) da Metam: lista e detalhe com os widgets de reservatório. */
+    supervisories: string;
+    supervisoryDetail: string;
+    /** Cadastro do equipamento ({imei}): fabricante, modelo, relé, manutenção. */
+    equipment: string;
+    /** Configuração das entradas analógicas ({imei}): faixa, altura e capacidade do reservatório. */
+    analogInputs: string;
+    /** Regras de alerta configuradas na Metam. */
+    alertRules: string;
+    /** Alertas recebidos de um local ({id}), com a data em que normalizaram. */
+    locationAlerts: string;
+    /** Histórico de envios de um local ({id}) entre start_date_hour e end_date_hour. */
+    events: string;
   };
+  /** Reservatórios a partir dos widgets de reservatório do supervisório da Metam. */
+  reservoirs: {
+    /** Atualiza capacidade, altura e faixas dos reservatórios ligados aos sensores da Metam. */
+    sync: boolean;
+    /** Cria no SigmaPi os reservatórios que existem na Metam e ainda não foram cadastrados. */
+    autoCreate: boolean;
+  };
+  /** Dias de histórico trazidos na primeira coleta (ou depois de uma parada longa). 0 = não traz. */
+  backfillDays: number;
   /** Só estes locais (installation_location_id) e/ou clientes (client_id). Vazio = todos do usuário. */
   filters: { locations: number[]; clients: number[] };
   /** Unidade da entrada analógica (minúsculas, sem espaços) -> métrica. */
@@ -63,6 +85,12 @@ export interface MetamSettings {
     pageSize: number;
     /** Páginas de alertas lidas por coleta, no máximo. */
     maxAlertPages: number;
+    /** De quantas em quantas horas reler cadastros que mudam pouco (equipamento, entradas, regras). */
+    configRefreshHours: number;
+    /** Supervisórios lidos por coleta, no máximo. */
+    maxSupervisories: number;
+    /** Chamadas de histórico por coleta (cada uma cobre até 1 dia de um local). */
+    maxHistoryCallsPerRun: number;
   };
 }
 
@@ -80,7 +108,16 @@ export const METAM_DEFAULTS: MetamSettings = {
     alerts: '/location/received-alerts',
     timezone: '/settings/resale-timezone',
     health: '/healthy_check',
+    supervisories: '/supervisory/',
+    supervisoryDetail: '/supervisory/{id}',
+    equipment: '/equipment/{imei}',
+    analogInputs: '/equipment/{imei}/analogic-input',
+    alertRules: '/alert',
+    locationAlerts: '/location/{id}/received-alerts',
+    events: '/last-report/list-event/{id}',
   },
+  reservoirs: { sync: true, autoCreate: true },
+  backfillDays: 3,
   filters: { locations: [], clients: [] },
   unitMetrics: {
     '%': { metric: Metrics.LEVEL_PERCENT, unit: '%' },
@@ -126,6 +163,9 @@ export const METAM_DEFAULTS: MetamSettings = {
     timeoutMs: 30000,
     pageSize: 100,
     maxAlertPages: 2,
+    configRefreshHours: 6,
+    maxSupervisories: 10,
+    maxHistoryCallsPerRun: 4,
   },
 };
 

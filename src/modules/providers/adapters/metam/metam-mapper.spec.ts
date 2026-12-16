@@ -177,6 +177,8 @@ describe('Metam: mapeamento', () => {
   });
 });
 
+const BASIC_ONLY = { supervisories: '', equipment: '', analogInputs: '', alertRules: '', locationAlerts: '', events: '' };
+
 describe('Metam: adaptador contra um servidor falso', () => {
   let server: Server;
   let baseUrl = '';
@@ -221,7 +223,8 @@ describe('Metam: adaptador contra um servidor falso', () => {
   const ctx = (settings: Record<string, unknown> = {}, user = 'ops@cliente.com'): ProviderContext => ({
     connection: { id: 'c1' } as ProviderContext['connection'],
     credentials: { username: user, password: 'senha', baseUrl },
-    settings: { limits: { minRequestIntervalMs: 0 }, ...settings },
+    // Só o básico (locais, detalhe, alertas); o que vem além disso tem testes em metam-extra.spec.ts.
+    settings: { limits: { minRequestIntervalMs: 0 }, endpoints: BASIC_ONLY, backfillDays: 0, ...settings },
   });
 
   afterEach(() => vi.useRealTimers());

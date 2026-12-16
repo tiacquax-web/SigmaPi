@@ -139,7 +139,41 @@ export interface ReservoirState {
   levelPercent: number | null;
   volumeLiters: number | null;
   status: 'low' | 'normal' | 'high' | 'unknown';
+  /** Faixa detalhada: crítico < baixo < normal < alto < transbordo. */
+  band?: 'critical' | 'low' | 'normal' | 'high' | 'overflow' | 'unknown';
   measuredAt: string | null;
+}
+
+export interface ReservoirSettings {
+  criticalLevelPercent?: number | null;
+  overflowLevelPercent?: number | null;
+  fireReservePercent?: number | null;
+  sensorOffsetCm?: number | null;
+  labels?: { critical?: string | null; low?: string | null; high?: string | null; overflow?: string | null };
+  shape?: 'cilindro' | 'caixa' | 'cisterna';
+  syncFromProvider?: boolean;
+}
+
+/** Dados ao vivo do provedor (hoje: supervisório da Metam). */
+export interface ReservoirProviderData {
+  provider?: string;
+  widgetId?: number | null;
+  supervisoryId?: number | null;
+  supervisoryName?: string | null;
+  percentage?: number | null;
+  value?: number | null;
+  unit?: string | null;
+  status?: string | null;
+  trend?: 'up' | 'down' | 'neutral' | string | null;
+  dailyConsumption?: number | null;
+  consumptionUnit?: string | null;
+  hourlyConsumption?: { time: string; value: number }[];
+  communicating?: boolean;
+  onAlert?: boolean;
+  lastReport?: string | null;
+  alertWithoutCommunication?: boolean;
+  delayedCommunicationAlertMinutes?: number | null;
+  updatedAt?: string;
 }
 
 export interface Reservoir {
@@ -152,6 +186,9 @@ export interface Reservoir {
   minLevelPercent: number;
   maxLevelPercent: number;
   active: boolean;
+  settings?: ReservoirSettings;
+  source?: string | null;
+  providerData?: ReservoirProviderData | null;
   state?: ReservoirState;
 }
 
