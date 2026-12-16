@@ -37,6 +37,27 @@ export class CondoSettingsDto {
   @Min(0)
   @Max(95)
   anomalyLowPercent?: number;
+
+  @ApiPropertyOptional({ description: 'Tarifa de água (R$ por m³, com esgoto) para estimar custo nas análises' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(1000)
+  waterTariff?: number;
+
+  @ApiPropertyOptional({ description: 'Tarifa de energia (R$ por kWh)' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(1000)
+  energyTariff?: number;
+
+  @ApiPropertyOptional({ description: 'Tarifa de gás (R$ por m³)' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(1000)
+  gasTariff?: number;
 }
 
 export class CreateCondominiumDto {

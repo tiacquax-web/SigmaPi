@@ -147,6 +147,7 @@ function MeterForm({ meter, onClose }: { meter: Partial<Meter>; onClose: () => v
     active: meter.active ?? true,
     ignoreLeak: meter.settings?.ignoreLeak ?? false,
     ignoreAnomaly: meter.settings?.ignoreAnomaly ?? false,
+    mainMeter: meter.settings?.mainMeter ?? false,
   });
   const set = (k: keyof typeof f) => (v: string | boolean) => setF((s) => ({ ...s, [k]: v }));
   const body = () => ({
@@ -159,7 +160,7 @@ function MeterForm({ meter, onClose }: { meter: Partial<Meter>; onClose: () => v
     groupName: f.groupName || undefined,
     multiplier: Number(f.multiplier.replace(',', '.')) || 1,
     active: f.active,
-    settings: { ignoreLeak: f.ignoreLeak, ignoreAnomaly: f.ignoreAnomaly },
+    settings: { ...meter.settings, ignoreLeak: f.ignoreLeak, ignoreAnomaly: f.ignoreAnomaly, mainMeter: f.mainMeter },
   });
   const done = (msg: string) => {
     void qc.invalidateQueries({ queryKey: ['meters'] });
@@ -232,7 +233,7 @@ function MeterForm({ meter, onClose }: { meter: Partial<Meter>; onClose: () => v
       <Field label="Dispositivo de telemetria" hint="De onde vêm as leituras deste medidor.">
         <DevicePicker value={f.deviceId} onChange={set('deviceId')} prefer="meter" />
       </Field>
-      <div className="mb-1 text-sm font-medium">Insights deste medidor</div>
+      <div className="mb-1 text-sm font-medium">Análises deste medidor</div>
       <div className="mb-2 text-xs text-ink-2">Para medidores que consomem fora do comum de propósito, como piscina, irrigação ou reposição de reservatório.</div>
       <div className="space-y-2">
         <label className="flex items-center justify-between gap-4 rounded-lg bg-surface-2 px-3 py-2.5 text-sm">
@@ -242,6 +243,13 @@ function MeterForm({ meter, onClose }: { meter: Partial<Meter>; onClose: () => v
         <label className="flex items-center justify-between gap-4 rounded-lg bg-surface-2 px-3 py-2.5 text-sm">
           <span>Não apontar consumo fora do padrão</span>
           <Toggle checked={f.ignoreAnomaly} onChange={set('ignoreAnomaly')} />
+        </label>
+        <label className="flex items-center justify-between gap-4 rounded-lg bg-surface-2 px-3 py-2.5 text-sm">
+          <span>
+            Medidor geral (entrada do condomínio)
+            <span className="block text-xs text-ink-3">Fica fora da soma e do ranking das unidades e é comparado com elas nas Análises.</span>
+          </span>
+          <Toggle checked={f.mainMeter} onChange={set('mainMeter')} />
         </label>
       </div>
     </Modal>

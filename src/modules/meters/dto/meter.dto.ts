@@ -13,6 +13,11 @@ export class MeterSettingsDto {
   @IsOptional()
   @IsBoolean()
   ignoreAnomaly?: boolean;
+
+  @ApiPropertyOptional({ description: 'Medidor geral do condomínio: fora da soma das unidades, usado no balanço geral x unidades' })
+  @IsOptional()
+  @IsBoolean()
+  mainMeter?: boolean;
 }
 
 export class CreateMeterDto {
