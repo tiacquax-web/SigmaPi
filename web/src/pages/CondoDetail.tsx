@@ -754,7 +754,7 @@ function CustomizeTab({ condo, units }: { condo: Condominium; units: Unit[] }) {
           </div>
           {!condo.digestEnabled && <p className="mt-3 text-xs text-warning">O resumo diário está desligado nas configurações deste condomínio.</p>}
         </Card>
-        <Card title="Sensibilidade dos insights">
+        <Card title="Sensibilidade das análises">
           <p className="mb-4 text-xs text-ink-2">Deixe em branco para usar o padrão do SigmaPi.</p>
           <Field label="Vazamento: consumo de madrugada a partir de (litros por hora)" hint="Toda hora entre 2h e 5h, nas últimas 3 noites. Valores maiores apontam só vazamentos maiores.">
             <input className="input" type="number" min={0.1} step={0.5} {...numField('leakMinLitersPerHour')} />
