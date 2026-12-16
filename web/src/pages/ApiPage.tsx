@@ -11,7 +11,7 @@ const SCOPES: { value: string; label: string }[] = [
   { value: 'readings:read', label: 'Ler leituras e séries' },
   { value: 'alerts:read', label: 'Ler alertas' },
   { value: 'alerts:write', label: 'Reconhecer alertas' },
-  { value: 'reports:read', label: 'Relatórios e insights' },
+  { value: 'reports:read', label: 'Relatórios e análises' },
   { value: 'realtime', label: 'Tempo real (Socket.IO)' },
 ];
 const EVENTS: { value: string; label: string }[] = [
