@@ -1,6 +1,6 @@
 import { createServer, IncomingMessage, Server } from 'http';
 import { AddressInfo } from 'net';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlertSeverity, DeviceKind, DeviceStatus, Metrics } from '../../../../common/enums.js';
 import { ProviderContext } from '../../provider-adapter.interface.js';
 import { MetamAdapter } from '../metam.adapter.js';
@@ -227,11 +227,14 @@ describe('Metam: adaptador contra um servidor falso', () => {
     settings: { limits: { minRequestIntervalMs: 0 }, endpoints: BASIC_ONLY, backfillDays: 0, ...settings },
   });
 
+  afterEach(() => vi.useRealTimers());
+
   it('faz login, lê locais, detalhes e alertas, só com GET nas consultas', async () => {
+    // Os alertas de exemplo são de 15/12; a coleta só traz as últimas 24 h. Relógio fixo para o teste não vencer.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T15:00:00Z') });
     mode = 'ok';
     requests.length = 0;
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T15:00:00Z') });
-    const r = await new MetamAdapter().collect(ctx(), { since: null, lastSyncAt: null }).finally(() => vi.useRealTimers());
+    const r = await new MetamAdapter().collect(ctx(), { since: null, lastSyncAt: null });
     expect(requests[0]).toMatchObject({ method: 'POST', url: '/api/auth/login' });
     const data = requests.slice(1);
     expect(data.every((x) => x.method === 'GET' && x.auth?.startsWith('Bearer '))).toBe(true);

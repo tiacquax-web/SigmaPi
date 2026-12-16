@@ -72,4 +72,9 @@ export interface MeterSettings {
   ignoreLeak?: boolean;
   /** Não apontar consumo fora do padrão neste medidor. */
   ignoreAnomaly?: boolean;
+  /**
+   * Medidor geral (entrada do condomínio): fica fora das somas e do ranking das unidades
+   * e serve para o balanço "geral x soma das unidades" (água não individualizada).
+   */
+  mainMeter?: boolean;
 }

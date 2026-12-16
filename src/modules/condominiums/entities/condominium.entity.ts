@@ -72,6 +72,10 @@ export interface CondoSettings {
   anomalyHighPercent?: number;
   /** Consumo fora do padrão: abaixo de quantos % da média (ex.: 30 = menos de 30% do normal). */
   anomalyLowPercent?: number;
+  /** Tarifas para estimar custo nas análises (R$ por m³ de água, por kWh, por m³ de gás). */
+  waterTariff?: number;
+  energyTariff?: number;
+  gasTariff?: number;
 }
 
 export const DEFAULT_CONDO_SETTINGS = { leakMinLitersPerHour: 1, anomalyHighPercent: 50, anomalyLowPercent: 30 } as const;

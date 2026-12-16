@@ -497,6 +497,8 @@ export interface CondoAlert {
 export interface MeterSettings {
   ignoreLeak?: boolean;
   ignoreAnomaly?: boolean;
+  /** Medidor geral do condomínio (fora da soma das unidades; usado no balanço). */
+  mainMeter?: boolean;
 }
 
 export type DigestSection = 'consumption' | 'leaks' | 'anomalies' | 'reservoirs' | 'alerts';
@@ -506,6 +508,104 @@ export interface CondoSettings {
   leakMinLitersPerHour?: number;
   anomalyHighPercent?: number;
   anomalyLowPercent?: number;
+  waterTariff?: number;
+  energyTariff?: number;
+  gasTariff?: number;
 }
 
 export const DEFAULT_CONDO_SETTINGS = { leakMinLitersPerHour: 1, anomalyHighPercent: 50, anomalyLowPercent: 30 } as const;
+
+// ---------------------------------------------------------------- análises
+export type Utility = 'water' | 'energy' | 'gas';
+export type RankFlag = 'alto' | 'subiu' | 'vazamento' | 'sem_leitura';
+
+export interface AnalysisRankRow {
+  meterId: string;
+  deviceId: string;
+  code: string;
+  name: string;
+  unitId: string | null;
+  unitLabel: string | null;
+  condominiumId: string | null;
+  condominium: string | null;
+  total: number | null;
+  previous: number | null;
+  variationPercent: number | null;
+  share: number | null;
+  dailyAverage: number | null;
+  nightBase: number | null;
+  flags: RankFlag[];
+}
+
+export interface AnalysisCondoRow {
+  id: string;
+  name: string;
+  units: number;
+  meters: number;
+  total: number;
+  previous: number;
+  variationPercent: number | null;
+  perUnitDaily: number | null;
+  tariff: number | null;
+  cost: number | null;
+  mainTotal: number | null;
+  unaccounted: number | null;
+  unaccountedPercent: number | null;
+  billingDay: number;
+}
+
+export interface AnalysisReservoir {
+  reservoirId: string;
+  name: string;
+  capacityLiters: number;
+  minLevelPercent: number;
+  levelPercent: number | null;
+  status: 'esvaziando' | 'enchendo' | 'estavel' | 'sem_dados';
+  hoursToMinimum: number | null;
+  avgLevel: number | null;
+  minLevel: number | null;
+  maxLevel: number | null;
+  hoursBelowMin: number | null;
+  timeBelowMinPercent: number | null;
+  refills: number | null;
+  outflowLitersPerDay: number | null;
+  inflowLitersPerDay: number | null;
+}
+
+export interface Analysis {
+  generatedAt: string;
+  period: { from: string; to: string; days: number };
+  previousPeriod: { from: string; to: string };
+  scope: { condominiumId: string | null; utility: Utility; unit: string };
+  kpis: {
+    total: number;
+    previousTotal: number;
+    variationPercent: number | null;
+    dailyAverage: number | null;
+    perUnitDaily: number | null;
+    peakDay: { date: string; value: number } | null;
+    cost: number | null;
+    leakLossDaily: number;
+    metersTotal: number;
+    metersReporting: number;
+    mainMeters: number;
+  };
+  forecast: {
+    cycleStart: string;
+    cycleEnd: string;
+    billingDay: number;
+    toDate: number;
+    recentDailyAverage: number | null;
+    projected: number | null;
+    elapsedDays: number;
+    totalDays: number;
+  };
+  daily: { date: string; value: number | null; previous: number | null; avg7: number | null }[];
+  hourlyProfile: { hour: number; weekday: number | null; weekend: number | null }[];
+  heatmap: { dow: number; hour: number; value: number }[];
+  nightFlow: { date: string; value: number }[];
+  hourlyWindow: { from: string; to: string };
+  ranking: AnalysisRankRow[];
+  condominiums: AnalysisCondoRow[];
+  reservoirs: AnalysisReservoir[];
+}
