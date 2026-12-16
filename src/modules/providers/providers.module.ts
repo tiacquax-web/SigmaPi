@@ -18,13 +18,15 @@ import { ProvidersController } from './providers.controller.js';
 import { ProvidersService } from './providers.service.js';
 import { SyncService } from './sync.service.js';
 import { ProviderAlarmsService } from './provider-alarms.service.js';
+import { MetamActionsController } from './metam-actions.controller.js';
+import { MetamActionsService } from './metam-actions.service.js';
 
 /** Para adicionar um provedor: crie o adaptador em ./adapters e inclua-o aqui. */
 const ADAPTERS = [GroupLinkAdapter, TimAdapter, MetamAdapter];
 
 @Module({
   imports: [TypeOrmModule.forFeature([ProviderConnection, IngestedFile]), DevicesModule, ReadingsModule, AlertsModule, ReservoirsModule],
-  controllers: [ProvidersController, ProviderWebhooksController],
+  controllers: [ProvidersController, ProviderWebhooksController, MetamActionsController],
   providers: [
     ...ADAPTERS,
     {
@@ -36,6 +38,7 @@ const ADAPTERS = [GroupLinkAdapter, TimAdapter, MetamAdapter];
     ProvidersService,
     SyncService,
     ProviderAlarmsService,
+    MetamActionsService,
     BatchImportService,
     MqttIngestService,
   ],

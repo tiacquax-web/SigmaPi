@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router';
 import { BarsChart, TimeSeriesChart, TsPoint } from '../components/charts';
 import { Tank } from '../components/Tank';
 import { tankPropsOf } from '../lib/reservoir';
+import { MetamPanel } from '../components/MetamPanel';
 import { AlertStatusBadge, Card, Empty, ErrorBox, Field, Modal, PageHeader, Segmented, SeverityBadge, Spinner, StatusPill, Tag, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -184,6 +185,8 @@ export function DeviceDetailPage() {
         </Card>
         <RecentReadings deviceId={id} />
       </div>
+
+      {can('admin') && device.metadata?.provider === 'metam' && <MetamPanel deviceId={id} />}
 
       {editing && <EditDevice device={device} onClose={() => setEditing(false)} />}
     </>

@@ -609,3 +609,39 @@ export interface Analysis {
   condominiums: AnalysisCondoRow[];
   reservoirs: AnalysisReservoir[];
 }
+
+/** Configuração de um local da Metam, lida na hora (tela "Configurar na Metam"). */
+export interface MetamRule {
+  id: number;
+  description: string;
+  severity: string | null;
+  active: boolean;
+  type: string | null;
+  widgetId: number | null;
+  reservoirType: string | null;
+  conditions: { field: string; type: string; value: number | null; tolerance: number | null }[];
+  timeWithoutCommunication: number | null;
+  toleranceSeconds: number | null;
+  notifyVia: string | null;
+  notifiedUserIds: number[];
+  allowedDays: string[];
+}
+
+export interface MetamConfig {
+  connectionId: string;
+  locationId: number;
+  locationDeviceId: string;
+  locationName: string;
+  imei: string;
+  equipmentId: number | null;
+  clientId: number | null;
+  hasRelay: boolean;
+  relays: { channel: number; on: boolean; name: string | null; outputId: number | null }[];
+  inputs: { id: number; channel: number; description: string | null; unit: string | null; minValue: number | null; maxValue: number | null; reservoirHeight: number | null; capacityLiters: number | null; deviceId: string | null }[];
+  rules: MetamRule[];
+  users: { id: number; name: string; email: string | null; type: string | null }[];
+  contacts: { id: number; name: string | null; email: string | null; mobilePhone: string | null; phone: string | null }[];
+  supervisoryIds: number[];
+  permissions: { module: string; actions: string[] }[];
+  actionLog: { at: string; by: string; action: string; [k: string]: unknown }[];
+}
