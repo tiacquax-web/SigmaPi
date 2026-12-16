@@ -13,6 +13,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { DevicesModule } from './modules/devices/devices.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { InsightsModule } from './modules/insights/insights.module.js';
+import { LeadsModule } from './modules/leads/leads.module.js';
 import { MetersModule } from './modules/meters/meters.module.js';
 import { OutboundWebhooksModule } from './modules/outbound-webhooks/outbound-webhooks.module.js';
 import { ProvidersModule } from './modules/providers/providers.module.js';
@@ -49,6 +50,7 @@ import { ReservoirsModule } from './modules/reservoirs/reservoirs.module.js';
     RealtimeModule,
     CondominiumsModule,
     NotificationsModule,
+    LeadsModule,
   ],
 })
 export class AppModule {}

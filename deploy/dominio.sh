@@ -38,6 +38,8 @@ done
 LISTA=$(IFS=,; echo "${NOMES[*]}" | sed 's/,/, /g')
 cp .env ".env.bak-$(date +%F-%H%M%S)"
 sed -i "s#^SIGMAPI_DOMAIN=.*#SIGMAPI_DOMAIN=${LISTA}#" .env
+# O botão "Acessar" do site institucional acompanha o novo endereço do painel.
+sed -i "s#^SIGMAPI_PANEL_URL=.*#SIGMAPI_PANEL_URL=https://${NOMES[0]}#" .env
 sed -i "s#^ALERT_EMAIL_FROM=alertas@.*sslip\.io\$#ALERT_EMAIL_FROM=alertas@${NOMES[0]}#" .env
 docker compose -f deploy/docker-compose.prod.yml --env-file .env up -d --no-deps --force-recreate caddy
 

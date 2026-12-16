@@ -844,6 +844,14 @@ on('PATCH', '/platform/tenants/:id', (m, _q, b) => {
   return Object.assign(t, rest, { branding: mergeBrand(t.branding, branding), limits: { ...t.limits, ...limits } });
 });
 
+const leads = [
+  { id: 'lead-1', name: 'Mariana Costa', email: 'mariana@exemplo.com.br', phone: '(11) 98888-0001', company: 'Residencial Jardim das Flores', profile: 'condominio', city: 'São Paulo', units: 120, utilities: ['agua', 'gas'], message: 'Queremos individualizar a água e o gás. Hoje a leitura é manual.', source: 'site', status: 'novo', notes: null, createdAt: iso(Date.now() - 2 * H) },
+  { id: 'lead-2', name: 'Paulo Henrique', email: 'paulo@exemplo.com.br', phone: '(11) 97777-0002', company: 'Administradora Exemplo', profile: 'administradora', city: 'Santo André', units: 1800, utilities: ['agua', 'energia', 'reservatorios'], message: 'Administramos 22 condomínios.', source: 'site', status: 'em_contato', notes: 'Reunião marcada.', createdAt: iso(Date.now() - 50 * H) },
+  { id: 'lead-3', name: 'Rita Lima', email: 'rita@exemplo.com.br', phone: null, company: 'Hidro Serviços', profile: 'prestadora', city: 'Campinas', units: 400, utilities: ['agua'], message: null, source: 'site', status: 'fechado', notes: null, createdAt: iso(Date.now() - 9 * 24 * H) },
+];
+on('GET', '/platform/orcamentos', () => leads);
+on('PATCH', '/platform/orcamentos/:id', (m, _q, b) => Object.assign(leads.find((x) => x.id === m[1]) ?? notFound(), b));
+
 on('GET', '/admin/users', () => users);
 on('POST', '/admin/users', (_m, _q, b) => add(users, { id: uid(Date.now() % 1e9), name: b.name, email: b.email, role: b.role ?? 'viewer', active: true, lastLoginAt: null, createdAt: iso(Date.now()) }));
 on('PATCH', '/admin/users/:id', (m, _q, b) => {

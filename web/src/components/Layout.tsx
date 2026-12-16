@@ -3,6 +3,7 @@ import {
   Bell,
   Building2,
   Briefcase,
+  Inbox,
   Palette,
   BellRing,
   Cpu,
@@ -133,7 +134,15 @@ export function Layout() {
       ],
     },
     ...(user?.isPlatformAdmin && !user.actingAsTenant
-      ? [{ title: 'Plataforma', items: [{ to: '/plataforma/empresas', label: 'Empresas clientes', icon: <Briefcase size={17} /> }] }]
+      ? [
+          {
+            title: 'Plataforma',
+            items: [
+              { to: '/plataforma/empresas', label: 'Empresas clientes', icon: <Briefcase size={17} /> },
+              { to: '/plataforma/orcamentos', label: 'Pedidos de orçamento', icon: <Inbox size={17} /> },
+            ],
+          },
+        ]
       : []),
   ];
 

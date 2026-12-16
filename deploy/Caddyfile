@@ -1,13 +1,41 @@
-# HTTPS automático (Let's Encrypt) para o domínio do SigmaPi.
+# HTTPS automático (Let's Encrypt) para o painel e para o site institucional do SigmaPi.
 # Sem domínio próprio, o instalar.sh usa <ip-com-traços>.sslip.io, que já aponta para o servidor.
 {
 	email {$ACME_EMAIL}
 }
 
+# Painel, API, documentação e Socket.IO (WebSocket passa direto pelo reverse_proxy).
 {$SIGMAPI_DOMAIN} {
 	encode zstd gzip
-	# Painel, API, documentação e Socket.IO (WebSocket passa direto pelo reverse_proxy).
 	reverse_proxy api:3000
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+# Site institucional (pasta site/ do repositório). Endereço em SIGMAPI_SITE_DOMAIN, definido
+# pelo deploy/site.sh. Enquanto não houver, fica só em http://site.localhost (sem efeito).
+{$SIGMAPI_SITE_DOMAIN:http://site.localhost} {
+	encode zstd gzip
+	# Formulário de orçamento: vai para a API no mesmo endereço do site.
+	handle /api/public/* {
+		reverse_proxy api:3000
+	}
+	# Configuração do site gerada a partir do .env (endereço do painel, WhatsApp e e-mail).
+	handle /config.js {
+		header Content-Type "application/javascript; charset=utf-8"
+		header Cache-Control "no-cache"
+		respond `window.SIGMAPI_CONFIG = { painelUrl: "{$SIGMAPI_PANEL_URL}", apiUrl: "", whatsapp: "{$SITE_WHATSAPP}", email: "{$SITE_EMAIL}" };`
+	}
+	handle {
+		root * /srv/site
+		file_server
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=604800"
+	}
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff

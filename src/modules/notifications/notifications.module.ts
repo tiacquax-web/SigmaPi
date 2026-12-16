@@ -13,6 +13,6 @@ import { NotificationsService } from './notifications.service.js';
   imports: [TypeOrmModule.forFeature([Condominium]), NotificationLogModule, CondominiumsModule, InsightsModule, ReservoirsModule],
   controllers: [NotificationsController],
   providers: [MailerService, NotificationsService],
-  exports: [NotificationsService],
+  exports: [NotificationsService, MailerService],
 })
 export class NotificationsModule {}

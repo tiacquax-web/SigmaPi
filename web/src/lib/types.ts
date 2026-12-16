@@ -652,3 +652,23 @@ export interface MetamConfig {
   permissions: { module: string; actions: string[] }[];
   actionLog: { at: string; by: string; action: string; [k: string]: unknown }[];
 }
+
+export type LeadStatus = 'novo' | 'em_contato' | 'proposta' | 'fechado' | 'descartado';
+
+/** Pedido de orçamento recebido pelo site institucional. */
+export interface Lead {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  company: string | null;
+  profile: string;
+  city: string | null;
+  units: number | null;
+  utilities: string[];
+  message: string | null;
+  source: string | null;
+  status: LeadStatus;
+  notes: string | null;
+  createdAt: string;
+}

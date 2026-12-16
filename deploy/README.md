@@ -144,32 +144,58 @@ Tudo pelo Console do Droplet:
 
 1. No Registro.br, abra o domínio e, em **DNS**, clique em **Configurar zona DNS** (ou
    "Configurar endereçamento") e escolha **Modo avançado**. Confirme e espere alguns minutos.
-2. Clique em **Nova entrada** e crie:
-   - Tipo **A**, nome vazio (o próprio `sigmapi.com.br`), valor = IP do Droplet.
-   - Tipo **A**, nome `www`, valor = IP do Droplet.
-
-   Se preferir usar um subdomínio (ex.: `painel.suaempresa.com.br`), crie só o registro A com o
-   nome `painel`.
+2. Clique em **Nova entrada** e crie três registros, todos com o IP do Droplet:
+   - Tipo **A**, nome vazio (o próprio `sigmapi.com.br`): o **site institucional**.
+   - Tipo **A**, nome `www`: o site também em `www.sigmapi.com.br`.
+   - Tipo **A**, nome `app`: o **painel** em `app.sigmapi.com.br`.
 3. Clique em **Salvar alterações**. Costuma valer em minutos, mas pode levar algumas horas.
 
 ### 4. Ligar o HTTPS no domínio
 
-No Console do Droplet, troque pelo seu domínio e rode:
+No Console do Droplet, troque pelo seu domínio e rode os dois comandos (painel e site):
 
 ```bash
-sudo /opt/sigmapi/deploy/dominio.sh sigmapi.com.br www.sigmapi.com.br
+cd /opt/sigmapi && sudo git pull
+sudo /opt/sigmapi/deploy/dominio.sh app.sigmapi.com.br
+sudo /opt/sigmapi/deploy/site.sh sigmapi.com.br www.sigmapi.com.br --painel https://app.sigmapi.com.br
 ```
 
-O comando confere se o DNS já aponta para o servidor (se ainda não, ele avisa e não muda nada),
-troca o endereço e emite o certificado HTTPS (cadeado) sozinho, que também se renova sozinho. No
-fim aparece `Pronto: https://sigmapi.com.br`. O endereço antigo `sslip.io` deixa de ser usado;
-para voltar a ele: `sudo /opt/sigmapi/deploy/dominio.sh --provisorio`.
+Cada comando confere se o DNS já aponta para o servidor (se ainda não, ele avisa e não muda nada),
+troca o endereço e emite o certificado HTTPS (cadeado) sozinho, que também se renova sozinho. O
+endereço `sslip.io` do painel deixa de ser usado; para voltar a ele:
+`sudo /opt/sigmapi/deploy/dominio.sh --provisorio`.
+
+Quem preferir o painel no domínio principal (sem site) pode rodar só
+`sudo /opt/sigmapi/deploy/dominio.sh sigmapi.com.br www.sigmapi.com.br`.
+
+## Site institucional
+
+O site de apresentação fica na pasta `site/` (HTML, CSS e imagens, sem build) e é servido pelo
+próprio Caddy, no mesmo servidor. O botão **Acessar** leva ao painel e o formulário **Solicitar
+orçamento** grava o pedido no banco.
+
+- **Ver antes de ter domínio:** `sudo /opt/sigmapi/deploy/site.sh --provisorio` publica o site em
+  `https://www.<ip-com-traços>.sslip.io` (o painel continua no endereço de sempre).
+- **No domínio:** veja o passo 4 acima.
+- **WhatsApp e e-mail comercial no site:** acrescente `--whatsapp 5511999999999` e/ou
+  `--email contato@sigmapi.com.br` ao comando do site.
+- **Pedidos de orçamento:** aparecem no painel em **Plataforma › Pedidos de orçamento** (só para
+  a administração da plataforma), com situação e anotações. Se o envio de e-mails (`SMTP_URL`)
+  estiver configurado, cada pedido também chega por e-mail para o `ADMIN_EMAIL`, ou para outro
+  endereço com `--pedidos-para voce@empresa.com.br`.
+- **Mudar textos:** edite `site/index.html`. A terceira metodologia de rateio está marcada com o
+  comentário `TERCEIRA METODOLOGIA`. As telas do sistema ficam em `site/assets/prints/`.
+- **Vercel (opcional):** o site também funciona lá (importe o repositório com *Root Directory*
+  `site`, sem build). Nesse caso edite `site/config.js`: `painelUrl` com o endereço do painel e
+  `apiUrl` com o mesmo endereço, para o formulário enviar os pedidos ao servidor.
 
 ## O que fica onde
 
 - `deploy/docker-compose.prod.yml`: banco TimescaleDB (sem porta aberta na internet), API e Caddy.
-- `deploy/Caddyfile`: HTTPS automático e repasse para a API (inclui WebSocket do painel ao vivo).
+- `deploy/Caddyfile`: HTTPS automático, repasse para a API (inclui WebSocket do painel ao vivo) e
+  o site institucional.
 - `deploy/instalar.sh`: prepara o servidor (Docker, firewall, swap), gera os segredos em
   `/opt/sigmapi/.env` e sobe tudo. Pode rodar de novo sem perder dados nem trocar senhas.
 - `deploy/verificar.sh`: diagnóstico em português. `deploy/dominio.sh`: troca o endereço e o HTTPS.
+- `deploy/site.sh`: publica o site institucional (`site/`) no endereço dele.
 - `deploy/atualizar.sh`, `deploy/backup.sh`, `deploy/restaurar.sh`: manutenção.
