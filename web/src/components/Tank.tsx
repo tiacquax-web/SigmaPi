@@ -60,9 +60,12 @@ function wavePath(amp: number, depth: number): string {
 const clamp = (v: number) => Math.max(0, Math.min(100, v));
 const yOf = (pctValue: number) => BOT - (clamp(pctValue) / 100) * H;
 
-/** Cores da água: azul de verdade; acinzentada sem comunicação. */
+/**
+ * Cores da água: sempre azul, qualquer que seja a faixa (alerta aparece no contorno e nas marcas).
+ * Sem comunicação fica um azul mais apagado, nunca outra cor.
+ */
 function waterColors(offline: boolean) {
-  return offline ? ['#9aa7b6', '#6f7d8f', '#566375'] : ['#5fb8ff', '#1f7fe0', '#0b4fa8'];
+  return offline ? ['#8fb3d6', '#5d86b3', '#3f6894'] : ['#5fb8ff', '#1f7fe0', '#0b4fa8'];
 }
 
 /**
