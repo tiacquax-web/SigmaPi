@@ -18,15 +18,29 @@ export function AlertsPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const act = useMutation({
-    mutationFn: ({ id, action }: { id: string; action: 'acknowledge' | 'resolve' }) => api.post(`/admin/alerts/${id}/${action}`),
-    onSuccess: (_d, v) => {
+    mutationFn: async ({ id, action, metam }: { id: string; action: 'acknowledge' | 'resolve'; metam?: boolean }) => {
+      await api.post(`/admin/alerts/${id}/${action}`);
+      // Alerta que veio da Metam: marca como visto e muda a situação lá também (só administradores).
+      if (!metam) return { metam: null };
+      try {
+        await api.post(`/admin/metam/alerts/${id}`, { seen: true, status: action === 'resolve' ? 'finished' : 'pending' });
+        return { metam: 'ok' };
+      } catch (e) {
+        return { metam: (e as Error).message };
+      }
+    },
+    onSuccess: (r, v) => {
       void qc.invalidateQueries({ queryKey: ['alerts'] });
       void qc.invalidateQueries({ queryKey: ['overview'] });
-      toast(v.action === 'acknowledge' ? 'Alerta reconhecido' : 'Alerta resolvido');
+      const base = v.action === 'acknowledge' ? 'Alerta reconhecido' : 'Alerta resolvido';
+      if (r.metam === 'ok') toast(`${base} aqui e na Metam`);
+      else if (r.metam) toast(`${base} aqui, mas a Metam recusou: ${r.metam}`, 'error');
+      else toast(base);
     },
     onError: (e) => toast((e as Error).message, 'error'),
   });
   const canAct = can('operator');
+  const isAdmin = can('admin');
 
   return (
     <>
@@ -128,12 +142,12 @@ export function AlertsPage() {
                         <td className="text-right">
                           <div className="flex justify-end gap-1.5">
                             {a.status === 'open' && (
-                              <button className="btn h-8 px-2.5 text-xs" disabled={act.isPending} onClick={() => act.mutate({ id: a.id, action: 'acknowledge' })}>
+                              <button className="btn h-8 px-2.5 text-xs" disabled={act.isPending} onClick={() => act.mutate({ id: a.id, action: 'acknowledge', metam: isAdmin && !!a.code?.startsWith('metam_') })}>
                                 <Check size={14} /> Reconhecer
                               </button>
                             )}
                             {a.status !== 'resolved' && (
-                              <button className="btn h-8 px-2.5 text-xs" disabled={act.isPending} onClick={() => act.mutate({ id: a.id, action: 'resolve' })}>
+                              <button className="btn h-8 px-2.5 text-xs" disabled={act.isPending} onClick={() => act.mutate({ id: a.id, action: 'resolve', metam: isAdmin && !!a.code?.startsWith('metam_') })}>
                                 <CheckCheck size={14} /> Resolver
                               </button>
                             )}

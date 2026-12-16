@@ -92,7 +92,7 @@ const devices: Device[] = specs.map((s, i) => ({
   status: s.offline ? 'offline' : 'online',
   lastSeenAt: iso(Date.now() - (s.offline ? 7 * H + 1200_000 : 20_000 + noise(i, 1) * 90_000)),
   location: { latitude: s.lat, longitude: s.lng, site: s.site, address: s.site },
-  metadata: { firmware: `v${2 + (i % 3)}.${i % 7}.${i % 4}`, protocolo: ['LoRaWAN', 'NB-IoT', 'Modbus TCP'][s.conn - 1] },
+  metadata: { firmware: `v${2 + (i % 3)}.${i % 7}.${i % 4}`, protocolo: ['LoRaWAN', 'NB-IoT', 'Modbus TCP'][s.conn - 1], ...(s.name === 'Caixa superior · Torre A' ? { provider: 'metam', locationId: 72261 } : {}) },
   createdAt: iso(Date.now() - (30 + i) * 24 * H),
 }));
 const specOf = new Map(devices.map((d, i) => [d.id, specs[i]]));
@@ -649,6 +649,55 @@ on('GET', '/admin/reservoirs/:id', (m) => {
 });
 on('POST', '/admin/reservoirs', (_m, _q, b) => add(reservoirs, { id: uid(Date.now() % 1e9), deviceId: null, groupName: null, heightCm: null, minLevelPercent: 20, maxLevelPercent: 95, active: true, ...b }));
 on('PATCH', '/admin/reservoirs/:id', (m, _q, b) => Object.assign(reservoirs.find((x) => x.id === m[1]) ?? notFound(), b));
+
+// Metam (demonstração): configuração de um local com bomba, regras, sensor e contato.
+const metamDemo = {
+  relays: [
+    { channel: 1, on: true, name: 'Bomba de recalque', outputId: 1 },
+    { channel: 2, on: false, name: null, outputId: null },
+  ],
+  log: [] as { at: string; by: string; action: string }[],
+};
+const metamConfig = (deviceId: string) => ({
+  connectionId: 'demo',
+  locationId: 72261,
+  locationDeviceId: deviceId,
+  locationName: 'Caixa superior · Torre A',
+  imei: 'RB56182D',
+  equipmentId: 11044,
+  clientId: 2001,
+  hasRelay: true,
+  relays: metamDemo.relays,
+  inputs: [{ id: 4405, channel: 1, description: 'Caixa superior', unit: 'mca', minValue: 0, maxValue: 10, reservoirHeight: 2.5, capacityLiters: 30000, deviceId }],
+  rules: [
+    { id: 12331, description: 'CUIDADO CRÍTICO', severity: 'critical', active: true, type: 'conditional', widgetId: 1, reservoirType: 'danger', conditions: [{ field: 'input4a20_1', type: 'lt', value: 0.25, tolerance: 0 }], timeWithoutCommunication: null, toleranceSeconds: 0, notifyVia: 'push', notifiedUserIds: [1], allowedDays: ['Todos os Dias'] },
+    { id: 12330, description: 'CUIDADO TRANSBORDO', severity: 'critical', active: true, type: 'conditional', widgetId: 1, reservoirType: 'overflow', conditions: [{ field: 'input4a20_1', type: 'ge', value: 2.45, tolerance: 0 }], timeWithoutCommunication: null, toleranceSeconds: 0, notifyVia: 'push', notifiedUserIds: [1], allowedDays: ['Todos os Dias'] },
+    { id: 9632, description: 'Sem comunicação', severity: 'critical', active: true, type: 'without_communication', widgetId: null, reservoirType: null, conditions: [], timeWithoutCommunication: 10, toleranceSeconds: 0, notifyVia: 'push', notifiedUserIds: [], allowedDays: ['Todos os Dias'] },
+  ],
+  users: [{ id: 1, name: 'Operação', email: 'operacao@sigmapi.com.br', type: 'resale' }],
+  contacts: [{ id: 1, name: 'Síndico Torre A', email: 'sindico@exemplo.com', mobilePhone: '11999998888', phone: null }],
+  supervisoryIds: [501],
+  permissions: [],
+  actionLog: metamDemo.log,
+});
+on('GET', '/admin/metam/devices/:id/config', (m) => metamConfig(m[1]));
+on('PUT', '/admin/metam/devices/:id/relays/:ch', (m, _q, b) => {
+  const r = metamDemo.relays.find((x) => x.channel === Number(m[2]));
+  if (r) r.on = !!(b as { on?: boolean })?.on;
+  metamDemo.log.unshift({ at: iso(Date.now()), by: 'Giulia', action: r?.on ? 'relé ligado' : 'relé desligado' });
+  return { ok: true };
+});
+on('GET', '/admin/metam/devices/:id/supervisories/:sid/links', () => [{ id: 1, description: 'Síndico Torre A', code: 'abc123', url: 'https://supervisorio.metam.com.br/link/abc123', expire_date: null, enable_change_relay: false }]);
+on('POST', '/admin/metam/devices/:id/supervisories/:sid/links', () => ({ ok: true }));
+on('DELETE', '/admin/metam/devices/:id/links/:l', () => ({ ok: true }));
+on('PUT', '/admin/metam/devices/:id/relays/:ch/name', () => ({ ok: true }));
+on('PUT', '/admin/metam/devices/:id/rules/:rule', () => ({ ok: true }));
+on('PUT', '/admin/metam/devices/:id/inputs/:input', () => ({ ok: true }));
+on('POST', '/admin/metam/devices/:id/contacts', () => ({ ok: true }));
+on('PUT', '/admin/metam/devices/:id/contacts/:c', () => ({ ok: true }));
+on('DELETE', '/admin/metam/devices/:id/contacts/:c', () => ({ ok: true }));
+on('POST', '/admin/metam/alerts/:id', () => ({ ok: true }));
+on('POST', '/admin/metam/reservoirs/:id/push', () => ({ changes: ['regra "CUIDADO TRANSBORDO" em 98% (2.45 mca)'] }));
 on('DELETE', '/admin/reservoirs/:id', (m) => void remove(reservoirs, m[1]));
 
 on('GET', '/admin/alerts', (_m, q) => {

@@ -14,6 +14,47 @@ interface TokenPair {
   timezone?: string;
 }
 
+/** Rotas de escrita liberadas: {x} = um identificador (número ou IMEI). */
+export const WRITE_ROUTES: [string, string][] = [
+  ['PUT', '/equipment/{x}/relay'],
+  ['PUT', '/alert/{x}'],
+  ['PATCH', '/alert/received-status/{x}'],
+  ['POST', '/alert/{x}/comment'],
+  ['PATCH', '/location/received-alerts/{x}'],
+  ['PUT', '/equipment/{x}/analogic-input/{x}'],
+  ['POST', '/equipment-outputs/{x}'],
+  ['PATCH', '/equipment-outputs/{x}'],
+  ['POST', '/client/{x}/contact'],
+  ['PUT', '/client/{x}/contact/{x}'],
+  ['DELETE', '/client/{x}/contact/{x}'],
+  ['POST', '/supervisory/generate-link/{x}'],
+  ['DELETE', '/supervisory/generate-link/{x}'],
+];
+
+/** Consultas extras usadas pelas telas de configuração. */
+export const READ_ROUTES = [
+  '/last-report/{x}',
+  '/equipment/{x}',
+  '/equipment/{x}/analogic-input',
+  '/equipment-outputs/{x}',
+  '/alert',
+  '/alert/{x}',
+  '/location/{x}/received-alerts',
+  '/user',
+  '/client/{x}/contacts',
+  '/supervisory/generate-link/{x}',
+  '/permission-profile/my-permissions',
+];
+
+export function routeMatches(template: string, path: string): boolean {
+  const esc = template.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{x\\\}/g, '[A-Za-z0-9_-]+');
+  return new RegExp(`^${esc}$`).test(path);
+}
+
+export function isAllowedWrite(method: string, path: string): boolean {
+  return WRITE_ROUTES.some(([m, t]) => m === method && routeMatches(t, path));
+}
+
 /** Tokens por usuário (URL + e-mail), para não fazer login a cada coleta. */
 const tokenCache = new Map<string, TokenPair>();
 
@@ -157,9 +198,38 @@ export class MetamClient {
     return templates.some((t) => new RegExp(`^${esc(t).replace(/\\\{(id|imei)\\\}/g, '[A-Za-z0-9_-]+')}$`).test(path));
   };
 
+  /**
+   * Escrita na Metam (só a pedido de um administrador no painel). Só as rotas de WRITE_ROUTES;
+   * qualquer outra é recusada aqui, antes de sair do SigmaPi.
+   */
+  async send<T = unknown>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    if (!isAllowedWrite(method, path)) throw new Error(`Metam: escrita fora da lista permitida (${method} ${path})`);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const token = await this.token(attempt > 0);
+      await this.throttle();
+      try {
+        const res = await this.http.request<T>({ method, url: path, data: body, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } });
+        return res.data;
+      } catch (err) {
+        if (attempt === 0 && axios.isAxiosError(err) && err.response?.status === 401) {
+          this.forget();
+          continue;
+        }
+        throw this.translate(err, path);
+      }
+    }
+    throw new Error('Metam: não foi possível autenticar');
+  }
+
+  /** GET em qualquer rota de leitura da lista READ_ROUTES (usado pelas telas de configuração). */
+  async read<T = unknown>(path: string, params: Record<string, unknown> = {}): Promise<T> {
+    if (!READ_ROUTES.some((r) => routeMatches(r, path))) throw new Error(`Metam: consulta fora da lista permitida (${path})`);
+    return this.get<T>(path, params, true);
+  }
+
   /** GET numa rota de consulta, com o token. Um 401 faz um novo login e repete uma vez. */
-  async get<T = unknown>(path: string, params: Record<string, unknown> = {}): Promise<T> {
-    if (!this.allowed(path)) throw new Error(`Metam: rota fora da lista de consultas (${path})`);
+  async get<T = unknown>(path: string, params: Record<string, unknown> = {}, checked = false): Promise<T> {
+    if (!checked && !this.allowed(path)) throw new Error(`Metam: rota fora da lista de consultas (${path})`);
     for (let attempt = 0; attempt < 2; attempt++) {
       const token = await this.token(attempt > 0);
       await this.throttle();
@@ -227,7 +297,11 @@ export class MetamClient {
       }
       if (status === 401 || status === 403) return new Error(`Metam recusou o acesso (HTTP ${status}) em ${path}: o usuário não tem permissão para esta consulta`);
       if (status === 404) return new Error(`Metam: rota não encontrada (${path}). Confira a URL base`);
-      if (status === 422) return new Error(`Metam recusou os parâmetros em ${path} (HTTP 422)${msg ? `: ${msg}` : ''}`);
+      if (status === 422) {
+        const detail = Array.isArray(body?.detail) ? (body!.detail as { loc?: unknown[]; msg?: string }[]).map((d) => `${(d.loc ?? []).slice(1).join('.')}: ${d.msg}`).join('; ') : '';
+        return new Error(`Metam recusou os dados em ${path} (HTTP 422)${msg || detail ? `: ${msg || detail}` : ''}`);
+      }
+      if (status === 400 && msg) return new Error(`Metam recusou: ${msg}`);
       if (status) return new Error(`Metam respondeu HTTP ${status} em ${path}`);
       return new Error(`Metam inacessível (${err.code ?? err.message})`);
     }

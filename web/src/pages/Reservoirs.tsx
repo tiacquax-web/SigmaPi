@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { BarsChart, TimeSeriesChart, type TsPoint } from '../components/charts';
 import { DevicePicker } from '../components/DevicePicker';
+import { RelaySwitches, useMetamConfig } from '../components/MetamPanel';
 import { Tank, type TankShape } from '../components/Tank';
 import { Empty, Field, Modal, PageHeader, Segmented, Spinner, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
@@ -289,6 +290,7 @@ function ReservoirDetail({ r, f, onClose, onEdit }: { r: Reservoir; f?: Reservoi
               {s.syncFromProvider !== false ? <div>Capacidade, altura e faixas seguem o cadastro da Metam.</div> : <div>Capacidade, altura e faixas ajustadas aqui no SigmaPi.</div>}
             </div>
           )}
+          {r.source === 'metam' && r.deviceId && onEdit && <MetamQuick deviceId={r.deviceId} />}
         </div>
       </div>
       <div className="mt-6">
@@ -315,6 +317,22 @@ function ReservoirDetail({ r, f, onClose, onEdit }: { r: Reservoir; f?: Reservoi
   );
 }
 
+/** Bomba (relés) e atalho para a configuração completa na Metam. */
+function MetamQuick({ deviceId }: { deviceId: string }) {
+  const { data, isLoading } = useMetamConfig(deviceId);
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between">
+        <div className="text-sm font-medium">Bomba e relés</div>
+        <Link to={`/dispositivos/${deviceId}`} className="text-xs text-accent hover:underline">
+          Regras, sensor e contatos na Metam
+        </Link>
+      </div>
+      {isLoading ? <div className="text-xs text-ink-3">Lendo a Metam...</div> : data ? <RelaySwitches deviceId={deviceId} config={data} compact /> : <div className="text-xs text-ink-3">Não foi possível ler a Metam agora.</div>}
+    </div>
+  );
+}
+
 function Kpi({ label, value, sub }: { label: string; value: ReactNode; sub?: string }) {
   return (
     <div>
@@ -332,6 +350,7 @@ const SHAPES: { value: TankShape; label: string }[] = [
 ];
 
 function ReservoirForm({ r, onClose }: { r: Partial<Reservoir>; onClose: () => void }) {
+  const { can } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
   const s = r.settings ?? {};
@@ -354,6 +373,7 @@ function ReservoirForm({ r, onClose }: { r: Partial<Reservoir>; onClose: () => v
     labelOverflow: s.labels?.overflow ?? '',
     shape: (s.shape ?? 'cilindro') as TankShape,
     syncFromProvider: s.syncFromProvider !== false,
+    pushToMetam: true,
     active: r.active ?? true,
   });
   const set = <K extends keyof typeof f>(k: K) => (v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -394,8 +414,21 @@ function ReservoirForm({ r, onClose }: { r: Partial<Reservoir>; onClose: () => v
     onClose();
   };
   const save = useMutation({
-    mutationFn: () => (r.id ? api.patch(`/admin/reservoirs/${r.id}`, body()) : api.post('/admin/reservoirs', body())),
-    onSuccess: () => done(r.id ? 'Reservatório atualizado' : 'Reservatório cadastrado'),
+    mutationFn: async () => {
+      await (r.id ? api.patch<Reservoir>(`/admin/reservoirs/${r.id}`, body()) : api.post<Reservoir>('/admin/reservoirs', body()));
+      if (r.source !== 'metam' || locked || !f.pushToMetam || !r.id) return null;
+      return api.post<{ changes: string[] }>(`/admin/metam/reservoirs/${r.id}/push`);
+    },
+    onSuccess: (pushed) =>
+      done(
+        pushed
+          ? pushed.changes.length
+            ? `Reservatório salvo aqui e na Metam: ${pushed.changes.join('; ')}`
+            : 'Reservatório salvo; na Metam já estava igual'
+          : r.id
+            ? 'Reservatório atualizado'
+            : 'Reservatório cadastrado',
+      ),
     onError: (e) => toast((e as Error).message, 'error'),
   });
   const del = useMutation({ mutationFn: () => api.del(`/admin/reservoirs/${r.id}`), onSuccess: () => done('Reservatório excluído') });
@@ -446,10 +479,21 @@ function ReservoirForm({ r, onClose }: { r: Partial<Reservoir>; onClose: () => v
               <div>
                 <div className="font-medium">Seguir o cadastro da Metam</div>
                 <div className="text-xs text-ink-2">
-                  Ligado: capacidade, altura e faixas vêm da Metam a cada coleta. Desligue para ajustar esses valores aqui (a Metam não é alterada).
+                  Ligado: capacidade, altura e faixas vêm da Metam a cada coleta. Desligue para ajustar esses valores aqui.
                 </div>
               </div>
               <Toggle checked={f.syncFromProvider} onChange={set('syncFromProvider')} />
+            </div>
+          )}
+          {r.source === 'metam' && !locked && can('admin') && (
+            <div className="mb-4 flex items-start justify-between gap-4 rounded-xl border border-line p-3 text-sm">
+              <div>
+                <div className="font-medium">Gravar também na Metam</div>
+                <div className="text-xs text-ink-2">
+                  Leva capacidade e altura para o sensor e as faixas para as regras de alerta do reservatório na Metam. As cores do supervisório da Metam não mudam (este usuário só pode ler o supervisório).
+                </div>
+              </div>
+              <Toggle checked={f.pushToMetam} onChange={set('pushToMetam')} />
             </div>
           )}
 
