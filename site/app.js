@@ -113,6 +113,8 @@
       website: String(fd.get('website') || '') || undefined,
       source: 'site' + (location.search ? ' ' + location.search.slice(0, 100) : ''),
     };
+    // Prévia (cfg.previa): mostra o resultado sem enviar nada.
+    if (cfg.previa) return done();
     var submit = form.querySelector('button[type=submit]');
     submit.disabled = true;
     submit.dataset.label = submit.dataset.label || submit.innerHTML;
@@ -130,13 +132,7 @@
           },
         );
       })
-      .then(function () {
-        form.classList.add('sent');
-        form.innerHTML =
-          '<div class="sent-box"><span class="f-ic"><svg class="ic"><use href="#i-check"/></svg></span><h3>Pedido recebido!</h3><p>Obrigado, ' +
-          name.split(' ')[0].replace(/[<>&"']/g, '') +
-          '. Vamos responder em até um dia útil no e-mail informado.</p></div>';
-      })
+      .then(done)
       .catch(function (err) {
         fail(err.message + (digits ? ' Se preferir, fale com a gente pelo WhatsApp.' : ' Tente de novo em instantes.'));
       })
@@ -146,6 +142,16 @@
           submit.innerHTML = submit.dataset.label;
         }
       });
+
+    function done() {
+      form.classList.add('sent');
+      form.innerHTML =
+        '<div class="sent-box"><span class="f-ic"><svg class="ic"><use href="#i-check"/></svg></span><h3>Pedido recebido!</h3><p>Obrigado, ' +
+        name.split(' ')[0].replace(/[<>&"']/g, '') +
+        '. Vamos responder em até um dia útil no e-mail informado.' +
+        (cfg.previa ? ' (Prévia: nada foi enviado.)' : '') +
+        '</p></div>';
+    }
 
     function fail(text, field) {
       msg.textContent = text;
