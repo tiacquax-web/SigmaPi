@@ -44,12 +44,18 @@ services:
     environment:
       SIGMAPI_DOMAIN: ${SIGMAPI_DOMAIN:?defina SIGMAPI_DOMAIN no .env}
       ACME_EMAIL: ${ACME_EMAIL:-}
+      # Site institucional (deploy/site.sh): endereço do site e do painel (botão "Acessar").
+      SIGMAPI_SITE_DOMAIN: ${SIGMAPI_SITE_DOMAIN:-http://site.localhost}
+      SIGMAPI_PANEL_URL: ${SIGMAPI_PANEL_URL:-}
+      SITE_WHATSAPP: ${SITE_WHATSAPP:-}
+      SITE_EMAIL: ${SITE_EMAIL:-}
     ports:
       - '80:80'
       - '443:443'
       - '443:443/udp'
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../site:/srv/site:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:

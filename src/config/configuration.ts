@@ -50,6 +50,10 @@ export default () => ({
     emailFrom: process.env.ALERT_EMAIL_FROM ?? 'alertas@sigmapi.local',
     smtpUrl: process.env.SMTP_URL,
   },
+  leads: {
+    /** Para onde vão os pedidos de orçamento do site (além do painel). Padrão: ADMIN_EMAIL. */
+    emailTo: process.env.LEADS_EMAIL_TO || process.env.ADMIN_EMAIL,
+  },
   notifications: {
     /** Horário do resumo diário dos condomínios (cron, fuso APP_TIMEZONE). "off" desliga. */
     digestCron: process.env.DIGEST_CRON ?? '0 7 * * *',

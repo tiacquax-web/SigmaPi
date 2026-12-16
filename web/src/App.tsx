@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from './lib/auth';
 import { BrandingProvider } from './lib/branding';
 import { CompanyPage } from './pages/Company';
 import { TenantsPage } from './pages/Tenants';
+import { LeadsPage } from './pages/Leads';
 import { RealtimeProvider } from './lib/realtime';
 import type { Role } from './lib/types';
 import { AccountPage } from './pages/Account';
@@ -87,6 +88,7 @@ function Shell() {
           <Route path="usuarios" element={<Guard role="admin"><UsersPage /></Guard>} />
           <Route path="empresa" element={<Guard role="admin"><CompanyPage /></Guard>} />
           {user.isPlatformAdmin && !user.actingAsTenant && <Route path="plataforma/empresas" element={<TenantsPage />} />}
+          {user.isPlatformAdmin && !user.actingAsTenant && <Route path="plataforma/orcamentos" element={<LeadsPage />} />}
           <Route path="conta" element={<AccountPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

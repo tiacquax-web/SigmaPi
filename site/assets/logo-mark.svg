@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="sp-g" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2F80ED"/>
+      <stop offset="1" stop-color="#14C8E0"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#sp-g)"/>
+  <!-- σ: anel (a gota medida) + traço superior (a leitura) com o ponto "ao vivo" -->
+  <circle cx="27" cy="37" r="12" stroke="#fff" stroke-width="6"/>
+  <path d="M27 25h17" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="50" cy="25" r="3.5" fill="#fff"/>
+</svg>
