@@ -2,7 +2,7 @@ import { CalendarRange } from 'lucide-react';
 import { inputDate } from '../lib/format';
 import { Segmented } from './ui';
 
-export type PeriodPreset = 'cycle' | 'last' | '30d' | 'custom';
+export type PeriodPreset = 'cycle' | 'last' | '7d' | '30d' | '90d' | '12m' | 'custom';
 
 export interface PeriodState {
   preset: PeriodPreset;
@@ -30,8 +30,9 @@ export function resolvePeriod(p: PeriodState, billingDay = 1, now = new Date()) 
     from.setMonth(from.getMonth() - 1);
     return { from, to };
   }
-  if (p.preset === '30d') {
-    const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30);
+  const back = { '7d': 7, '30d': 30, '90d': 90, '12m': 365 } as Record<string, number>;
+  if (back[p.preset]) {
+    const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back[p.preset]);
     return { from, to: now };
   }
   const [fy, fm, fd] = p.from.split('-').map(Number);
@@ -46,7 +47,7 @@ export function initialPeriod(): PeriodState {
   return { preset: 'cycle', from: inputDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: inputDate(now) };
 }
 
-export function PeriodPicker({ value, onChange, billingDay = 1 }: { value: PeriodState; onChange: (v: PeriodState) => void; billingDay?: number }) {
+export function PeriodPicker({ value, onChange, billingDay = 1, extended = false }: { value: PeriodState; onChange: (v: PeriodState) => void; billingDay?: number; extended?: boolean }) {
   const r = resolvePeriod(value, billingDay);
   const lastDay = new Date(r.to.getTime() - 1);
   return (
@@ -55,9 +56,11 @@ export function PeriodPicker({ value, onChange, billingDay = 1 }: { value: Perio
         value={value.preset}
         onChange={(preset) => onChange({ ...value, preset })}
         options={[
+          ...(extended ? [{ value: '7d' as const, label: '7 dias' }] : []),
           { value: 'cycle', label: 'Ciclo atual' },
           { value: 'last', label: 'Ciclo anterior' },
           { value: '30d', label: '30 dias' },
+          ...(extended ? [{ value: '90d' as const, label: '90 dias' }, { value: '12m' as const, label: '12 meses' }] : []),
           { value: 'custom', label: 'Escolher datas' },
         ]}
       />

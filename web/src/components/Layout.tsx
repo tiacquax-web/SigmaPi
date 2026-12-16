@@ -118,7 +118,7 @@ export function Layout() {
       title: 'Operação',
       items: [
         { to: '/alertas', label: 'Alertas', icon: <Siren size={17} />, badge: openCount },
-        { to: '/insights', label: 'Insights', icon: <Lightbulb size={17} /> },
+        { to: '/analises', label: 'Análises', icon: <Lightbulb size={17} /> },
         { to: '/relatorios', label: 'Relatórios', icon: <FileBarChart size={17} /> },
       ],
     },

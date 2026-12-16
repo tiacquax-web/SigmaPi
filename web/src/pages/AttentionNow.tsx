@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Droplet, Gauge, TrendingDown, Waves } from 'lucide-react';
 import { Link } from 'react-router';
-import { Card, Empty, PageHeader, Spinner, Tag } from '../components/ui';
+import { Card, Empty, Spinner, Tag } from '../components/ui';
 import { api } from '../lib/api';
 import { hours, num, pct } from '../lib/format';
 import { useMeters } from '../lib/queries';
@@ -9,7 +9,7 @@ import type { ConsumptionAnomaly, LeakSuspect, ReservoirForecast } from '../lib/
 
 const u = (unit: string) => (unit === 'm3' ? 'm³' : unit);
 
-export function InsightsPage() {
+export function AttentionNow() {
   const leaks = useQuery({ queryKey: ['leaks'], queryFn: () => api.get<LeakSuspect[]>('/admin/insights/leaks'), refetchInterval: 600_000 });
   const anomalies = useQuery({ queryKey: ['anomalies'], queryFn: () => api.get<ConsumptionAnomaly[]>('/admin/insights/consumption-anomalies'), refetchInterval: 300_000 });
   const fc = useQuery({ queryKey: ['forecast'], queryFn: () => api.get<ReservoirForecast[]>('/admin/insights/reservoir-forecast'), refetchInterval: 60_000 });
@@ -20,7 +20,6 @@ export function InsightsPage() {
 
   return (
     <>
-      <PageHeader title="Insights" subtitle="O que merece atenção, calculado automaticamente a partir das leituras." />
       <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-3">
         <Highlight icon={<Droplet size={18} />} tone="critical" label="Suspeitas de vazamento" value={leaks.data?.length ?? '—'} hint={leaks.data?.length ? `Perda estimada de ${num(lossDay, 2)} m³ por dia (${num(lossDay * 30, 1)} m³/mês)` : 'Nenhum consumo contínuo de madrugada'} />
         <Highlight icon={<Gauge size={18} />} tone="warning" label="Consumo fora do padrão hoje" value={anomalies.data?.length ?? '—'} hint="Comparado à média do mesmo dia da semana nas últimas 4 semanas" />

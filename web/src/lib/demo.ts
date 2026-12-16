@@ -21,6 +21,7 @@ import type {
   User,
   WebhookSub,
 } from './types';
+import { demoAnalysis } from './demoAnalysis';
 
 const H = 3_600_000;
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -574,6 +575,7 @@ on('GET', '/admin/insights/overview', overview);
 on('GET', '/admin/insights/leaks', leaks);
 on('GET', '/admin/insights/consumption-anomalies', anomalies);
 on('GET', '/admin/insights/reservoir-forecast', forecast);
+on('GET', '/admin/insights/analysis', (_m, q) => demoAnalysis(q, condos, reservoirs));
 
 on('GET', '/admin/devices', (_m, q) => {
   let list = devices.filter(

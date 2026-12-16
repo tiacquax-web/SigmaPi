@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { ArrowLeft, BellPlus, Download, Home, Mail, Pencil, Plus, Send, Settings, Trash2, TriangleAlert, UserRound } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { RankBars } from '../components/charts';
 import { initialPeriod, PeriodPicker, PeriodState, resolvePeriod } from '../components/PeriodPicker';
 import { AlertStatusBadge, Card, Empty, ErrorBox, Field, Modal, PageHeader, Segmented, SeverityBadge, Spinner, StatTile, Tag, Toggle, useToast } from '../components/ui';
@@ -23,7 +23,8 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
   const id = restrictedId ?? params.id!;
   const { can } = useAuth();
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>('consumo');
+  const [search] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (search.get('aba') as Tab | null) ?? 'consumo');
   const [editing, setEditing] = useState(false);
   const { data: condo, isLoading, error } = useQuery({ queryKey: ['condo', id], queryFn: () => api.get<Condominium>(`/admin/condominiums/${id}`) });
   const units = useQuery({ queryKey: ['condo-units', id], queryFn: () => api.get<Unit[]>(`/admin/condominiums/${id}/units`) });
@@ -82,7 +83,7 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
             { value: 'unidades', label: `Unidades (${units.data?.length ?? 0})` },
             { value: 'responsaveis', label: 'Responsáveis' },
             { value: 'alertas', label: `Alertas${openAlerts.length ? ` (${openAlerts.length})` : ''}` },
-            { value: 'personalizar', label: 'Alertas e resumo' },
+            { value: 'personalizar', label: 'Ajustes e alertas' },
             { value: 'envios', label: 'Histórico de envios' },
           ]}
         />
@@ -686,9 +687,9 @@ function CustomizeTab({ condo, units }: { condo: Condominium; units: Unit[] }) {
     mutationFn: (r: AlertRule) => api.patch(`/admin/alert-rules/${r.id}`, { enabled: !r.enabled }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['condo-rules', condo.id] }),
   });
-  const numField = (k: 'leakMinLitersPerHour' | 'anomalyHighPercent' | 'anomalyLowPercent') => ({
+  const numField = (k: 'leakMinLitersPerHour' | 'anomalyHighPercent' | 'anomalyLowPercent' | 'waterTariff' | 'energyTariff' | 'gasTariff') => ({
     value: st[k] ?? '',
-    placeholder: `Padrão: ${DEFAULT_CONDO_SETTINGS[k]}`,
+    placeholder: k in DEFAULT_CONDO_SETTINGS ? `Padrão: ${DEFAULT_CONDO_SETTINGS[k as keyof typeof DEFAULT_CONDO_SETTINGS]}` : 'Sem tarifa',
     disabled: !admin,
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setSt((x) => ({ ...x, [k]: e.target.value === '' ? undefined : Number(e.target.value) })),
   });
@@ -768,6 +769,20 @@ function CustomizeTab({ condo, units }: { condo: Condominium; units: Unit[] }) {
           </div>
         </Card>
       </div>
+      <Card title="Tarifas (para estimar custo nas Análises)">
+        <p className="mb-4 text-xs text-ink-2">Valor cobrado pela concessionária, com impostos. Para água, some água e esgoto. Em branco, as Análises mostram só o volume.</p>
+        <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-3">
+          <Field label="Água e esgoto (R$ por m³)">
+            <input className="input" type="number" min={0} step={0.01} {...numField('waterTariff')} />
+          </Field>
+          <Field label="Energia (R$ por kWh)">
+            <input className="input" type="number" min={0} step={0.01} {...numField('energyTariff')} />
+          </Field>
+          <Field label="Gás (R$ por m³)">
+            <input className="input" type="number" min={0} step={0.01} {...numField('gasTariff')} />
+          </Field>
+        </div>
+      </Card>
       {admin && (
         <div className="flex justify-end gap-2">
           {dirty && (
@@ -776,7 +791,7 @@ function CustomizeTab({ condo, units }: { condo: Condominium; units: Unit[] }) {
             </button>
           )}
           <button className="btn btn-primary" disabled={!dirty || saveSettings.isPending} onClick={() => saveSettings.mutate()}>
-            Salvar resumo e sensibilidade
+            Salvar ajustes
           </button>
         </div>
       )}
@@ -792,6 +807,7 @@ function CustomizeTab({ condo, units }: { condo: Condominium; units: Unit[] }) {
                 <th>Medidor</th>
                 <th>Apontar vazamento</th>
                 <th>Apontar consumo fora do padrão</th>
+                <th title="Hidrômetro de entrada do condomínio: fica fora da soma e do ranking das unidades e serve para o balanço geral × unidades">Medidor geral</th>
               </tr>
             </thead>
             <tbody>
@@ -804,6 +820,9 @@ function CustomizeTab({ condo, units }: { condo: Condominium; units: Unit[] }) {
                   </td>
                   <td>
                     <Toggle checked={!m.settings?.ignoreAnomaly} disabled={!admin} onChange={(v) => meterSettings.mutate({ m, patch: { ignoreAnomaly: !v } })} />
+                  </td>
+                  <td>
+                    <Toggle checked={!!m.settings?.mainMeter} disabled={!admin} onChange={(v) => meterSettings.mutate({ m, patch: { mainMeter: v } })} />
                   </td>
                 </tr>
               ))}

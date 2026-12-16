@@ -18,7 +18,7 @@ import { ApiPage } from './pages/ApiPage';
 import { DashboardPage } from './pages/Dashboard';
 import { DeviceDetailPage } from './pages/DeviceDetail';
 import { DevicesPage } from './pages/Devices';
-import { InsightsPage } from './pages/Insights';
+import { AnalysesPage } from './pages/Analyses';
 import { IntegrationsPage } from './pages/Integrations';
 import { LoginPage } from './pages/Login';
 import { MapPage } from './pages/MapPage';
@@ -78,7 +78,8 @@ function Shell() {
           <Route path="dispositivos" element={<DevicesPage />} />
           <Route path="dispositivos/:id" element={<DeviceDetailPage />} />
           <Route path="alertas" element={<AlertsPage />} />
-          <Route path="insights" element={<InsightsPage />} />
+          <Route path="analises" element={<AnalysesPage />} />
+          <Route path="insights" element={<Navigate to="/analises" replace />} />
           <Route path="relatorios" element={<ReportsPage />} />
           <Route path="regras" element={<RulesPage />} />
           <Route path="integracoes" element={<Guard role="admin"><IntegrationsPage /></Guard>} />
