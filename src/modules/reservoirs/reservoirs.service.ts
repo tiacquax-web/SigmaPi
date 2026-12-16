@@ -27,8 +27,8 @@ export class ReservoirsService {
     private readonly devices: DevicesService,
   ) {}
 
-  findAll(groupName?: string) {
-    return this.repo.find({ where: groupName ? { groupName } : {}, order: { name: 'ASC' } });
+  findAll(groupName?: string, condominiumId?: string) {
+    return this.repo.find({ where: { ...(groupName ? { groupName } : {}), ...(condominiumId ? { condominiumId } : {}) }, order: { name: 'ASC' } });
   }
 
   async findOne(id: string) {
@@ -136,8 +136,8 @@ export class ReservoirsService {
     };
   }
 
-  async listWithState(groupName?: string) {
-    const list = await this.findAll(groupName);
+  async listWithState(groupName?: string, condominiumId?: string) {
+    const list = await this.findAll(groupName, condominiumId);
     const deviceIds = list.map((r) => r.deviceId).filter((id): id is string => !!id);
     const latest = await this.readings.latest(deviceIds);
     return list.map((r) => ({

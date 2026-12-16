@@ -5,15 +5,22 @@ import { DevicePicker } from '../components/DevicePicker';
 import { Card, Empty, Field, Modal, PageHeader, SeverityBadge, Spinner, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { conditionLabel, CONSUMPTION_METRICS, kindLabel, metricLabel, metricName, metricUnit, num } from '../lib/format';
+import { conditionLabel, CONSUMPTION_METRICS, kindLabel, metricLabel, metricName, metricUnit, num, RESERVOIR_BAND_CHOICES, reservoirBandText } from '../lib/format';
 import { useDeviceIndex } from '../lib/queries';
 import type { AlertCondition, AlertRule, Condominium, DeviceKind, Severity } from '../lib/types';
 import { useCondos } from './Condominiums';
 
+/** Modelos de regra para reservatórios: usam as faixas cadastradas em cada reservatório. */
+export const RESERVOIR_TEMPLATES: { label: string; rule: Partial<AlertRule> }[] = [
+  { label: 'Reservatório abaixo do mínimo', rule: { name: 'Reservatório abaixo do mínimo', deviceKind: 'reservoir', metric: 'reservoir_band', condition: 'lte', threshold: 1, severity: 'warning' } },
+  { label: 'Reservatório em nível crítico', rule: { name: 'Reservatório em nível crítico', deviceKind: 'reservoir', metric: 'reservoir_band', condition: 'lte', threshold: 0, severity: 'critical' } },
+  { label: 'Risco de transbordo', rule: { name: 'Reservatório com risco de transbordo', deviceKind: 'reservoir', metric: 'reservoir_band', condition: 'gte', threshold: 4, severity: 'warning' } },
+  { label: 'Reservatório sem comunicação', rule: { name: 'Reservatório sem comunicação há 1 hora', deviceKind: 'reservoir', metric: 'level_percent', condition: 'no_data', threshold: 3600, severity: 'warning' } },
+];
+
 const TEMPLATES: { label: string; rule: Partial<AlertRule> }[] = [
-  { label: 'Reservatório abaixo do mínimo', rule: { name: 'Reservatório abaixo de 20%', deviceKind: 'reservoir', metric: 'level_percent', condition: 'lt', threshold: 20, severity: 'critical' } },
-  { label: 'Risco de transbordo', rule: { name: 'Reservatório acima de 95%', deviceKind: 'reservoir', metric: 'level_percent', condition: 'gt', threshold: 95, severity: 'warning' } },
-  { label: 'Sem comunicação', rule: { name: 'Sem comunicação há 1 hora', deviceKind: 'meter', metric: 'volume', condition: 'no_data', threshold: 3600, severity: 'warning' } },
+  ...RESERVOIR_TEMPLATES,
+  { label: 'Medidor sem comunicação', rule: { name: 'Medidor sem comunicação há 1 hora', deviceKind: 'meter', metric: 'volume', condition: 'no_data', threshold: 3600, severity: 'warning' } },
   { label: 'Vazão alta', rule: { name: 'Vazão acima do limite', deviceKind: 'meter', metric: 'flow', condition: 'gt', threshold: 10, severity: 'warning' } },
   { label: 'Unidade gastando muito no dia', rule: { name: 'Unidade acima de 1.000 L no dia', deviceKind: 'meter', metric: 'consumption_today', condition: 'gt', threshold: 1, severity: 'warning' } },
   { label: 'Bateria baixa', rule: { name: 'Bateria abaixo de 25%', metric: 'battery', condition: 'lt', threshold: 25, severity: 'info' } },
@@ -112,6 +119,7 @@ export function RulesPage() {
 }
 
 export function ruleText(r: Pick<AlertRule, 'metric' | 'condition' | 'threshold'>) {
+  if (r.metric === 'reservoir_band' && r.condition !== 'no_data') return reservoirBandText(r.condition, r.threshold);
   if (r.condition === 'no_data') return `Sem leitura de ${metricName(r.metric).toLowerCase()} por ${num(r.threshold / 60, 0)} min`;
   const liters = CONSUMPTION_METRICS.includes(r.metric) ? ` (${num(r.threshold * 1000, 0)} L)` : '';
   return `${metricName(r.metric)} ${conditionLabel[r.condition]} ${num(r.threshold, 3)} ${metricUnit[r.metric] ?? ''}${liters}`;
@@ -148,6 +156,14 @@ export function RuleForm({ rule, onClose, lockCondo }: { rule: Partial<AlertRule
   const set = <K extends keyof typeof f>(k: K) => (v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
   const list = (s: string) => s.split(/[,\s;]+/).map((x) => x.trim()).filter(Boolean);
   const condoWide = f.metric === 'condo_consumption_today';
+  const band = f.metric === 'reservoir_band';
+  const bandChoice = RESERVOIR_BAND_CHOICES.find((c) => c.condition === f.condition && String(c.threshold) === f.threshold);
+  const pickMetric = (m: string) => {
+    if (m === 'reservoir_band') {
+      const c = bandChoice ?? RESERVOIR_BAND_CHOICES[0];
+      setF((s) => ({ ...s, metric: m, condition: c.condition, threshold: String(c.threshold), deviceKind: s.deviceKind || 'reservoir' }));
+    } else setF((s) => ({ ...s, metric: m }));
+  };
   const effScope: Scope = condoWide ? 'condo' : scope;
   const body = () => ({
     name: f.name,
@@ -202,7 +218,7 @@ export function RuleForm({ rule, onClose, lockCondo }: { rule: Partial<AlertRule
       </Field>
       <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-3">
         <Field label="Métrica">
-          <select className="input" value={f.metric} onChange={(e) => set('metric')(e.target.value)}>
+          <select className="input" value={f.metric} onChange={(e) => pickMetric(e.target.value)}>
             {Object.entries(metricLabel).map(([k, l]) => (
               <option key={k} value={k}>
                 {l}
@@ -210,21 +226,45 @@ export function RuleForm({ rule, onClose, lockCondo }: { rule: Partial<AlertRule
             ))}
           </select>
         </Field>
-        <Field label="Condição">
-          <select className="input" value={f.condition} onChange={(e) => set('condition')(e.target.value as AlertCondition)}>
-            {Object.entries(conditionLabel).map(([k, l]) => (
-              <option key={k} value={k}>
-                {l}
-              </option>
-            ))}
-          </select>
+        {band ? (
+          <div className="sm:col-span-2">
+          <Field label="Quando abrir o alerta" hint="Usa as faixas cadastradas em cada reservatório (mínimo, máximo, crítico e transbordo).">
+            <select
+              className="input"
+              value={bandChoice?.key ?? ''}
+              onChange={(e) => {
+                const c = RESERVOIR_BAND_CHOICES.find((x) => x.key === e.target.value);
+                if (c) setF((s) => ({ ...s, condition: c.condition, threshold: String(c.threshold) }));
+              }}
+            >
+              {!bandChoice && <option value="">Escolha…</option>}
+              {RESERVOIR_BAND_CHOICES.map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          </div>
+        ) : (
+          <>
+          <Field label="Condição">
+            <select className="input" value={f.condition} onChange={(e) => set('condition')(e.target.value as AlertCondition)}>
+              {Object.entries(conditionLabel).map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label={f.condition === 'no_data' ? 'Tempo sem dados (segundos)' : `Valor (${metricUnit[f.metric] ?? ''})`}
+            hint={CONSUMPTION_METRICS.includes(f.metric) && f.threshold ? `= ${num(Number(f.threshold.replace(',', '.')) * 1000, 0)} litros` : undefined}
+          >
+            <input className="input" value={f.threshold} onChange={(e) => set('threshold')(e.target.value)} />
         </Field>
-        <Field
-          label={f.condition === 'no_data' ? 'Tempo sem dados (segundos)' : `Valor (${metricUnit[f.metric] ?? ''})`}
-          hint={CONSUMPTION_METRICS.includes(f.metric) && f.threshold ? `= ${num(Number(f.threshold.replace(',', '.')) * 1000, 0)} litros` : undefined}
-        >
-          <input className="input" value={f.threshold} onChange={(e) => set('threshold')(e.target.value)} />
-        </Field>
+          </>
+        )}
       </div>
       {CONSUMPTION_METRICS.includes(f.metric) && (
         <div className="mb-4 rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">
@@ -298,7 +338,9 @@ export function RuleForm({ rule, onClose, lockCondo }: { rule: Partial<AlertRule
       </Field>
       <div className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">
         <Tag tone="accent">Prévia</Tag>{' '}
-        {f.condition === 'no_data'
+        {band && bandChoice
+          ? `Abrir alerta quando o reservatório ficar ${bandChoice.label.charAt(0).toLowerCase()}${bandChoice.label.slice(1)}. Cada reservatório usa as próprias faixas.`
+          : f.condition === 'no_data'
           ? `Abrir alerta quando ficar ${num(Number(f.threshold || 0) / 60, 0)} min sem leitura de ${metricName(f.metric).toLowerCase()}.`
           : `Abrir alerta quando ${metricName(f.metric).toLowerCase()} for ${conditionLabel[f.condition]} ${f.threshold || '?'} ${metricUnit[f.metric] ?? ''}.`}
       </div>

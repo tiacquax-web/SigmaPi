@@ -51,7 +51,7 @@ export class CondominiumsService {
     const list = await this.condos.find({ where, order: { name: 'ASC' } });
     if (!list.length) return [];
     const ids = list.map((c) => c.id);
-    const [unitCounts, meterCounts, alertCounts] = await Promise.all([
+    const [unitCounts, meterCounts, alertCounts, reservoirCounts] = await Promise.all([
       this.db.query(`SELECT condominium_id, count(*)::int AS n FROM units WHERE condominium_id = ANY($1::uuid[]) GROUP BY 1`, [ids]),
       this.db.query(
         `SELECT u.condominium_id, count(m.id)::int AS n FROM meters m JOIN units u ON u.id = m.unit_id
@@ -68,10 +68,11 @@ export class CondominiumsService {
           GROUP BY 1`,
         [ids],
       ),
+      this.db.query(`SELECT condominium_id, count(*)::int AS n FROM reservoirs WHERE condominium_id = ANY($1::uuid[]) GROUP BY 1`, [ids]),
     ]);
     const idx = (rows: { condominium_id: string; n: number }[]) => new Map(rows.map((r) => [r.condominium_id, r.n]));
-    const [u, m, a] = [idx(unitCounts), idx(meterCounts), idx(alertCounts)];
-    return list.map((c) => ({ ...c, unitCount: u.get(c.id) ?? 0, meterCount: m.get(c.id) ?? 0, openAlerts: a.get(c.id) ?? 0 }));
+    const [u, m, a, r] = [idx(unitCounts), idx(meterCounts), idx(alertCounts), idx(reservoirCounts)];
+    return list.map((c) => ({ ...c, unitCount: u.get(c.id) ?? 0, meterCount: m.get(c.id) ?? 0, reservoirCount: r.get(c.id) ?? 0, openAlerts: a.get(c.id) ?? 0 }));
   }
 
   async get(id: string, actor?: Actor) {
@@ -139,10 +140,12 @@ export class CondominiumsService {
     return this.db.query(
       `SELECT a.id, a.severity, a.status, a.message, a.value, a.source, a.code,
               a.triggered_at AS "triggeredAt", a.acknowledged_at AS "acknowledgedAt", a.resolved_at AS "resolvedAt",
-              a.device_id AS "deviceId", coalesce(d.name, 'Condomínio inteiro') AS "deviceName",
+              a.device_id AS "deviceId", coalesce(r.name, d.name, 'Condomínio inteiro') AS "deviceName",
+              r.id AS "reservoirId",
               u.id AS "unitId", CASE WHEN u.block = '' THEN u.number ELSE u.block || ' · ' || u.number END AS "unitLabel"
          FROM alerts a
          LEFT JOIN devices d ON d.id = a.device_id
+         LEFT JOIN reservoirs r ON r.device_id = a.device_id
          LEFT JOIN meters m ON m.device_id = a.device_id
          LEFT JOIN units u ON u.id = m.unit_id
         WHERE (a.device_id = ANY($1::uuid[]) OR a.condominium_id = $3) AND ($2::text IS NULL OR a.status = $2)
@@ -203,7 +206,8 @@ export class CondominiumsService {
 
   /**
    * Cria condomínios e unidades a partir do cadastro dos medidores (grupo + unidade consumidora),
-   * útil depois de importar o inventário da GroupLink. Não altera o que já existe.
+   * útil depois de importar o inventário da GroupLink, e vincula os reservatórios sem condomínio
+   * cujo grupo é o grupo de um condomínio. Não altera o que já existe.
    */
   async importFromMeters() {
     const meters = await this.meters.find({ where: { unitId: IsNull() } });
@@ -227,11 +231,14 @@ export class CondominiumsService {
       await this.meters.update(m.id, { unitId: unit.id });
       linked++;
     }
-    await this.db.query(
-      `UPDATE reservoirs r SET condominium_id = c.id FROM condominiums c
-        WHERE r.condominium_id IS NULL AND r.group_name IS NOT NULL AND r.group_name = c.group_name`,
+    const [res] = await this.db.query(
+      `WITH linked AS (
+         UPDATE reservoirs r SET condominium_id = c.id FROM condominiums c
+          WHERE r.condominium_id IS NULL AND r.group_name IS NOT NULL AND r.group_name = c.group_name
+          RETURNING r.id)
+       SELECT count(*)::int AS n FROM linked`,
     );
-    return { condosCreated, unitsCreated, metersLinked: linked };
+    return { condosCreated, unitsCreated, metersLinked: linked, reservoirsLinked: Number(res?.n ?? 0) };
   }
 
   // ------------------------------------------------------------ consumo por período

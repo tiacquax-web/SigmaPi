@@ -58,7 +58,7 @@ export class CreateReservoirDto {
   @ApiPropertyOptional({ description: 'Condomínio do reservatório' })
   @IsOptional()
   @IsUUID()
-  condominiumId?: string;
+  condominiumId?: string | null;
 
   @ApiProperty({ example: 20000 })
   @IsNumber()

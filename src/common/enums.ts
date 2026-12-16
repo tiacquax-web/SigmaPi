@@ -67,7 +67,15 @@ export const Metrics = {
   CONSUMPTION_TODAY: 'consumption_today',
   /** Regra de consumo: soma do consumo de água do condomínio desde a meia-noite (m³). Exige condominiumId. */
   CONDO_CONSUMPTION_TODAY: 'condo_consumption_today',
+  /**
+   * Regra de reservatório: faixa do nível pelas faixas do próprio reservatório
+   * (0 = crítico, 1 = baixo, 2 = normal, 3 = alto, 4 = transbordo). Calculado a cada leitura de nível.
+   */
+  RESERVOIR_BAND: 'reservoir_band',
 } as const;
+
+/** Ordem das faixas usada na métrica reservoir_band. */
+export const RESERVOIR_BANDS = ['critical', 'low', 'normal', 'high', 'overflow'] as const;
 
 export type MetricName = (typeof Metrics)[keyof typeof Metrics] | string;
 
