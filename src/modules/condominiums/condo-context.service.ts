@@ -22,8 +22,8 @@ export interface CondoContext {
     notifyAlerts: boolean;
   } | null;
   meter: { id: string; code: string; name: string; utility: string } | null;
-  reservoir: { id: string; name: string } | null;
-  contacts: { name: string; role: string; email: string | null; phone: string | null; notifyAlerts: boolean; notifyDigest: boolean }[];
+  reservoir: { id: string; name: string; capacityLiters: number; minLevelPercent: number; maxLevelPercent: number } | null;
+  contacts: { name: string; role: string; email: string | null; phone: string | null; notifyAlerts: boolean; alertTopics: string; notifyDigest: boolean }[];
 }
 
 @Injectable()
@@ -60,7 +60,7 @@ export class CondoContextService {
     } else {
       const r = await this.reservoirs.findOne({ where: { deviceId } });
       if (r) {
-        ctx.reservoir = { id: r.id, name: r.name };
+        ctx.reservoir = { id: r.id, name: r.name, capacityLiters: r.capacityLiters, minLevelPercent: r.minLevelPercent, maxLevelPercent: r.maxLevelPercent };
         condoId = r.condominiumId;
       }
     }
@@ -90,6 +90,7 @@ export class CondoContextService {
       email: c.email,
       phone: c.phone,
       notifyAlerts: c.notifyAlerts,
+      alertTopics: c.alertTopics ?? 'all',
       notifyDigest: c.notifyDigest,
     }));
   }

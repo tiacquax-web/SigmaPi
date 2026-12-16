@@ -1,3 +1,4 @@
+import { CONTACT_ALERT_TOPICS, ContactAlertTopics } from '../entities/condo-contact.entity.js';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsArray, IsBoolean, IsDate, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min, ValidateIf, ValidateNested, IsNumber } from 'class-validator';
@@ -154,6 +155,11 @@ export class CreateContactDto {
   @IsOptional()
   @IsBoolean()
   notifyAlerts?: boolean;
+
+  @ApiPropertyOptional({ enum: CONTACT_ALERT_TOPICS, default: 'all', description: 'Quais alertas recebe: todos, só reservatórios ou só consumo/medidores' })
+  @IsOptional()
+  @IsIn(CONTACT_ALERT_TOPICS)
+  alertTopics?: ContactAlertTopics;
 
   @ApiPropertyOptional({ default: true })
   @IsOptional()

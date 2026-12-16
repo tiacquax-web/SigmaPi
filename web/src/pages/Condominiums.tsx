@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Gauge, Home, MailWarning, Plus, Siren, Wand2 } from 'lucide-react';
+import { Building2, Droplets, Gauge, Home, MailWarning, Plus, Siren, Wand2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Card, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, Toggle, useToast } from '../components/ui';
@@ -29,10 +29,10 @@ export function CondominiumsPage() {
   const status = useNotificationStatus(can('admin'));
   const [editing, setEditing] = useState<Partial<Condominium> | null>(null);
   const importer = useMutation({
-    mutationFn: () => api.post<{ condosCreated: number; unitsCreated: number; metersLinked: number }>('/admin/condominiums/import-from-meters'),
+    mutationFn: () => api.post<{ condosCreated: number; unitsCreated: number; metersLinked: number; reservoirsLinked?: number }>('/admin/condominiums/import-from-meters'),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ['condos'] });
-      toast(`${r.condosCreated} condomínios e ${r.unitsCreated} unidades criados; ${r.metersLinked} medidores vinculados`);
+      toast(`${r.condosCreated} condomínios e ${r.unitsCreated} unidades criados; ${r.metersLinked} medidores e ${r.reservoirsLinked ?? 0} reservatórios vinculados`);
     },
     onError: (e) => toast((e as Error).message, 'error'),
   });
@@ -45,8 +45,8 @@ export function CondominiumsPage() {
         actions={
           can('admin') && (
             <>
-              <button className="btn" disabled={importer.isPending} onClick={() => importer.mutate()} title="Usa o grupo e a unidade consumidora cadastrados nos medidores">
-                <Wand2 size={15} /> Montar a partir dos medidores
+              <button className="btn" disabled={importer.isPending} onClick={() => importer.mutate()} title="Usa o grupo e a unidade consumidora cadastrados nos medidores; reservatórios do mesmo grupo são vinculados ao condomínio">
+                <Wand2 size={15} /> Montar a partir dos medidores e reservatórios
               </button>
               <button className="btn btn-primary" onClick={() => setEditing({})}>
                 <Plus size={15} /> Novo condomínio
@@ -72,7 +72,7 @@ export function CondominiumsPage() {
       ) : !data?.length ? (
         <Card>
           <Empty icon={<Building2 size={28} />} title="Nenhum condomínio cadastrado">
-            Cadastre um condomínio ou use “Montar a partir dos medidores”: o SigmaPi cria os condomínios pelo grupo e as unidades pela unidade consumidora de cada medidor.
+            Cadastre um condomínio ou use “Montar a partir dos medidores e reservatórios”: o SigmaPi cria os condomínios pelo grupo, as unidades pela unidade consumidora de cada medidor e vincula os reservatórios do mesmo grupo. Também dá para vincular reservatórios na aba Reservatórios de cada condomínio.
           </Empty>
         </Card>
       ) : (
@@ -86,9 +86,10 @@ export function CondominiumsPage() {
                 </div>
                 <Building2 size={18} className="shrink-0 text-ink-3" />
               </div>
-              <div className="mt-4 grid grid-cols-3 gap-2 text-sm">
+              <div className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
                 <Metric icon={<Home size={14} />} label="Unidades" value={c.unitCount ?? 0} />
                 <Metric icon={<Gauge size={14} />} label="Medidores" value={c.meterCount ?? 0} />
+                <Metric icon={<Droplets size={14} />} label="Reservatórios" value={c.reservoirCount ?? 0} />
                 <Metric icon={<Siren size={14} />} label="Alertas" value={c.openAlerts ?? 0} tone={c.openAlerts ? 'critical' : undefined} />
               </div>
             </Link>
@@ -180,7 +181,7 @@ export function CondoForm({ c, onClose }: { c: Partial<Condominium>; onClose: ()
         <Field label="Dia de corte da leitura" hint="Início do ciclo de consumo (rateio). Ex.: 1 = do dia 1 ao fim do mês.">
           <input className="input" type="number" min={1} max={28} value={f.billingDay} onChange={(e) => set('billingDay', Number(e.target.value))} />
         </Field>
-        <Field label="Grupo dos medidores" hint="Nome do grupo no provedor, usado para montar a partir dos medidores.">
+        <Field label="Grupo no provedor" hint="Nome do grupo dos medidores e reservatórios no provedor, usado para montar e vincular automaticamente.">
           <input className="input" value={f.groupName} onChange={(e) => set('groupName', e.target.value)} />
         </Field>
       </div>

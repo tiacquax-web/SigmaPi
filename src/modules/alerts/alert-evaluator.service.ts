@@ -3,8 +3,8 @@ import { forEachTenant } from '../../common/tenancy/tenant-db.js';
 import { OnEvent } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
-import { AlertCondition, Metrics } from '../../common/enums.js';
+import { DataSource, In } from 'typeorm';
+import { AlertCondition, DeviceKind, Metrics } from '../../common/enums.js';
 import { Events, ReadingsIngestedEvent } from '../../common/events.js';
 import { withClusterLock } from '../../common/utils/cluster-lock.js';
 import { APP_TIMEZONE } from '../../common/utils/timezone.js';
@@ -12,7 +12,10 @@ import { startOfLocalDay } from '../../common/utils/zoned.js';
 import { CondominiumsService } from '../condominiums/condominiums.service.js';
 import { ConsumptionService } from '../reports/consumption.service.js';
 import { DevicesService } from '../devices/devices.service.js';
+import { Reservoir } from '../reservoirs/entities/reservoir.entity.js';
+import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
 import { describe, matches } from './alert-condition.js';
+import { reservoirReadings } from './reservoir-band.js';
 import { AlertsService } from './alerts.service.js';
 import { AlertRule } from './entities/alert-rule.entity.js';
 
@@ -61,6 +64,22 @@ export class AlertEvaluatorService {
       if (!prev || prev.time < r.time) latest.set(key, r);
     }
 
+    // Reservatórios: nível em % calculado pelo cadastro (sensor que só manda cm) e a faixa do nível
+    // pelas faixas do próprio reservatório, para regras como "abaixo do mínimo do reservatório".
+    const messages = new Map<string, string>();
+    const reservoirDeviceIds = devices.filter((d) => d.kind === DeviceKind.RESERVOIR).map((d) => d.id);
+    if (reservoirDeviceIds.length && rules.some((r) => r.metric === Metrics.LEVEL_PERCENT || r.metric === Metrics.RESERVOIR_BAND)) {
+      const reservoirs = await this.db.getRepository(Reservoir).find({ where: { deviceId: In(reservoirDeviceIds) } });
+      for (const res of reservoirs) {
+        const own = [...latest.values()].filter((r) => r.deviceId === res.deviceId).map((r) => ({ ...r, unit: r.unit ?? null }));
+        const state = ReservoirsService.computeState(res, own);
+        for (const extra of reservoirReadings(res, state, own)) {
+          latest.set(`${extra.reading.deviceId}:${extra.reading.metric}`, extra.reading);
+          if (extra.message) messages.set(`${extra.reading.deviceId}:${extra.reading.metric}`, extra.message);
+        }
+      }
+    }
+
     for (const reading of latest.values()) {
       for (const rule of rules) {
         if (rule.metric !== reading.metric) continue;
@@ -68,7 +87,8 @@ export class AlertEvaluatorService {
         if (!rule.deviceId && rule.deviceKind && rule.deviceKind !== kindById.get(reading.deviceId)) continue;
         if (rule.condominiumId && !scopes.get(rule.condominiumId)?.has(reading.deviceId)) continue;
         try {
-          await this.apply(rule, reading.deviceId, reading.value, reading.time);
+          const msg = messages.get(`${reading.deviceId}:${reading.metric}`);
+          await this.apply(rule, reading.deviceId, reading.value, reading.time, msg ? `${rule.name}: ${msg}` : undefined);
         } catch (err) {
           this.logger.error(`Erro ao avaliar regra ${rule.id}: ${err}`);
         }

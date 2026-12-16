@@ -13,6 +13,7 @@ import { ago, dateTime, hours, liters, num, pct } from '../lib/format';
 import { useReservoirs } from '../lib/queries';
 import { bandLabel, bandOf, bandTone, flowOf, isOffline, tankPropsOf, type Band } from '../lib/reservoir';
 import type { Reservoir, ReservoirForecast, SeriesPoint } from '../lib/types';
+import { useCondos } from './Condominiums';
 
 type Filter = 'all' | 'attention' | 'falling' | 'offline';
 
@@ -23,7 +24,7 @@ const TONE_CLASS: Record<ReturnType<typeof bandTone>, string> = {
   muted: 'bg-surface-2 text-ink-3',
 };
 
-function BandPill({ r }: { r: Reservoir }) {
+export function BandPill({ r }: { r: Reservoir }) {
   const band = bandOf(r);
   return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${TONE_CLASS[bandTone(band)]}`}>{bandLabel(r, band)}</span>;
 }
@@ -56,6 +57,8 @@ export function ReservoirsPage() {
   const { data, isLoading } = useReservoirs();
   const { data: fc } = useQuery({ queryKey: ['forecast'], queryFn: () => api.get<ReservoirForecast[]>('/admin/insights/reservoir-forecast'), refetchInterval: 60_000 });
   const { can } = useAuth();
+  const condos = useCondos();
+  const condoName = new Map((condos.data ?? []).map((c) => [c.id, c.name]));
   const [editing, setEditing] = useState<Partial<Reservoir> | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
@@ -133,7 +136,7 @@ export function ReservoirsPage() {
                   <div className="min-w-0">
                     <div className="truncate font-semibold">{r.name}</div>
                     <div className="flex items-center gap-1.5 text-xs text-ink-3">
-                      {r.groupName ?? 'Sem grupo'}
+                      {(r.condominiumId && condoName.get(r.condominiumId)) ?? r.groupName ?? <span className="text-warning">Sem condomínio</span>}
                       {r.source === 'metam' && <Tag tone="accent">Metam</Tag>}
                     </div>
                   </div>
@@ -349,8 +352,9 @@ const SHAPES: { value: TankShape; label: string }[] = [
   { value: 'cisterna', label: 'Cisterna' },
 ];
 
-function ReservoirForm({ r, onClose }: { r: Partial<Reservoir>; onClose: () => void }) {
+export function ReservoirForm({ r, onClose, lockCondoId }: { r: Partial<Reservoir>; onClose: () => void; lockCondoId?: string }) {
   const { can } = useAuth();
+  const condos = useCondos();
   const qc = useQueryClient();
   const toast = useToast();
   const s = r.settings ?? {};
@@ -359,6 +363,7 @@ function ReservoirForm({ r, onClose }: { r: Partial<Reservoir>; onClose: () => v
     name: r.name ?? '',
     deviceId: r.deviceId ?? '',
     groupName: r.groupName ?? '',
+    condominiumId: r.condominiumId ?? lockCondoId ?? '',
     capacityLiters: str(r.capacityLiters),
     heightCm: str(r.heightCm),
     sensorOffsetCm: str(s.sensorOffsetCm),
@@ -385,6 +390,7 @@ function ReservoirForm({ r, onClose }: { r: Partial<Reservoir>; onClose: () => v
     name: f.name,
     deviceId: f.deviceId || undefined,
     groupName: f.groupName || undefined,
+    condominiumId: f.condominiumId || null,
     ...(locked
       ? {}
       : {
@@ -410,6 +416,8 @@ function ReservoirForm({ r, onClose }: { r: Partial<Reservoir>; onClose: () => v
   });
   const done = (msg: string) => {
     void qc.invalidateQueries({ queryKey: ['reservoirs'] });
+    void qc.invalidateQueries({ queryKey: ['condo-reservoirs'] });
+    void qc.invalidateQueries({ queryKey: ['condos'] });
     toast(msg);
     onClose();
   };
@@ -460,8 +468,18 @@ function ReservoirForm({ r, onClose }: { r: Partial<Reservoir>; onClose: () => v
           <Field label="Nome">
             <input className="input" value={f.name} onChange={(e) => set('name')(e.target.value)} placeholder="Caixa superior - Torre 1" />
           </Field>
+          <Field label="Condomínio" hint="Os alertas deste reservatório vão para os responsáveis do condomínio e ele aparece no resumo diário e na tela do condomínio.">
+            <select className="input" value={f.condominiumId} disabled={!!lockCondoId} onChange={(e) => set('condominiumId')(e.target.value)}>
+              <option value="">Nenhum (reservatório avulso)</option>
+              {(condos.data ?? []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
           <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-            <Field label="Grupo (condomínio, cliente, região)">
+            <Field label="Grupo (opcional, para relatórios)">
               <input className="input" value={f.groupName} onChange={(e) => set('groupName')(e.target.value)} />
             </Field>
             <Field label="Ativo">

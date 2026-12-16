@@ -106,6 +106,7 @@ export const metricLabel: Record<string, string> = {
   signal: 'Sinal',
   consumption_today: 'Consumo do dia (por medidor)',
   condo_consumption_today: 'Consumo do dia (condomínio inteiro)',
+  reservoir_band: 'Faixa do reservatório',
 };
 
 export const metricUnit: Record<string, string> = {
@@ -131,6 +132,27 @@ export const utilityLabel = { water: 'Água', energy: 'Energia', gas: 'Gás' } a
 export function metricName(m: string) {
   return metricLabel[m] ?? m;
 }
+
+/** Faixas do reservatório na ordem da métrica reservoir_band (0 a 4). */
+export const RESERVOIR_BAND_LABELS = ['Crítico', 'Baixo (abaixo do mínimo)', 'Normal', 'Alto (acima do máximo)', 'Transbordo'] as const;
+
+/** Opções prontas para regras de faixa do reservatório: condição + valor. */
+export const RESERVOIR_BAND_CHOICES: { key: string; label: string; condition: 'lte' | 'gte'; threshold: number }[] = [
+  { key: 'lte1', label: 'Abaixo do mínimo do reservatório (baixo ou crítico)', condition: 'lte', threshold: 1 },
+  { key: 'lte0', label: 'Abaixo do nível crítico do reservatório', condition: 'lte', threshold: 0 },
+  { key: 'gte3', label: 'Acima do máximo do reservatório (alto ou transbordo)', condition: 'gte', threshold: 3 },
+  { key: 'gte4', label: 'Na faixa de transbordo do reservatório', condition: 'gte', threshold: 4 },
+];
+
+export function reservoirBandText(condition: string, threshold: number) {
+  return RESERVOIR_BAND_CHOICES.find((c) => c.condition === condition && c.threshold === threshold)?.label ?? `Faixa ${condition} ${RESERVOIR_BAND_LABELS[threshold] ?? threshold}`;
+}
+
+export const alertTopicsLabel = {
+  all: 'Todos os alertas',
+  reservoirs: 'Só reservatórios',
+  meters: 'Só consumo e medidores',
+} as const;
 
 export const contactRoleLabel = {
   sindico: 'Síndico(a)',

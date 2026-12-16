@@ -589,7 +589,8 @@ function steps(from: number, to: number, step: number) {
   for (let t = from; t < to && out.length < 800; t += step) out.push(t);
   return out;
 }
-const condoDeviceIds = (id: string) => new Set([...unitsDemo.filter((u) => u.condominiumId === id).flatMap((u) => metersOfUnit(u).map((m) => m.deviceId)), ...reservoirs.filter((r) => r.groupName === condos.find((c) => c.id === id)?.name).map((r) => r.deviceId)]);
+const condoReservoirs = (id: string) => reservoirs.filter((r) => (r.condominiumId ?? (r.groupName === condos.find((c) => c.id === id)?.name ? id : null)) === id);
+const condoDeviceIds = (id: string) => new Set([...unitsDemo.filter((u) => u.condominiumId === id).flatMap((u) => metersOfUnit(u).map((m) => m.deviceId)), ...condoReservoirs(id).map((r) => r.deviceId)]);
 
 // ---------------------------------------------------------------- roteador
 type Handler = (m: RegExpMatchArray, q: URLSearchParams, body: any) => unknown;
@@ -778,13 +779,14 @@ on('GET', '/admin/condominiums', () =>
   condos.map((c) => {
     const ids = condoDeviceIds(c.id);
     const us = unitsDemo.filter((u) => u.condominiumId === c.id);
-    return { ...c, unitCount: us.length, meterCount: us.reduce((n, u) => n + metersOfUnit(u).length, 0), openAlerts: alerts.filter((a) => a.status !== 'resolved' && ids.has(a.deviceId)).length };
+    return { ...c, unitCount: us.length, meterCount: us.reduce((n, u) => n + metersOfUnit(u).length, 0), reservoirCount: condoReservoirs(c.id).length, openAlerts: alerts.filter((a) => a.status !== 'resolved' && ids.has(a.deviceId)).length };
   }),
 );
-on('POST', '/admin/condominiums/import-from-meters', () => ({ condosCreated: 0, unitsCreated: 0, metersLinked: 0 }));
+on('POST', '/admin/condominiums/import-from-meters', () => ({ condosCreated: 0, unitsCreated: 0, metersLinked: 0, reservoirsLinked: 0 }));
 on('POST', '/admin/condominiums', (_m, _q, b) => add(condos, { id: uid(Date.now() % 1e9), active: true, createdAt: iso(Date.now()), billingDay: 1, unitNotifications: 'webhook', digestEnabled: true, ...b }));
 on('GET', '/admin/condominiums/:id', (m) => condos.find((c) => c.id === m[1]) ?? notFound());
 on('PATCH', '/admin/condominiums/:id', (m, _q, b) => Object.assign(condos.find((c) => c.id === m[1]) ?? notFound(), b));
+on('GET', '/admin/condominiums/:id/reservoirs', (m) => condoReservoirs(m[1]).map((r) => ({ ...r, state: reservoirState(r) })));
 on('GET', '/admin/condominiums/:id/units', (m) => unitsDemo.filter((u) => u.condominiumId === m[1]).map(withMeters));
 on('POST', '/admin/condominiums/:id/units', (m, _q, b) => {
   const { meterIds = [], ...rest } = b;

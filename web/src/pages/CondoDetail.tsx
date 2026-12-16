@@ -1,20 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ArrowLeft, BellPlus, Download, Home, Mail, Pencil, Plus, Send, Settings, Trash2, TriangleAlert, UserRound } from 'lucide-react';
+import { ArrowLeft, BellPlus, Droplets, Download, Home, Link2, Mail, Pencil, Plus, Send, Settings, Trash2, TriangleAlert, Unlink, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { RankBars } from '../components/charts';
+import { Tank } from '../components/Tank';
 import { initialPeriod, PeriodPicker, PeriodState, resolvePeriod } from '../components/PeriodPicker';
 import { AlertStatusBadge, Card, Empty, ErrorBox, Field, Modal, PageHeader, Segmented, SeverityBadge, Spinner, StatTile, Tag, Toggle, useToast } from '../components/ui';
 import { api, downloadCsv } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { contactRoleLabel, dateTime, notificationKindLabel, num, periodStatusHelp, periodStatusLabel, utilityLabel } from '../lib/format';
+import { ago, alertTopicsLabel, contactRoleLabel, dateTime, liters, pct, notificationKindLabel, num, periodStatusHelp, periodStatusLabel, utilityLabel } from '../lib/format';
 import { DEFAULT_CONDO_SETTINGS } from '../lib/types';
-import type { AlertRule, CondoAlert, CondoConsumption, CondoContact, CondoSettings, Condominium, ContactRole, DigestSection, Meter, NotificationEntry, Unit } from '../lib/types';
-import { RuleForm, ruleText, scopeText } from './Rules';
+import type { AlertRule, CondoAlert, CondoConsumption, CondoContact, CondoSettings, Condominium, ContactAlertTopics, ContactRole, DigestSection, Meter, NotificationEntry, Reservoir, Unit } from '../lib/types';
+import { useReservoirs } from '../lib/queries';
+import { tankPropsOf } from '../lib/reservoir';
+import { RESERVOIR_TEMPLATES, RuleForm, ruleText, scopeText } from './Rules';
+import { BandPill, ReservoirForm } from './Reservoirs';
 import { CondoForm, UNIT_NOTIF } from './Condominiums';
 
-type Tab = 'consumo' | 'unidades' | 'responsaveis' | 'alertas' | 'personalizar' | 'envios';
+type Tab = 'consumo' | 'unidades' | 'reservatorios' | 'responsaveis' | 'alertas' | 'personalizar' | 'envios';
 
 const unitOf = (u: string) => (u === 'm3' ? 'm³' : u);
 
@@ -28,6 +32,7 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
   const [editing, setEditing] = useState(false);
   const { data: condo, isLoading, error } = useQuery({ queryKey: ['condo', id], queryFn: () => api.get<Condominium>(`/admin/condominiums/${id}`) });
   const units = useQuery({ queryKey: ['condo-units', id], queryFn: () => api.get<Unit[]>(`/admin/condominiums/${id}/units`) });
+  const reservoirs = useQuery({ queryKey: ['condo-reservoirs', id], queryFn: () => api.get<Reservoir[]>(`/admin/condominiums/${id}/reservoirs`), refetchInterval: 60_000 });
   const alerts = useQuery({ queryKey: ['condo-alerts', id], queryFn: () => api.get<CondoAlert[]>(`/admin/condominiums/${id}/alerts`), refetchInterval: 30_000 });
   const qc = useQueryClient();
   const digest = useMutation({
@@ -44,6 +49,7 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
   if (error || !condo) return <ErrorBox error={error} />;
   const openAlerts = (alerts.data ?? []).filter((a) => a.status !== 'resolved');
   const meterCount = (units.data ?? []).reduce((n, u) => n + u.meters.length, 0);
+  const reservoirAttention = (reservoirs.data ?? []).filter((r) => ['critical', 'low', 'high', 'overflow'].includes(r.state?.band ?? '')).length;
 
   return (
     <>
@@ -68,9 +74,16 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
           )
         }
       />
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <StatTile label="Unidades" value={units.data?.length ?? '—'} icon={<Home size={16} />} />
         <StatTile label="Medidores vinculados" value={meterCount} />
+        <StatTile
+          label="Reservatórios"
+          value={reservoirs.data?.length ?? '—'}
+          icon={<Droplets size={16} />}
+          tone={reservoirAttention ? 'warning' : undefined}
+          hint={reservoirAttention ? `${reservoirAttention} fora da faixa normal` : undefined}
+        />
         <StatTile label="Alertas em aberto" value={openAlerts.length} tone={openAlerts.length ? 'critical' : undefined} icon={<TriangleAlert size={16} />} />
         <StatTile label="Avisos para as unidades" value={<span className="text-base">{UNIT_NOTIF[condo.unitNotifications].label}</span>} hint={condo.digestEnabled ? 'Resumo diário ligado' : 'Resumo diário desligado'} />
       </div>
@@ -81,6 +94,7 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
           options={[
             { value: 'consumo', label: 'Consumo e rateio' },
             { value: 'unidades', label: `Unidades (${units.data?.length ?? 0})` },
+            { value: 'reservatorios', label: `Reservatórios (${reservoirs.data?.length ?? 0})` },
             { value: 'responsaveis', label: 'Responsáveis' },
             { value: 'alertas', label: `Alertas${openAlerts.length ? ` (${openAlerts.length})` : ''}` },
             { value: 'personalizar', label: 'Ajustes e alertas' },
@@ -90,9 +104,10 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
       </div>
       {tab === 'consumo' && <ConsumptionTab condo={condo} />}
       {tab === 'unidades' && <UnitsTab condo={condo} units={units.data} loading={units.isLoading} />}
+      {tab === 'reservatorios' && <ReservoirsTab condo={condo} reservoirs={reservoirs.data} loading={reservoirs.isLoading} />}
       {tab === 'responsaveis' && <ContactsTab condoId={id} />}
       {tab === 'alertas' && <AlertsTab alerts={alerts.data} loading={alerts.isLoading} />}
-      {tab === 'personalizar' && <CustomizeTab condo={condo} units={units.data ?? []} />}
+      {tab === 'personalizar' && <CustomizeTab condo={condo} units={units.data ?? []} reservoirs={reservoirs.data ?? []} />}
       {tab === 'envios' && <LogTab condoId={id} />}
       {editing && <CondoForm c={condo} onClose={() => setEditing(false)} />}
     </>
@@ -407,6 +422,116 @@ export function UnitForm({ u, onClose, onDeleted }: { u: Partial<Unit>; onClose:
   );
 }
 
+// ---------------------------------------------------------------- reservatórios
+function ReservoirsTab({ condo, reservoirs, loading }: { condo: Condominium; reservoirs?: Reservoir[]; loading: boolean }) {
+  const { can } = useAuth();
+  const admin = can('admin');
+  const qc = useQueryClient();
+  const toast = useToast();
+  const all = useReservoirs();
+  const [editing, setEditing] = useState<Partial<Reservoir> | null>(null);
+  const [pick, setPick] = useState('');
+  const others = (all.data ?? []).filter((r) => r.condominiumId !== condo.id);
+  const link = useMutation({
+    mutationFn: ({ r, condominiumId }: { r: Reservoir; condominiumId: string | null }) => api.patch(`/admin/reservoirs/${r.id}`, { condominiumId }),
+    onSuccess: (_d, v) => {
+      void qc.invalidateQueries({ queryKey: ['condo-reservoirs', condo.id] });
+      void qc.invalidateQueries({ queryKey: ['reservoirs'] });
+      void qc.invalidateQueries({ queryKey: ['condos'] });
+      setPick('');
+      toast(v.condominiumId ? `${v.r.name} vinculado a ${condo.name}` : `${v.r.name} desvinculado`);
+    },
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+
+  return (
+    <div className="space-y-4">
+      <Card
+        title="Reservatórios do condomínio"
+        bodyClass="p-0"
+        actions={
+          admin && (
+            <button className="btn btn-primary" onClick={() => setEditing({ condominiumId: condo.id })}>
+              <Plus size={15} /> Novo reservatório
+            </button>
+          )
+        }
+      >
+        {admin && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-3">
+            <span className="text-xs text-ink-3">Vincular um reservatório já cadastrado:</span>
+            <select className="input h-8 w-auto min-w-[260px] py-0 text-sm" value={pick} onChange={(e) => setPick(e.target.value)}>
+              <option value="">{others.length ? 'Escolha o reservatório…' : 'Nenhum outro reservatório cadastrado'}</option>
+              {others.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                  {r.condominiumId ? ' (está em outro condomínio)' : r.groupName ? ` · ${r.groupName}` : ''}
+                </option>
+              ))}
+            </select>
+            <button
+              className="btn h-8 px-2.5 text-xs"
+              disabled={!pick || link.isPending}
+              onClick={() => {
+                const r = others.find((x) => x.id === pick);
+                if (r) link.mutate({ r, condominiumId: condo.id });
+              }}
+            >
+              <Link2 size={13} /> Vincular
+            </button>
+          </div>
+        )}
+        {loading ? (
+          <Spinner />
+        ) : !reservoirs?.length ? (
+          <Empty icon={<Droplets size={28} />} title="Nenhum reservatório neste condomínio">
+            Vincule um reservatório já cadastrado (os da Metam aparecem sozinhos em Reservatórios) ou cadastre um novo. Depois de vinculado, ele entra no resumo diário, nos alertas e nos avisos aos responsáveis deste condomínio.
+          </Empty>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
+            {reservoirs.map((r) => (
+              <div key={r.id} className="flex items-center gap-4 rounded-xl border border-line p-3">
+                <Tank {...tankPropsOf(r)} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium">{r.name}</div>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <BandPill r={r} />
+                    {r.source === 'metam' && <Tag tone="accent">Metam</Tag>}
+                  </div>
+                  <div className="mt-1.5 text-xs text-ink-2">
+                    {pct(r.state?.levelPercent, 1)} · {liters(r.state?.volumeLiters)} de {liters(r.capacityLiters)}
+                  </div>
+                  <div className="text-[11px] text-ink-3">
+                    Faixa normal {num(r.minLevelPercent, 0)}% a {num(r.maxLevelPercent, 0)}% · medido {ago(r.state?.measuredAt)}
+                  </div>
+                </div>
+                {admin && (
+                  <div className="flex flex-col gap-1">
+                    <button className="btn btn-ghost p-1.5" title="Ajustar reservatório (tamanho e faixas)" onClick={() => setEditing(r)}>
+                      <Pencil size={14} />
+                    </button>
+                    <button
+                      className="btn btn-ghost p-1.5"
+                      title="Desvincular deste condomínio"
+                      onClick={() => confirm(`Desvincular ${r.name} de ${condo.name}? O reservatório continua cadastrado.`) && link.mutate({ r, condominiumId: null })}
+                    >
+                      <Unlink size={14} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+      <p className="text-xs text-ink-3">
+        Alertas por faixa (abaixo do mínimo, crítico, transbordo) ficam em Ajustes e alertas. Para escolher quem recebe só os alertas dos reservatórios (ex.: zelador), use a aba Responsáveis.
+      </p>
+      {editing && <ReservoirForm r={editing} lockCondoId={editing.id ? undefined : condo.id} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- responsáveis
 function ContactsTab({ condoId }: { condoId: string }) {
   const { can } = useAuth();
@@ -445,6 +570,7 @@ function ContactsTab({ condoId }: { condoId: string }) {
               <th>Função</th>
               <th>Contato</th>
               <th>Alertas na hora</th>
+              <th>Quais alertas</th>
               <th>Resumo e relatórios</th>
               <th />
             </tr>
@@ -461,6 +587,7 @@ function ContactsTab({ condoId }: { condoId: string }) {
                 <td>
                   <Toggle checked={c.notifyAlerts} disabled={!can('admin')} onChange={(v) => toggle.mutate({ c, patch: { notifyAlerts: v } })} />
                 </td>
+                <td className="text-xs text-ink-2">{c.notifyAlerts ? alertTopicsLabel[c.alertTopics ?? 'all'] : '—'}</td>
                 <td>
                   <Toggle checked={c.notifyDigest} disabled={!can('admin')} onChange={(v) => toggle.mutate({ c, patch: { notifyDigest: v } })} />
                 </td>
@@ -484,7 +611,7 @@ function ContactsTab({ condoId }: { condoId: string }) {
 function ContactForm({ condoId, c, onClose }: { condoId: string; c: Partial<CondoContact>; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [f, setF] = useState({ name: c.name ?? '', role: c.role ?? ('sindico' as ContactRole), email: c.email ?? '', phone: c.phone ?? '', notifyAlerts: c.notifyAlerts ?? true, notifyDigest: c.notifyDigest ?? true });
+  const [f, setF] = useState({ name: c.name ?? '', role: c.role ?? ('sindico' as ContactRole), email: c.email ?? '', phone: c.phone ?? '', notifyAlerts: c.notifyAlerts ?? true, alertTopics: c.alertTopics ?? ('all' as ContactAlertTopics), notifyDigest: c.notifyDigest ?? true });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const done = (m: string) => {
     void qc.invalidateQueries({ queryKey: ['condo-contacts', condoId] });
@@ -544,6 +671,21 @@ function ContactForm({ condoId, c, onClose }: { condoId: string; c: Partial<Cond
           <span>Recebe os alertas na hora</span>
           <Toggle checked={f.notifyAlerts} onChange={(v) => set('notifyAlerts', v)} />
         </label>
+        {f.notifyAlerts && (
+          <label className="flex items-center justify-between gap-4 rounded-lg bg-surface-2 px-3 py-2.5 text-sm">
+            <span>
+              <span className="block">Quais alertas</span>
+              <span className="block text-xs text-ink-3">Ex.: zelador só com os de reservatório; administradora só com os de consumo.</span>
+            </span>
+            <select className="input w-auto" value={f.alertTopics} onChange={(e) => set('alertTopics', e.target.value as ContactAlertTopics)}>
+              {(Object.keys(alertTopicsLabel) as ContactAlertTopics[]).map((k) => (
+                <option key={k} value={k}>
+                  {alertTopicsLabel[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="flex items-center justify-between gap-4 rounded-lg bg-surface-2 px-3 py-2.5 text-sm">
           <span>Recebe o resumo diário e o relatório de consumo</span>
           <Toggle checked={f.notifyDigest} onChange={(v) => set('notifyDigest', v)} />
@@ -568,7 +710,7 @@ function AlertsTab({ alerts, loading }: { alerts?: CondoAlert[]; loading: boolea
               <th>Quando</th>
               <th>Severidade</th>
               <th>Alerta</th>
-              <th>Unidade</th>
+              <th>Onde</th>
               <th>Andamento</th>
             </tr>
           </thead>
@@ -583,7 +725,7 @@ function AlertsTab({ alerts, loading }: { alerts?: CondoAlert[]; loading: boolea
                   <div>{a.message}</div>
                   <div className="text-xs text-ink-3">{a.deviceName}</div>
                 </td>
-                <td>{a.unitId ? <Link to={`/unidades/${a.unitId}`} className="text-accent hover:underline">{a.unitLabel}</Link> : <span className="text-ink-3">Área comum</span>}</td>
+                <td>{a.unitId ? <Link to={`/unidades/${a.unitId}`} className="text-accent hover:underline">{a.unitLabel}</Link> : a.reservoirId ? <span className="inline-flex items-center gap-1 text-ink-2"><Droplets size={13} /> Reservatório</span> : <span className="text-ink-3">Área comum</span>}</td>
                 <td>
                   <AlertStatusBadge status={a.status} />
                 </td>
@@ -658,10 +800,11 @@ const CONDO_TEMPLATES: { label: string; rule: Partial<AlertRule> }[] = [
   { label: 'Unidade gastando muito no dia', rule: { name: 'Unidade acima de 1.000 L no dia', deviceKind: 'meter', metric: 'consumption_today', condition: 'gt', threshold: 1, severity: 'warning' } },
   { label: 'Condomínio gastando muito no dia', rule: { name: 'Condomínio acima de 30 m³ no dia', metric: 'condo_consumption_today', condition: 'gt', threshold: 30, severity: 'warning' } },
   { label: 'Vazão alta', rule: { name: 'Vazão acima do limite', deviceKind: 'meter', metric: 'flow', condition: 'gt', threshold: 2, severity: 'warning' } },
-  { label: 'Reservatório baixo', rule: { name: 'Reservatório abaixo de 30%', deviceKind: 'reservoir', metric: 'level_percent', condition: 'lt', threshold: 30, severity: 'critical' } },
+  ...RESERVOIR_TEMPLATES,
 ];
 
-function CustomizeTab({ condo, units }: { condo: Condominium; units: Unit[] }) {
+function CustomizeTab({ condo, units, reservoirs }: { condo: Condominium; units: Unit[]; reservoirs: Reservoir[] }) {
+  const [editingReservoir, setEditingReservoir] = useState<Reservoir | null>(null);
   const { can } = useAuth();
   const admin = can('admin');
   const qc = useQueryClient();
@@ -754,7 +897,7 @@ function CustomizeTab({ condo, units }: { condo: Condominium; units: Unit[] }) {
           </div>
           {!condo.digestEnabled && <p className="mt-3 text-xs text-warning">O resumo diário está desligado nas configurações deste condomínio.</p>}
         </Card>
-        <Card title="Sensibilidade das análises">
+        <Card title="Sensibilidade das análises de consumo (medidores)">
           <p className="mb-4 text-xs text-ink-2">Deixe em branco para usar o padrão do SigmaPi.</p>
           <Field label="Vazamento: consumo de madrugada a partir de (litros por hora)" hint="Toda hora entre 2h e 5h, nas últimas 3 noites. Valores maiores apontam só vazamentos maiores.">
             <input className="input" type="number" min={0.1} step={0.5} {...numField('leakMinLitersPerHour')} />
@@ -830,7 +973,51 @@ function CustomizeTab({ condo, units }: { condo: Condominium; units: Unit[] }) {
           </table>
         )}
       </Card>
+      <Card title="Faixas por reservatório" bodyClass="overflow-x-auto p-0">
+        {!reservoirs.length ? (
+          <div className="px-5 py-6 text-sm text-ink-2">Nenhum reservatório vinculado. Vincule na aba Reservatórios.</div>
+        ) : (
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Reservatório</th>
+                <th>Capacidade</th>
+                <th title="Abaixo disso o nível é crítico">Crítico</th>
+                <th title="Abaixo disso abre o alerta de nível baixo">Mínimo</th>
+                <th title="Acima disso abre o alerta de nível alto">Máximo</th>
+                <th title="Acima disso há risco de transbordo">Transbordo</th>
+                <th>Segue a Metam</th>
+                {admin && <th />}
+              </tr>
+            </thead>
+            <tbody>
+              {reservoirs.map((r) => (
+                <tr key={r.id}>
+                  <td className="font-medium">{r.name}</td>
+                  <td className="text-ink-2">{liters(r.capacityLiters)}</td>
+                  <td>{r.settings?.criticalLevelPercent != null ? `${num(r.settings.criticalLevelPercent, 0)}%` : '—'}</td>
+                  <td>{num(r.minLevelPercent, 0)}%</td>
+                  <td>{num(r.maxLevelPercent, 0)}%</td>
+                  <td>{r.settings?.overflowLevelPercent != null ? `${num(r.settings.overflowLevelPercent, 0)}%` : '—'}</td>
+                  <td className="text-ink-2">{r.source ? (r.settings?.syncFromProvider !== false ? 'Sim' : 'Não, ajustado aqui') : '—'}</td>
+                  {admin && (
+                    <td className="text-right">
+                      <button className="btn btn-ghost p-1.5" onClick={() => setEditingReservoir(r)} aria-label="Ajustar">
+                        <Pencil size={14} />
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <div className="border-t border-line px-5 py-3 text-xs text-ink-3">
+          As regras de faixa (modelos acima) usam estes valores de cada reservatório, então um mesmo alerta serve para caixas de tamanhos e limites diferentes.
+        </div>
+      </Card>
       {editing && <RuleForm rule={editing} lockCondo={condo} onClose={() => setEditing(null)} />}
+      {editingReservoir && <ReservoirForm r={editingReservoir} onClose={() => setEditingReservoir(null)} />}
     </div>
   );
 }

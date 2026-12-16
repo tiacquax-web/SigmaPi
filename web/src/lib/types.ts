@@ -181,6 +181,7 @@ export interface Reservoir {
   deviceId: string | null;
   name: string;
   groupName: string | null;
+  condominiumId?: string | null;
   capacityLiters: number;
   heightCm: number | null;
   minLevelPercent: number;
@@ -388,6 +389,7 @@ export interface Condominium {
   settings?: CondoSettings;
   unitCount?: number;
   meterCount?: number;
+  reservoirCount?: number;
   openAlerts?: number;
 }
 
@@ -401,8 +403,12 @@ export interface CondoContact {
   email: string | null;
   phone: string | null;
   notifyAlerts: boolean;
+  /** Quais alertas recebe: todos, só reservatórios ou só consumo/medidores. */
+  alertTopics?: ContactAlertTopics;
   notifyDigest: boolean;
 }
+
+export type ContactAlertTopics = 'all' | 'reservoirs' | 'meters';
 
 export interface Unit {
   id: string;
@@ -492,6 +498,7 @@ export interface CondoAlert {
   deviceName: string;
   unitId: string | null;
   unitLabel: string | null;
+  reservoirId?: string | null;
 }
 
 export interface MeterSettings {

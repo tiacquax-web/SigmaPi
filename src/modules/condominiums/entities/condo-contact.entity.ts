@@ -1,5 +1,9 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
+/** Quais alertas o responsável recebe: todos, só reservatórios ou só consumo/medidores. */
+export type ContactAlertTopics = 'all' | 'reservoirs' | 'meters';
+export const CONTACT_ALERT_TOPICS: ContactAlertTopics[] = ['all', 'reservoirs', 'meters'];
+
 export type ContactRole = 'sindico' | 'subsindico' | 'administradora' | 'zelador' | 'conselho' | 'manutencao' | 'outro';
 
 /** Responsáveis do condomínio que recebem avisos (síndico, administradora, zelador...). */
@@ -28,6 +32,10 @@ export class CondoContact {
   /** Recebe os alertas do condomínio na hora. */
   @Column({ name: 'notify_alerts', default: true })
   notifyAlerts: boolean;
+
+  /** Quais alertas recebe na hora (ex.: zelador só os de reservatório). */
+  @Column({ name: 'alert_topics', type: 'varchar', length: 20, default: 'all' })
+  alertTopics: ContactAlertTopics;
 
   /** Recebe o resumo periódico (consumo, vazamentos, alertas). */
   @Column({ name: 'notify_digest', default: true })

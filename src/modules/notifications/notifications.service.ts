@@ -36,6 +36,13 @@ interface Recipient {
  * - resumo diário do condomínio e suspeitas de vazamento (e-mail + webhooks para o sistema de gestão);
  * - relatório de consumo do período (rateio) com CSV anexo.
  */
+/** Responsável que escolheu receber só alertas de reservatório (ou só de consumo) não recebe os demais. */
+export function wantsAlert(topics: string | null | undefined, fromReservoir: boolean): boolean {
+  if (topics === 'reservoirs') return fromReservoir;
+  if (topics === 'meters') return !fromReservoir;
+  return true;
+}
+
 @Injectable()
 export class NotificationsService implements OnApplicationBootstrap {
   private readonly logger = new Logger(NotificationsService.name);
@@ -110,7 +117,7 @@ export class NotificationsService implements OnApplicationBootstrap {
       const ctx = await this.context.forAlert(alert);
       const recipients = this.dedupe([
         ...(rule?.notify?.emails ?? []).map((email) => ({ email, name: null })),
-        ...ctx.contacts.filter((c) => c.notifyAlerts && c.email).map((c) => ({ email: c.email!, name: c.name })),
+        ...ctx.contacts.filter((c) => c.notifyAlerts && c.email && wantsAlert(c.alertTopics, !!ctx.reservoir)).map((c) => ({ email: c.email!, name: c.name })),
         ctx.condominium?.unitNotifications === 'email' && ctx.unit?.notifyAlerts && ctx.unit.email
           ? { email: ctx.unit.email, name: ctx.unit.responsibleName }
           : null,
@@ -125,7 +132,11 @@ export class NotificationsService implements OnApplicationBootstrap {
           { label: 'Severidade', value: SEV[alert.severity] ?? alert.severity, tone: alert.severity === 'critical' ? 'red' : undefined },
           { label: 'Quando', value: fmtDate(alert.triggeredAt) },
           ...(alert.value !== null ? [{ label: 'Valor medido', value: fmtNum(alert.value) }] : []),
-        ])}<p style="font-size:15px">${esc(alert.message)}</p>${ctx.meter ? `<p style="color:#5f6368;font-size:13px">Medidor ${esc(ctx.meter.code)} · ${esc(ctx.meter.name)}</p>` : ''}`,
+        ])}<p style="font-size:15px">${esc(alert.message)}</p>${ctx.meter ? `<p style="color:#5f6368;font-size:13px">Medidor ${esc(ctx.meter.code)} · ${esc(ctx.meter.name)}</p>` : ''}${
+          ctx.reservoir
+            ? `<p style="color:#5f6368;font-size:13px">Reservatório ${esc(ctx.reservoir.name)} · ${fmtNum(ctx.reservoir.capacityLiters)} L · faixa normal de ${fmtNum(ctx.reservoir.minLevelPercent)}% a ${fmtNum(ctx.reservoir.maxLevelPercent)}%</p>`
+            : ''
+        }`,
       );
       const text = textVersion('Novo alerta', [where, alert.message, `Quando: ${fmtDate(alert.triggeredAt)}`]);
       for (const r of recipients) await this.mail(Events.ALERT_OPENED, ctx.condominium?.id ?? null, r, subject, html, text);

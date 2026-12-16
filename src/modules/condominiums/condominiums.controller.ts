@@ -4,6 +4,7 @@ import type { Response } from 'express';
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
 import { toCsv } from '../reports/csv.js';
 import { CondoScoped } from '../auth/roles.js';
+import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
 import { Actor, CondominiumsService } from './condominiums.service.js';
 import {
   CreateCondominiumDto,
@@ -22,7 +23,10 @@ type Req = { user?: Actor };
 @UseGuards(AdminKeyGuard)
 @Controller('admin')
 export class CondominiumsController {
-  constructor(private readonly svc: CondominiumsService) {}
+  constructor(
+    private readonly svc: CondominiumsService,
+    private readonly reservoirsSvc: ReservoirsService,
+  ) {}
 
   @CondoScoped()
   @Get('condominiums')
@@ -82,6 +86,14 @@ export class CondominiumsController {
   @Get('condominiums/:id/alerts')
   alerts(@Param('id', ParseUUIDPipe) id: string, @Query('status') status: string | undefined, @Req() req: Req) {
     return this.svc.alerts(id, req.user, status);
+  }
+
+  /** Reservatórios do condomínio, com nível e faixa atuais (também para o acesso restrito ao condomínio). */
+  @CondoScoped()
+  @Get('condominiums/:id/reservoirs')
+  async reservoirs(@Param('id', ParseUUIDPipe) id: string, @Req() req: Req) {
+    await this.svc.get(id, req.user);
+    return this.reservoirsSvc.listWithState(undefined, id);
   }
 
   @CondoScoped()
