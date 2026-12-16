@@ -173,8 +173,9 @@ describe('SPC Manager: coleta (servidor simulado)', () => {
   it('com poucas unidades no filtro, consulta por CodInstalacao', async () => {
     mode = 'ok';
     requests.length = 0;
-    const r = await new TimAdapter().collect(ctx({ filters: { units: ['UC1'] }, limits: { minRequestIntervalMs: 0, backfillDays: 0 } }), { since: null, lastSyncAt: null });
-    expect(requests.slice(1).map((x) => x.body.Parametro.CodInstalacao)).toEqual(['UC1', 'UC1']);
+    // Ontem e hoje: as leituras de hoje (09:00 e 10:00) ainda estão no futuro se o teste roda de madrugada.
+    const r = await new TimAdapter().collect(ctx({ filters: { units: ['UC1'] }, limits: { minRequestIntervalMs: 0, backfillDays: 1 } }), { since: null, lastSyncAt: null });
+    expect(requests.slice(1).map((x) => x.body.Parametro.CodInstalacao)).toEqual(['UC1', 'UC1', 'UC1', 'UC1']);
     expect(new Set(r.readings.map((x) => x.externalDeviceId))).toEqual(new Set(['UC1']));
   });
 

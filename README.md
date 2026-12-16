@@ -275,8 +275,11 @@ Conector em `src/modules/providers/adapters/metam.adapter.ts` (+ `metam/`), feit
 4. `GET /api/location/received-alerts`: alertas da Metam viram alarmes do provedor no local.
 
 O servidor da Metam limita as requisições (15 por janela): há espera de 4 s entre chamadas e no máximo 30 por coleta.
-Datas sem fuso são lidas como UTC. Unidades e severidades ficam em `metam/metam-settings.ts` e podem ser trocadas por
-conexão em `settings`. **Ainda não validado com dados reais**: falta o login da API (ver "Teste de conexão").
+As datas do último envio vêm como "16/12/2026 00:42:14" no horário local da revenda: o fuso é lido uma vez por login em
+`/api/settings/resale-timezone` (America/Sao_Paulo na conta da Acquax). O detalhe traz só os ~5 últimos envios
+(cerca de 20 min, um a cada 5 min), por isso a coleta padrão é a cada 5 min. Unidades e severidades ficam em
+`metam/metam-settings.ts` e podem ser trocadas por conexão em `settings`. Validado com dados reais em 16/12/2026
+(sensores de nível em mca). Ainda sem exemplo real de entrada digital (hidrômetro por pulsos).
 
 ## Métricas normalizadas
 
