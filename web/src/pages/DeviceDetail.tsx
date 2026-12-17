@@ -6,6 +6,7 @@ import { BarsChart, TimeSeriesChart, TsPoint } from '../components/charts';
 import { Tank } from '../components/Tank';
 import { tankPropsOf } from '../lib/reservoir';
 import { MetamPanel } from '../components/MetamPanel';
+import { PatternCard } from '../components/PatternCard';
 import { AlertStatusBadge, Card, Empty, ErrorBox, Field, Modal, PageHeader, Segmented, SeverityBadge, Spinner, StatusPill, Tag, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -162,6 +163,12 @@ export function DeviceDetailPage() {
             />
           </Card>
         </>
+      )}
+
+      {(meter || reservoir) && (
+        <div className="mt-4">
+          <PatternCard deviceId={id} />
+        </div>
       )}
 
       <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">

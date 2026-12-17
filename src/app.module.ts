@@ -23,6 +23,7 @@ import { RealtimeModule } from './modules/realtime/realtime.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { TenantsModule } from './modules/tenants/tenants.module.js';
 import { ReservoirsModule } from './modules/reservoirs/reservoirs.module.js';
+import { PatternsModule } from './modules/patterns/patterns.module.js';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { ReservoirsModule } from './modules/reservoirs/reservoirs.module.js';
     AlertsModule,
     ReportsModule,
     InsightsModule,
+    PatternsModule,
     ApiKeysModule,
     PublicApiModule,
     OutboundWebhooksModule,

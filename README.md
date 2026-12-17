@@ -354,6 +354,29 @@ POST /api/admin/alert-rules
 Condição `no_data` com `threshold` em segundos detecta dispositivos que pararam de comunicar.
 Dispositivos sem leitura há mais de 30 minutos passam a `offline`.
 
+### Consumo fora do padrão (padrão aprendido por dispositivo)
+
+Cada medidor e cada caixa d'água aprende o próprio comportamento (`src/modules/patterns`):
+consumo de cada hora do dia, separado em dias úteis e fim de semana, acumulado do dia até cada hora,
+consumo do dia, piso da madrugada e, nas caixas, o nível habitual de cada hora. Na caixa, o consumo é a
+saída de água estimada pela queda do nível (o enchimento pela bomba não conta).
+
+- **Mínimo para desenhar o padrão:** 14 dias válidos, cada um com pelo menos 20 horas medidas
+  (dias com falha de comunicação não contam). Antes disso o dispositivo fica "aprendendo" e não gera alerta.
+- **Adaptação:** histórico dos últimos 56 dias, com os dias recentes pesando mais (meia-vida de 14 dias).
+  Se em 5 dos últimos 7 dias o consumo ficar fora do padrão no mesmo sentido (morador novo, reforma,
+  imóvel vazio), o padrão recomeça a partir da mudança e volta a alertar com 7 dias no novo patamar.
+- **Quando avisa** (avaliado a cada hora, aos 7 minutos): hora bem acima do normal daquele horário,
+  acumulado do dia acima ou abaixo do habitual, consumo contínuo de madrugada acima do piso habitual
+  (vazamento), horas seguidas sem consumo em horários que sempre têm consumo e, nas caixas, nível
+  abaixo do habitual para o horário.
+- **Regra:** métrica `pattern_score`, condição `gte`, limite = sensibilidade (1,5 alta, 2 normal, 3 baixa).
+  Toda empresa já começa com a regra "Consumo fora do padrão do dispositivo" (sensibilidade normal).
+  Medidores com `settings.ignoreAnomaly` ficam de fora.
+- Reaprende todo dia às 03h30 (e na primeira subida do servidor). `POST /api/admin/patterns/learn`
+  reaprende na hora; `GET /api/admin/patterns/devices/:deviceId` e `GET /api/v1/devices/:id/pattern`
+  devolvem o padrão e a avaliação mais recente.
+
 ## Insights
 
 | Rota | Descrição |

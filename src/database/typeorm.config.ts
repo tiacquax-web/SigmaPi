@@ -26,6 +26,8 @@ import { ContactAlertTopics1766000000000 } from './migrations/1766000000000-Cont
 import { LeadOperation1766200000000 } from './migrations/1766200000000-LeadOperation.js';
 import { Leads1766100000000 } from './migrations/1766100000000-Leads.js';
 import { Lead } from '../modules/leads/lead.entity.js';
+import { DevicePatterns1766300000000 } from './migrations/1766300000000-DevicePatterns.js';
+import { DevicePattern } from '../modules/patterns/device-pattern.entity.js';
 import { IngestedFile } from '../modules/providers/entities/ingested-file.entity.js';
 
 export interface DbEnv {
@@ -57,8 +59,9 @@ export const ENTITIES = [
   NotificationLog,
   Tenant,
   Lead,
+  DevicePattern,
 ];
-export const MIGRATIONS = [InitialSchema1765280000000, BatchAndProviderAlarms1765290000000, Users1765400000000, Condominiums1765500000000, CondoCustomization1765600000000, Tenants1765700000000, ProviderPolling1765800000000, ReservoirSettings1765950000000, ContactAlertTopics1766000000000, Leads1766100000000, LeadOperation1766200000000];
+export const MIGRATIONS = [InitialSchema1765280000000, BatchAndProviderAlarms1765290000000, Users1765400000000, Condominiums1765500000000, CondoCustomization1765600000000, Tenants1765700000000, ProviderPolling1765800000000, ReservoirSettings1765950000000, ContactAlertTopics1766000000000, Leads1766100000000, LeadOperation1766200000000, DevicePatterns1766300000000];
 
 export function buildDataSourceOptions(db: DbEnv): DataSourceOptions {
   return {

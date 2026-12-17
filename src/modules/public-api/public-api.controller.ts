@@ -16,6 +16,7 @@ import { ReadingsService } from '../readings/readings.service.js';
 import { ReportQueryDto } from '../reports/dto/report.dto.js';
 import { sendReport } from '../reports/reports.controller.js';
 import { ReportsService } from '../reports/reports.service.js';
+import { PatternsService } from '../patterns/patterns.service.js';
 import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
 
 /**
@@ -35,6 +36,7 @@ export class PublicApiController {
     private readonly alerts: AlertsService,
     private readonly reports: ReportsService,
     private readonly insights: InsightsService,
+    private readonly patterns: PatternsService,
   ) {}
 
   @Get('me')
@@ -126,6 +128,13 @@ export class PublicApiController {
   @RequireScopes(ApiScope.READ_REPORTS)
   leaks() {
     return this.insights.leakSuspects();
+  }
+
+  /** Padrão de consumo aprendido do dispositivo (por hora, dia útil/fim de semana) e a avaliação mais recente. */
+  @Get('devices/:id/pattern')
+  @RequireScopes(ApiScope.READ_REPORTS)
+  devicePattern(@Param('id', ParseUUIDPipe) id: string) {
+    return this.patterns.forDevice(id);
   }
 
   @Get('insights/reservoir-forecast')

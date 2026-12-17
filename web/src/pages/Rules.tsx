@@ -5,7 +5,7 @@ import { DevicePicker } from '../components/DevicePicker';
 import { Card, Empty, Field, Modal, PageHeader, SeverityBadge, Spinner, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { conditionLabel, CONSUMPTION_METRICS, kindLabel, metricLabel, metricName, metricUnit, num, RESERVOIR_BAND_CHOICES, reservoirBandText } from '../lib/format';
+import { conditionLabel, CONSUMPTION_METRICS, PATTERN_SENSITIVITY, patternSensitivityText, kindLabel, metricLabel, metricName, metricUnit, num, RESERVOIR_BAND_CHOICES, reservoirBandText } from '../lib/format';
 import { useDeviceIndex } from '../lib/queries';
 import type { AlertCondition, AlertRule, Condominium, DeviceKind, Severity } from '../lib/types';
 import { useCondos } from './Condominiums';
@@ -18,7 +18,11 @@ export const RESERVOIR_TEMPLATES: { label: string; rule: Partial<AlertRule> }[] 
   { label: 'Reservatório sem comunicação', rule: { name: 'Reservatório sem comunicação há 1 hora', deviceKind: 'reservoir', metric: 'level_percent', condition: 'no_data', threshold: 3600, severity: 'warning' } },
 ];
 
+/** Modelo de regra pelo padrão aprendido de cada dispositivo. */
+export const PATTERN_TEMPLATE = { label: 'Consumo fora do padrão', rule: { name: 'Consumo fora do padrão do dispositivo', metric: 'pattern_score', condition: 'gte', threshold: 2, severity: 'warning' } } as { label: string; rule: Partial<AlertRule> };
+
 const TEMPLATES: { label: string; rule: Partial<AlertRule> }[] = [
+  PATTERN_TEMPLATE,
   ...RESERVOIR_TEMPLATES,
   { label: 'Medidor sem comunicação', rule: { name: 'Medidor sem comunicação há 1 hora', deviceKind: 'meter', metric: 'volume', condition: 'no_data', threshold: 3600, severity: 'warning' } },
   { label: 'Vazão alta', rule: { name: 'Vazão acima do limite', deviceKind: 'meter', metric: 'flow', condition: 'gt', threshold: 10, severity: 'warning' } },
@@ -119,6 +123,7 @@ export function RulesPage() {
 }
 
 export function ruleText(r: Pick<AlertRule, 'metric' | 'condition' | 'threshold'>) {
+  if (r.metric === 'pattern_score') return `Fora do padrão aprendido de cada dispositivo (${patternSensitivityText(r.threshold)})`;
   if (r.metric === 'reservoir_band' && r.condition !== 'no_data') return reservoirBandText(r.condition, r.threshold);
   if (r.condition === 'no_data') return `Sem leitura de ${metricName(r.metric).toLowerCase()} por ${num(r.threshold / 60, 0)} min`;
   const liters = CONSUMPTION_METRICS.includes(r.metric) ? ` (${num(r.threshold * 1000, 0)} L)` : '';
@@ -157,12 +162,14 @@ export function RuleForm({ rule, onClose, lockCondo }: { rule: Partial<AlertRule
   const list = (s: string) => s.split(/[,\s;]+/).map((x) => x.trim()).filter(Boolean);
   const condoWide = f.metric === 'condo_consumption_today';
   const band = f.metric === 'reservoir_band';
+  const pattern = f.metric === 'pattern_score';
   const bandChoice = RESERVOIR_BAND_CHOICES.find((c) => c.condition === f.condition && String(c.threshold) === f.threshold);
   const pickMetric = (m: string) => {
     if (m === 'reservoir_band') {
       const c = bandChoice ?? RESERVOIR_BAND_CHOICES[0];
       setF((s) => ({ ...s, metric: m, condition: c.condition, threshold: String(c.threshold), deviceKind: s.deviceKind || 'reservoir' }));
-    } else setF((s) => ({ ...s, metric: m }));
+    } else if (m === 'pattern_score') setF((s) => ({ ...s, metric: m, condition: 'gte', threshold: '2' }));
+    else setF((s) => ({ ...s, metric: m }));
   };
   const effScope: Scope = condoWide ? 'condo' : scope;
   const body = () => ({
@@ -226,7 +233,20 @@ export function RuleForm({ rule, onClose, lockCondo }: { rule: Partial<AlertRule
             ))}
           </select>
         </Field>
-        {band ? (
+        {pattern ? (
+          <div className="sm:col-span-2">
+            <Field label="Sensibilidade" hint="Compara cada dispositivo com o próprio histórico: horário, dia útil ou fim de semana, madrugada.">
+              <select className="input" value={f.threshold} onChange={(e) => setF((s) => ({ ...s, condition: 'gte', threshold: e.target.value }))}>
+                {!PATTERN_SENSITIVITY.some((x) => String(x.threshold) === f.threshold) && <option value={f.threshold}>Personalizada ({f.threshold})</option>}
+                {PATTERN_SENSITIVITY.map((x) => (
+                  <option key={x.threshold} value={String(x.threshold)}>
+                    {x.label} ({x.hint})
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+        ) : band ? (
           <div className="sm:col-span-2">
           <Field label="Quando abrir o alerta" hint="Usa as faixas cadastradas em cada reservatório (mínimo, máximo, crítico e transbordo).">
             <select
@@ -266,6 +286,13 @@ export function RuleForm({ rule, onClose, lockCondo }: { rule: Partial<AlertRule
           </>
         )}
       </div>
+      {pattern && (
+        <div className="mb-4 rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">
+          Cada medidor e cada caixa d’água aprende o próprio padrão (mínimo de 14 dias com leituras completas) e se adapta quando o consumo muda de patamar. Conferido a cada hora:
+          pico fora do horário, acumulado do dia acima ou abaixo do habitual, consumo contínuo de madrugada, horas sem consumo e, nas caixas, nível abaixo do habitual. Medidores com
+          “ignorar consumo fora do padrão” ficam de fora.
+        </div>
+      )}
       {CONSUMPTION_METRICS.includes(f.metric) && (
         <div className="mb-4 rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">
           Consumo desde a meia-noite, conferido a cada 5 minutos. O alerta fecha sozinho na virada do dia, se “Resolver sozinho” estiver ligado.
@@ -338,7 +365,9 @@ export function RuleForm({ rule, onClose, lockCondo }: { rule: Partial<AlertRule
       </Field>
       <div className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">
         <Tag tone="accent">Prévia</Tag>{' '}
-        {band && bandChoice
+        {pattern
+          ? `Abrir alerta quando um dispositivo sair do próprio padrão de consumo (${patternSensitivityText(Number(f.threshold))}).`
+          : band && bandChoice
           ? `Abrir alerta quando o reservatório ficar ${bandChoice.label.charAt(0).toLowerCase()}${bandChoice.label.slice(1)}. Cada reservatório usa as próprias faixas.`
           : f.condition === 'no_data'
           ? `Abrir alerta quando ficar ${num(Number(f.threshold || 0) / 60, 0)} min sem leitura de ${metricName(f.metric).toLowerCase()}.`
