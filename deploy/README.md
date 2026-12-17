@@ -183,8 +183,7 @@ orçamento** grava o pedido no banco.
   a administração da plataforma), com situação e anotações. Se o envio de e-mails (`SMTP_URL`)
   estiver configurado, cada pedido também chega por e-mail para o `ADMIN_EMAIL`, ou para outro
   endereço com `--pedidos-para voce@empresa.com.br`.
-- **Mudar textos:** edite `site/index.html`. A terceira metodologia de rateio está marcada com o
-  comentário `TERCEIRA METODOLOGIA`. As telas do sistema ficam em `site/assets/prints/`.
+- **Mudar textos:** edite `site/index.html`. As telas do sistema ficam em `site/assets/prints/`.
 - **Vercel (opcional):** o site também funciona lá (importe o repositório com *Root Directory*
   `site`, sem build). Nesse caso edite `site/config.js`: `painelUrl` com o endereço do painel e
   `apiUrl` com o mesmo endereço, para o formulário enviar os pedidos ao servidor.
