@@ -348,7 +348,7 @@ const tenants: any[] = [
   { id: 'tnt-2', slug: 'aquaplan', name: 'AquaPlan Administradora', isPlatform: false, active: true, branding: { productName: 'AquaPlan Monitor', primaryColor: '#7b3fe4' }, domains: [], limits: { maxMeters: 400, maxCondominiums: 10, maxUsers: 10 }, notes: null, createdAt: iso(Date.now() - 21 * DAY), usage: { meters: 388, devices: 388, condominiums: 9, users: 6, readings24h: 111_744 } },
   { id: 'tnt-3', slug: 'condoluz', name: 'CondoLuz', isPlatform: false, active: false, branding: { productName: 'CondoLuz', primaryColor: '#f2a600' }, domains: [], limits: { maxMeters: 200 }, notes: 'Suspensa: aguardando renovação.', createdAt: iso(Date.now() - 200 * DAY), usage: { meters: 120, devices: 120, condominiums: 4, users: 3, readings24h: 0 } },
 ];
-const brandOf = (t: any) => ({ tenantId: t.id, slug: t.slug, name: t.name, productName: t.branding.productName || t.name, logoUrl: t.branding.logoUrl ?? null, primaryColor: t.branding.primaryColor ?? null, supportEmail: t.branding.supportEmail ?? null, isPlatform: t.isPlatform });
+const brandOf = (t: any) => ({ tenantId: t.id, slug: t.slug, name: t.name, productName: t.branding.productName || t.name, logoUrl: t.branding.logoUrl ?? null, primaryColor: t.branding.primaryColor ?? null, supportEmail: t.branding.supportEmail ?? null, isPlatform: t.isPlatform, showPoweredBy: !t.isPlatform && !!t.branding.showPoweredBy });
 const demoUser = { id: users[0].id, name: users[0].name, email: users[0].email, role: 'admin' as const, tenantId: 'tnt-0', isPlatformAdmin: true, actingAsTenant: false, get tenant() { return brandOf(tenants[0]); } };
 const mergeBrand = (saved: any, patch: any = {}) => {
   const out = { ...saved, ...patch };

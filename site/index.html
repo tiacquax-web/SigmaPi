@@ -3,16 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>SigmaPi · Gestão de medições e monitoramento de água, gás e energia</title>
-    <meta
-      name="description"
-      content="Plataforma de gestão de medições e monitoramento para condomínios, administradoras e prestadoras de serviços. Água, gás e energia em tempo real, rateio individualizado, alertas, relatórios, filipetas, autoleitura e fotomedição. Integramos a qualquer sistema."
-    />
+    <title>SigmaPi · Plataforma de rateio e monitoramento para empresas de medição</title>
+    <meta name="description" content="Plataforma de rateio e monitoramento de água, gás e energia para empresas de medição e administradoras. Fotomedição, telemetria e IoT no mesmo fluxo, com filipetas, relatórios e alertas com a sua marca." />
     <meta name="theme-color" content="#0B1224" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="pt_BR" />
-    <meta property="og:title" content="SigmaPi · Gestão de medições e monitoramento" />
-    <meta property="og:description" content="Água, gás e energia do seu condomínio em tempo real: rateio individualizado, alertas, relatórios e filipetas, com a marca da sua empresa." />
+    <meta property="og:title" content="SigmaPi · Plataforma de rateio e monitoramento para empresas de medição" />
+    <meta property="og:description" content="Plataforma de rateio e monitoramento de água, gás e energia para empresas de medição e administradoras. Fotomedição, telemetria e IoT no mesmo fluxo, com filipetas, relatórios e alertas com a sua marca." />
     <meta property="og:image" content="https://sigmapi.com.br/assets/og.jpg" />
     <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -50,22 +47,29 @@
         <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></symbol>
         <symbol id="i-chat" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z" /></symbol>
         <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></symbol>
+        <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7z" /><path d="m2 17 10 5 10-5M2 12l10 5 10-5" /></symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></symbol>
+        <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" /></symbol>
+        <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></symbol>
+        <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" /><rect x="9" y="9" width="6" height="6" /><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2" /></symbol>
+        <symbol id="i-radio" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5M19.1 4.9C23 8.8 23 15.1 19.1 19" /><circle cx="12" cy="12" r="2" /></symbol>
+        <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" /></symbol>
+        <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61M2 2l20 20" /></symbol>
       </defs>
     </svg>
 
     <header class="topbar" id="topo">
       <div class="wrap topbar-in">
-        <a href="#topo" class="brand" aria-label="SigmaPi, início">
+        <a href="index.html" class="brand" aria-label="SigmaPi, início">
           <img src="assets/logo-mark.svg" alt="" width="34" height="34" />
           <span>Sigma<b>Pi</b></span>
         </a>
         <nav class="nav" id="nav">
-          <a href="#solucoes">Soluções</a>
-          <a href="#rateio">Rateio</a>
-          <a href="#sistema">O sistema</a>
-          <a href="#para-quem">Para quem</a>
-          <a href="#integracoes">Integrações</a>
-          <a href="#perguntas">Dúvidas</a>
+          <a href="#plataforma">Plataforma</a>
+          <a href="#marca">Sua marca</a>
+          <a href="integracoes.html">Integrações</a>
+          <a href="#dados">Dados e LGPD</a>
+          <a href="condominios.html">Para condomínios</a>
         </nav>
         <div class="topbar-cta">
           <a class="btn btn-ghost" data-painel href="#"><svg class="ic"><use href="#i-login" /></svg> Acessar</a>
@@ -81,25 +85,25 @@
         <div class="hero-bg" aria-hidden="true"></div>
         <div class="wrap hero-in">
           <div class="hero-copy">
-            <span class="eyebrow"><span class="live-dot"></span> Monitoramento em tempo real</span>
-            <h1>Gestão completa de <span class="grad">água, gás e energia</span> do seu condomínio</h1>
+            <span class="eyebrow"><span class="live-dot"></span> Para empresas de medição</span>
+            <h1>A plataforma de <span class="grad">rateio e monitoramento</span> para empresas de medição</h1>
             <p class="lead">
-              O SigmaPi é a plataforma de gestão de medições e monitoramento que reúne todos os seus medidores e reservatórios num só painel. Conectamos a qualquer sistema, geramos a planilha de consumo individualizado, enviamos alertas, relatórios e filipetas, tudo com a cara da sua empresa ou do seu condomínio.
+              Fotomedição, telemetria e IoT no mesmo fluxo. As leituras de todos os condomínios que você atende chegam num painel só, o rateio sai pronto e cada cliente recebe relatórios, filipetas e alertas com a sua marca.
             </p>
             <div class="hero-cta">
               <a class="btn btn-primary btn-lg" href="#orcamento">Solicitar orçamento <svg class="ic"><use href="#i-arrow" /></svg></a>
-              <a class="btn btn-light btn-lg" href="#sistema">Ver o sistema</a>
+              <a class="btn btn-light btn-lg" href="integracoes.html">Ver integrações</a>
             </div>
             <ul class="hero-checks">
-              <li><svg class="ic"><use href="#i-check" /></svg> Integra a qualquer sistema de medição</li>
+              <li><svg class="ic"><use href="#i-check" /></svg> Fotomedição, telemetria e IoT juntos</li>
               <li><svg class="ic"><use href="#i-check" /></svg> Rateio em 3 metodologias</li>
-              <li><svg class="ic"><use href="#i-check" /></svg> Sua marca em tudo</li>
+              <li><svg class="ic"><use href="#i-check" /></svg> Sua marca, não a nossa</li>
             </ul>
           </div>
           <div class="hero-visual">
             <div class="browser">
               <div class="browser-bar"><i></i><i></i><i></i><span>painel SigmaPi</span></div>
-              <img src="assets/prints/visao-geral.webp" alt="Visão geral do painel SigmaPi com reservatórios, consumo do dia e leituras ao vivo" width="1920" height="1200" />
+              <img src="assets/prints/visao-geral.webp" alt="Visão geral do painel com reservatórios, consumo do dia e leituras ao vivo" width="1920" height="1200" />
             </div>
             <div class="float float-alert">
               <span class="pill pill-red">Crítico</span>
@@ -112,63 +116,69 @@
           </div>
         </div>
         <div class="wrap">
-          <ul class="utilities">
-            <li><span class="u u-water"><svg class="ic"><use href="#i-drop" /></svg></span> Água</li>
-            <li><span class="u u-gas"><svg class="ic"><use href="#i-flame" /></svg></span> Gás</li>
-            <li><span class="u u-energy"><svg class="ic"><use href="#i-bolt" /></svg></span> Energia</li>
-            <li><span class="u u-tank"><svg class="ic"><use href="#i-tank" /></svg></span> Reservatórios e cisternas</li>
-          </ul>
+          <div class="paths">
+            <a class="path path-main" href="#plataforma">
+              <span class="f-ic"><svg class="ic"><use href="#i-briefcase" /></svg></span>
+              <span><b>Empresas de medição e administradoras</b><small>Toda a carteira de condomínios num painel, com a sua marca.</small></span>
+              <svg class="ic go"><use href="#i-arrow" /></svg>
+            </a>
+            <a class="path" href="condominios.html">
+              <span class="f-ic"><svg class="ic"><use href="#i-building" /></svg></span>
+              <span><b>Condomínios e síndicos</b><small>Água, gás e energia do seu prédio em tempo real.</small></span>
+              <svg class="ic go"><use href="#i-arrow" /></svg>
+            </a>
+          </div>
         </div>
       </section>
 
-      <!-- SOLUÇÕES -->
-      <section class="section" id="solucoes">
+      <!-- PLATAFORMA -->
+      <section class="section" id="plataforma">
         <div class="wrap">
           <div class="section-head">
-            <span class="kicker">Tudo o que entregamos</span>
-            <h2>Englobamos tudo o que um condomínio precisa para medir e monitorar</h2>
-            <p>Da leitura do medidor ao boleto do morador: uma plataforma só, para condomínios, edifícios residenciais e comerciais, e quem cuida deles.</p>
+            <span class="kicker">A plataforma</span>
+            <h2>Da leitura ao rateio, para todos os condomínios que você atende</h2>
+            <p>Feita para quem individualiza, lê e mantém medidores de água, gás e energia. Menos planilha, menos retrabalho e um serviço com a cara da sua empresa.</p>
           </div>
           <div class="grid features">
             <article class="feature">
-              <span class="f-ic"><svg class="ic"><use href="#i-pulse" /></svg></span>
-              <h3>Monitoramento em tempo real</h3>
-              <p>Hidrômetros, medidores de gás e de energia, reservatórios e cisternas num painel ao vivo, com mapa, histórico e situação de cada dispositivo.</p>
-            </article>
-            <article class="feature">
-              <span class="f-ic"><svg class="ic"><use href="#i-bell" /></svg></span>
-              <h3>Alertas personalizados</h3>
-              <p>Vazamento, consumo fora do normal, caixa d'água baixa ou transbordando, medidor sem comunicação. Você define as regras por condomínio e por medidor, e quem recebe.</p>
+              <span class="f-ic"><svg class="ic"><use href="#i-layers" /></svg></span>
+              <h3>Todas as leituras num fluxo só</h3>
+              <p>Fotomedição, telemetria, sensores IoT e planilhas entram no mesmo lugar, organizadas por condomínio, bloco e unidade.</p>
             </article>
             <article class="feature">
               <span class="f-ic"><svg class="ic"><use href="#i-sheet" /></svg></span>
-              <h3>Planilha de consumo individualizado</h3>
-              <p>Leitura inicial, final e consumo de cada unidade no ciclo, pronta para o rateio em três metodologias. Exporta em planilha e envia aos responsáveis.</p>
-            </article>
-            <article class="feature">
-              <span class="f-ic"><svg class="ic"><use href="#i-chart" /></svg></span>
-              <h3>Relatórios e análises</h3>
-              <p>Consumo por período, comparativos, quem mais consumiu, perdas por vazamento, previsão do ciclo e custo estimado. Resumos automáticos para síndico e administradora.</p>
+              <h3>Rateio pronto no fechamento</h3>
+              <p>Leitura inicial, final e consumo de cada unidade no ciclo, com conferência das leituras estranhas antes de fechar.</p>
             </article>
             <article class="feature">
               <span class="f-ic"><svg class="ic"><use href="#i-receipt" /></svg></span>
-              <h3>Filipetas</h3>
-              <p>O demonstrativo individual de cada unidade, com leituras, consumo e valor, para anexar ao boleto ou enviar direto ao morador.</p>
+              <h3>Filipetas e relatórios</h3>
+              <p>O demonstrativo de cada unidade e o relatório de cada condomínio saem com a sua marca, prontos para o boleto e para o síndico.</p>
             </article>
             <article class="feature">
-              <span class="f-ic"><svg class="ic"><use href="#i-phone" /></svg></span>
-              <h3>Autoleitura</h3>
-              <p>Onde ainda não há telemetria, o próprio morador ou o zelador informa a leitura pelo celular, e ela entra no mesmo fluxo do rateio.</p>
+              <span class="f-ic"><svg class="ic"><use href="#i-bell" /></svg></span>
+              <h3>Alertas por cliente</h3>
+              <p>Vazamento, consumo alto, caixa d'água baixa, medidor sem comunicação. Regras padrão da sua empresa, com ajustes por condomínio e por medidor.</p>
+            </article>
+            <article class="feature">
+              <span class="f-ic"><svg class="ic"><use href="#i-users" /></svg></span>
+              <h3>Acesso do síndico</h3>
+              <p>Cada síndico entra no painel e vê só o próprio prédio. Sua equipe vê a carteira inteira.</p>
             </article>
             <article class="feature">
               <span class="f-ic"><svg class="ic"><use href="#i-camera" /></svg></span>
-              <h3>Fotomedição</h3>
-              <p>A leitura vem com a foto do medidor como comprovante. Menos contestação, mais transparência para o condomínio.</p>
+              <h3>Fotomedição e autoleitura</h3>
+              <p>Onde não há telemetria, o leiturista, o zelador ou o morador envia a leitura com foto. Ela entra no mesmo rateio.</p>
             </article>
             <article class="feature">
               <span class="f-ic"><svg class="ic"><use href="#i-tank" /></svg></span>
               <h3>Reservatórios</h3>
-              <p>Nível da caixa d'água e da cisterna em tempo real, previsão de quando atinge o mínimo e aviso para o zelador antes de faltar água.</p>
+              <p>Nível de caixas d'água e cisternas em tempo real, com previsão de quando chegam ao mínimo. Um serviço a mais para vender.</p>
+            </article>
+            <article class="feature">
+              <span class="f-ic"><svg class="ic"><use href="#i-code" /></svg></span>
+              <h3>API e webhooks</h3>
+              <p>Leve leituras, consumo e alertas para o seu ERP ou para o sistema da administradora, sem exportar planilha.</p>
             </article>
           </div>
         </div>
@@ -178,9 +188,9 @@
       <section class="section section-alt" id="rateio">
         <div class="wrap">
           <div class="section-head">
-            <span class="kicker">Consumo individualizado</span>
-            <h2>Rateio em três metodologias, do jeito que o seu condomínio decidiu</h2>
-            <p>O SigmaPi calcula o consumo de cada unidade e gera a planilha do rateio na metodologia escolhida em assembleia. Dá para mudar de metodologia sem mudar de sistema.</p>
+            <span class="kicker">Rateio</span>
+            <h2>Três metodologias, escolhidas por condomínio</h2>
+            <p>Cada cliente usa a regra que decidiu em assembleia. Sua equipe gera a planilha e as filipetas do mesmo jeito para todos.</p>
           </div>
           <div class="grid methods">
             <article class="method">
@@ -211,47 +221,69 @@
               </ul>
             </article>
           </div>
-          <div class="rateio-shot">
-            <img src="assets/prints/rateio.webp" alt="Tela de consumo e rateio de um condomínio, com leitura inicial, final e consumo de cada unidade" loading="lazy" width="1920" height="1200" />
-          </div>
         </div>
       </section>
 
-      <!-- PERSONALIZADO -->
-      <section class="section" id="personalizado">
-        <div class="wrap split">
-          <div>
-            <span class="kicker">Personalizado</span>
-            <h2>Tudo sai com a cara da sua empresa ou do seu condomínio</h2>
-            <p class="muted">
-              O painel, os e-mails, os relatórios e as filipetas levam o seu logo, as suas cores e o seu nome. Cada condomínio tem as suas regras de alerta, os seus responsáveis e o seu ciclo de leitura.
-            </p>
-            <ul class="checks">
-              <li><svg class="ic"><use href="#i-palette" /></svg><div><b>Sua marca</b> Logo, cores e remetente de e-mail próprios. Seu cliente vê a sua empresa.</div></li>
-              <li><svg class="ic"><use href="#i-bell" /></svg><div><b>Avisos certos para as pessoas certas</b> Síndico, zelador, administradora e moradores, cada um recebe o que importa para ele.</div></li>
-              <li><svg class="ic"><use href="#i-shield" /></svg><div><b>Dados separados</b> Cada empresa e cada condomínio enxerga só o que é seu. Acesso do síndico restrito ao próprio prédio.</div></li>
-            </ul>
+      <!-- SUA MARCA -->
+      <section class="section section-brand" id="marca">
+        <div class="wrap">
+          <div class="section-head">
+            <span class="kicker">Sua marca em tudo</span>
+            <h2>O morador vê a sua empresa, não o SigmaPi</h2>
+            <p>Painel, filipeta, relatório e e-mails saem com o seu logo, as suas cores e o seu nome. A marca SigmaPi só aparece se você quiser.</p>
           </div>
-          <div class="brand-demo" aria-hidden="true">
-            <div class="bd-card bd-a">
-              <div class="bd-head"><span class="bd-logo" style="background: #0f766e">R</span> Residencial Aurora</div>
-              <div class="bd-line"></div>
-              <div class="bd-line short"></div>
-              <div class="bd-stat"><small>Consumo do mês</small><b style="color: #0f766e">412 m³</b></div>
-            </div>
-            <div class="bd-card bd-b">
-              <div class="bd-head"><span class="bd-logo" style="background: #7c3aed">A</span> Administradora Prisma</div>
-              <div class="bd-line"></div>
-              <div class="bd-line short"></div>
-              <div class="bd-stat"><small>Condomínios</small><b style="color: #7c3aed">38</b></div>
-            </div>
-            <div class="bd-card bd-c">
-              <div class="bd-head"><span class="bd-logo" style="background: #ea580c">H</span> Hidro Serviços</div>
-              <div class="bd-line"></div>
-              <div class="bd-line short"></div>
-              <div class="bd-stat"><small>Alertas hoje</small><b style="color: #ea580c">3</b></div>
-            </div>
+          <div class="wl">
+            <figure class="wl-item">
+              <div class="slip">
+                <div class="slip-head"><span class="wl-logo">H</span><div><b>Hidro Serviços</b><small>Demonstrativo de consumo de água</small></div></div>
+                <div class="slip-meta"><span>Residencial Aurora</span><span>Torre A · Apto 101</span><span>Ciclo 01/11 a 30/11</span></div>
+                <table>
+                  <tr><td>Leitura anterior</td><td>1.741,718 m³</td></tr>
+                  <tr><td>Leitura atual</td><td>1.752,388 m³</td></tr>
+                  <tr><td>Consumo</td><td><b>10,67 m³</b></td></tr>
+                  <tr><td>Valor do m³ (m³ médio)</td><td>R$ 12,40</td></tr>
+                </table>
+                <div class="slip-total"><span>Total da unidade</span><b>R$ 132,31</b></div>
+                <div class="slip-foot">Dúvidas: atendimento@hidroservicos.com.br</div>
+              </div>
+              <figcaption>Filipeta da unidade</figcaption>
+            </figure>
+            <figure class="wl-item">
+              <div class="mail">
+                <div class="mail-head"><span class="wl-logo">H</span><b>Hidro Serviços</b></div>
+                <div class="mail-body">
+                  <b>Relatório de consumo · novembro</b>
+                  <small>Residencial Aurora · 48 unidades</small>
+                  <div class="mail-bars">
+                    <span style="--w: 92%"><i>Torre A · 201</i></span>
+                    <span style="--w: 80%"><i>Torre B · 104</i></span>
+                    <span style="--w: 64%"><i>Torre A · 101</i></span>
+                    <span style="--w: 41%"><i>Torre B · 302</i></span>
+                  </div>
+                  <div class="mail-alert">2 unidades com consumo contínuo de madrugada</div>
+                </div>
+                <div class="mail-foot">Mensagem automática de Hidro Serviços.</div>
+              </div>
+              <figcaption>Relatório por e-mail</figcaption>
+            </figure>
+            <figure class="wl-item">
+              <div class="panel">
+                <div class="panel-side"><span class="wl-logo">H</span><i></i><i class="on"></i><i></i><i></i></div>
+                <div class="panel-main">
+                  <b>Hidro Serviços</b>
+                  <div class="panel-tiles"><span><small>Condomínios</small>38</span><span><small>Alertas</small>3</span></div>
+                  <div class="panel-chart"><i style="height: 40%"></i><i style="height: 65%"></i><i style="height: 50%"></i><i style="height: 80%"></i><i style="height: 60%"></i><i style="height: 90%"></i></div>
+                </div>
+              </div>
+              <figcaption>Painel no seu endereço</figcaption>
+            </figure>
           </div>
+          <p class="sample-note">Exemplo com uma empresa fictícia.</p>
+          <ul class="wl-points">
+            <li><svg class="ic"><use href="#i-palette" /></svg><div><b>Logo, cores e nome</b> Configurados uma vez, valem para o painel, as filipetas, os relatórios e os e-mails.</div></li>
+            <li><svg class="ic"><use href="#i-mail" /></svg><div><b>E-mails da sua empresa</b> Alertas e relatórios saem com o seu nome de remetente e o seu e-mail de suporte.</div></li>
+            <li><svg class="ic"><use href="#i-eye-off" /></svg><div><b>SigmaPi só se você quiser</b> O "powered by SigmaPi" vem desligado. Liga quem prefere mostrar.</div></li>
+          </ul>
         </div>
       </section>
 
@@ -260,16 +292,16 @@
         <div class="wrap">
           <div class="section-head">
             <span class="kicker">Veja o sistema</span>
-            <h2>Um painel feito para quem opera 24 horas</h2>
+            <h2>Um painel para a operação inteira</h2>
             <p>Telas reais do SigmaPi, com dados de demonstração.</p>
           </div>
           <div class="tabs" role="tablist">
             <button role="tab" aria-selected="true" data-shot="visao-geral" data-cap="Visão geral: dispositivos online, alertas abertos, consumo do dia, reservatórios e leituras chegando ao vivo.">Visão geral</button>
-            <button role="tab" aria-selected="false" data-shot="reservatorios" data-cap="Reservatórios: nível de cada caixa d'água e cisterna, se está enchendo ou esvaziando e quando atinge o mínimo.">Reservatórios</button>
-            <button role="tab" aria-selected="false" data-shot="condominio" data-cap="Condomínio: unidades, medidores, reservatórios, responsáveis e alertas de cada prédio, num lugar só.">Condomínio</button>
+            <button role="tab" aria-selected="false" data-shot="rateio" data-cap="Consumo e rateio: leitura inicial, final e consumo de cada unidade no ciclo, com planilha e envio aos responsáveis.">Rateio</button>
+            <button role="tab" aria-selected="false" data-shot="condominio" data-cap="Condomínio: unidades, medidores, reservatórios, responsáveis e alertas de cada cliente, num lugar só.">Condomínio</button>
             <button role="tab" aria-selected="false" data-shot="analises" data-cap="Análises: consumo do período, média por unidade, previsão do ciclo, custo estimado e perdas por vazamento.">Análises</button>
+            <button role="tab" aria-selected="false" data-shot="reservatorios" data-cap="Reservatórios: nível de cada caixa d'água e cisterna, se está enchendo ou esvaziando e quando atinge o mínimo.">Reservatórios</button>
             <button role="tab" aria-selected="false" data-shot="alertas" data-cap="Alertas: o que precisa de atenção agora, com severidade, dispositivo e andamento.">Alertas</button>
-            <button role="tab" aria-selected="false" data-shot="mapa" data-cap="Mapa: onde está cada medidor e reservatório e como ele está agora. Mapa © OpenStreetMap, © CARTO.">Mapa</button>
           </div>
           <figure class="gallery">
             <div class="browser browser-lg">
@@ -282,73 +314,82 @@
         </div>
       </section>
 
-      <!-- COMO FUNCIONA -->
-      <section class="section" id="como-funciona">
-        <div class="wrap">
-          <div class="section-head">
-            <span class="kicker">Como funciona</span>
-            <h2>Do medidor ao relatório, sem planilha manual</h2>
-          </div>
-          <ol class="steps">
-            <li><span>1</span><h3>Conectamos</h3><p>Ligamos o SigmaPi aos sistemas de medição que você já usa, ou a novos medidores e sensores.</p></li>
-            <li><span>2</span><h3>Monitoramos</h3><p>As leituras chegam o tempo todo e ficam organizadas por condomínio, bloco e unidade.</p></li>
-            <li><span>3</span><h3>Avisamos</h3><p>Vazamento, consumo alto ou caixa baixa geram alerta na hora para quem precisa agir.</p></li>
-            <li><span>4</span><h3>Entregamos</h3><p>Planilha do rateio, relatórios, filipetas e resumos, com a sua marca, todo ciclo.</p></li>
-          </ol>
-        </div>
-      </section>
-
-      <!-- PARA QUEM -->
-      <section class="section section-alt" id="para-quem">
-        <div class="wrap">
-          <div class="section-head">
-            <span class="kicker">Para quem</span>
-            <h2>Contratado por quem cuida de prédios</h2>
-          </div>
-          <div class="grid audience">
-            <article class="aud">
-              <span class="f-ic"><svg class="ic"><use href="#i-building" /></svg></span>
-              <h3>Condomínios e edifícios</h3>
-              <p>Síndicos e conselhos que querem cobrar cada unidade pelo que consome, achar vazamentos cedo e nunca ficar sem água.</p>
-            </article>
-            <article class="aud">
-              <span class="f-ic"><svg class="ic"><use href="#i-briefcase" /></svg></span>
-              <h3>Administradoras</h3>
-              <p>Todos os condomínios da carteira num painel, com rateio pronto para o boleto e relatórios automáticos para cada síndico.</p>
-            </article>
-            <article class="aud">
-              <span class="f-ic"><svg class="ic"><use href="#i-wrench" /></svg></span>
-              <h3>Prestadoras de serviços</h3>
-              <p>Empresas de individualização, leitura e manutenção que querem oferecer uma plataforma própria aos clientes, com a sua marca.</p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- INTEGRAÇÕES -->
+      <!-- INTEGRAÇÕES (resumo) -->
       <section class="section" id="integracoes">
         <div class="wrap split">
           <div>
             <span class="kicker">Integrações</span>
-            <h2>Integramos a qualquer sistema</h2>
-            <p class="muted">
-              Já tem medidores de um fornecedor e reservatórios de outro? O SigmaPi junta tudo. Recebemos dados por API, MQTT, webhooks ou arquivos, de plataformas de telemetria e de leitura, e enviamos para os seus outros sistemas.
-            </p>
+            <h2>Conecta com o que você já usa</h2>
+            <p class="muted">Não precisa trocar de fornecedor de medidor nem de sistema. O SigmaPi recebe as leituras de onde elas estão e entrega os resultados onde você precisa.</p>
             <ul class="checks">
-              <li><svg class="ic"><use href="#i-plug" /></svg><div><b>Entrada de qualquer fonte</b> Plataformas de telemetria (LoRaWAN, NB-IoT, rádio), APIs REST, MQTT, arquivos CSV e Parquet.</div></li>
-              <li><svg class="ic"><use href="#i-code" /></svg><div><b>API aberta para os seus sistemas</b> Consulte leituras, consumo e alertas pela nossa API, ou receba tudo por webhook no seu ERP ou no sistema da administradora.</div></li>
+              <li><svg class="ic"><use href="#i-camera" /></svg><div><b>Fotomedição</b> Leitura com foto como comprovante.</div></li>
+              <li><svg class="ic"><use href="#i-radio" /></svg><div><b>Telemetria</b> Plataformas LoRaWAN, NB-IoT e rádio.</div></li>
+              <li><svg class="ic"><use href="#i-cpu" /></svg><div><b>IoT</b> Sensores por MQTT e webhooks.</div></li>
+              <li><svg class="ic"><use href="#i-sheet" /></svg><div><b>Planilhas</b> Arquivos CSV e Parquet.</div></li>
             </ul>
+            <p style="margin-top: 28px"><a class="btn btn-primary" href="integracoes.html">Ver a página de integrações <svg class="ic"><use href="#i-arrow" /></svg></a></p>
           </div>
           <div class="hub" aria-hidden="true">
             <div class="hub-ring"></div>
             <div class="hub-core"><img src="assets/logo-mark.svg" alt="" width="64" height="64" /></div>
-            <span class="hub-node n1">Hidrômetros</span>
-            <span class="hub-node n2">Gás</span>
-            <span class="hub-node n3">Energia</span>
-            <span class="hub-node n4">Reservatórios</span>
+            <span class="hub-node n1">Fotomedição</span>
+            <span class="hub-node n2">Telemetria</span>
+            <span class="hub-node n3">IoT</span>
+            <span class="hub-node n4">Planilhas</span>
             <span class="hub-node n5">Seu ERP</span>
             <span class="hub-node n6">API e webhooks</span>
           </div>
+        </div>
+      </section>
+
+      <!-- DADOS E LGPD -->
+      <section class="section section-alt" id="dados">
+        <div class="wrap">
+          <div class="section-head">
+            <span class="kicker">Dados e LGPD</span>
+            <h2>Os dados são da sua empresa. Nós só operamos.</h2>
+            <p>Na LGPD, a empresa contratante é a controladora dos dados dos condomínios e moradores. O SigmaPi atua como operador: trata os dados em nome dela, só para prestar o serviço contratado.</p>
+          </div>
+          <div class="grid lgpd">
+            <article class="feature">
+              <span class="f-ic"><svg class="ic"><use href="#i-shield" /></svg></span>
+              <h3>Operador, em seu nome</h3>
+              <p>Usamos os dados só para medir, ratear, alertar e relatar, conforme as suas instruções. Não vendemos nem usamos para outros fins.</p>
+            </article>
+            <article class="feature">
+              <span class="f-ic"><svg class="ic"><use href="#i-lock" /></svg></span>
+              <h3>Dados separados</h3>
+              <p>Cada empresa enxerga só os próprios dados, e cada síndico só o próprio prédio. Acesso por usuário e perfil, sempre com HTTPS.</p>
+            </article>
+            <article class="feature">
+              <span class="f-ic"><svg class="ic"><use href="#i-download" /></svg></span>
+              <h3>Exportação dos dados</h3>
+              <p>Leve leituras, consumo e alertas a qualquer momento, em planilha ou pela API. Se um dia sair, os dados vão com você.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- CASO DE USO
+           Preparado para quando o piloto tiver resultados reais. Para mostrar: apague o atributo
+           "hidden" da <section> abaixo e troque os textos entre colchetes pelos números e pelo
+           depoimento reais (com autorização de quem falou). Não publique números estimados. -->
+      <section class="section" id="caso" hidden>
+        <div class="wrap">
+          <div class="section-head">
+            <span class="kicker">Caso de uso</span>
+            <h2>[Empresa] fechou o rateio em [X] em vez de [Y]</h2>
+            <p>[Uma frase sobre a empresa: quantos condomínios atende e como media antes.]</p>
+          </div>
+          <div class="case">
+            <div class="case-num"><small>Fechamento do rateio, antes</small><b>[Y]</b></div>
+            <div class="case-num"><small>Fechamento do rateio, depois</small><b>[X]</b></div>
+            <div class="case-num"><small>[Outro resultado]</small><b>[N]</b></div>
+          </div>
+          <blockquote class="quote">
+            <p>"[Depoimento]"</p>
+            <cite>[Nome], [cargo] da [Empresa]</cite>
+          </blockquote>
         </div>
       </section>
 
@@ -360,24 +401,28 @@
             <h2>Perguntas que sempre aparecem</h2>
           </div>
           <details>
-            <summary>Preciso trocar os medidores que já tenho?</summary>
-            <p>Na maioria dos casos, não. O SigmaPi se conecta ao sistema de medição que o condomínio já usa. Onde não há telemetria, dá para começar com autoleitura e fotomedição.</p>
+            <summary>Funciona com os medidores e plataformas que já uso?</summary>
+            <p>Na maioria dos casos, sim. O SigmaPi recebe dados de plataformas de telemetria, sensores IoT, fotomedição e arquivos. Veja os detalhes na <a href="integracoes.html">página de integrações</a>.</p>
           </details>
           <details>
-            <summary>Funciona para água, gás e energia ao mesmo tempo?</summary>
-            <p>Sim. Cada unidade pode ter medidores de água, gás e energia, e o condomínio pode ter reservatórios e cisternas monitorados no mesmo painel.</p>
+            <summary>Meus clientes vão ver a marca SigmaPi?</summary>
+            <p>Não, a menos que você queira. O painel, as filipetas, os relatórios e os e-mails saem com a sua marca, e o "powered by SigmaPi" vem desligado.</p>
           </details>
           <details>
-            <summary>Quem recebe os alertas?</summary>
-            <p>Quem você escolher: síndico, zelador, administradora, prestadora e, se quiser, o próprio morador. Cada um pode receber só os assuntos que lhe interessam, como reservatórios ou consumo.</p>
+            <summary>Cada condomínio pode ter uma metodologia de rateio diferente?</summary>
+            <p>Sim. A metodologia, o ciclo de leitura, as regras de alerta e os responsáveis são configurados por condomínio.</p>
           </details>
           <details>
-            <summary>O sistema pode sair com a minha marca?</summary>
-            <p>Sim. Administradoras e prestadoras de serviços usam o SigmaPi com logo, cores e e-mails próprios, e cada cliente enxerga só os próprios dados.</p>
+            <summary>O síndico pode acessar o painel?</summary>
+            <p>Pode. O acesso do síndico mostra só o prédio dele: unidades, consumo, reservatórios e alertas.</p>
           </details>
           <details>
-            <summary>Consigo levar os dados para outro sistema?</summary>
-            <p>Sim. Há planilhas para exportar, uma API para consulta e webhooks que avisam o seu sistema assim que algo acontece.</p>
+            <summary>Como ficam os dados na LGPD?</summary>
+            <p>Sua empresa é a controladora e o SigmaPi atua como operador, tratando os dados em seu nome. Você pode exportar tudo a qualquer momento.</p>
+          </details>
+          <details>
+            <summary>Atendem condomínios diretamente?</summary>
+            <p>Sim. Se você é síndico ou conselheiro, veja a <a href="condominios.html">página para condomínios</a>.</p>
           </details>
         </div>
       </section>
@@ -387,13 +432,14 @@
         <div class="wrap split split-form">
           <div>
             <span class="kicker">Orçamento</span>
-            <h2>Conte sobre o seu prédio e a gente monta a proposta</h2>
-            <p class="muted">Respondemos em até um dia útil. Sem compromisso.</p>
+            <h2>Conte sobre sua operação</h2>
+            <p class="muted">Com essas informações, montamos a proposta sem precisar de uma reunião longa. Respondemos em até um dia útil.</p>
             <ul class="checks">
-              <li><svg class="ic"><use href="#i-check" /></svg><div>Proposta para o tamanho do seu condomínio ou da sua carteira</div></li>
-              <li><svg class="ic"><use href="#i-check" /></svg><div>Demonstração do painel com os seus dados</div></li>
-              <li><svg class="ic"><use href="#i-check" /></svg><div>Ajuda para escolher a metodologia de rateio</div></li>
+              <li><svg class="ic"><use href="#i-check" /></svg><div>Proposta pelo tamanho da sua carteira</div></li>
+              <li><svg class="ic"><use href="#i-check" /></svg><div>Demonstração com a sua marca</div></li>
+              <li><svg class="ic"><use href="#i-check" /></svg><div>Plano de integração com o que você já usa</div></li>
             </ul>
+            <p class="muted" style="margin-top: 24px; font-size: 0.95rem">É síndico? <a class="link-light" href="condominios.html#orcamento">Peça pelo formulário para condomínios</a>.</p>
             <div class="contact" id="contact"></div>
           </div>
           <form class="form" id="form-orcamento" novalidate>
@@ -403,32 +449,41 @@
             </div>
             <div class="row">
               <label>Telefone / WhatsApp<input name="phone" type="tel" maxlength="40" autocomplete="tel" placeholder="(11) 90000-0000" /></label>
-              <label>Condomínio ou empresa<input name="company" maxlength="160" autocomplete="organization" /></label>
+              <label>Empresa<input name="company" maxlength="160" autocomplete="organization" /></label>
             </div>
             <div class="row">
               <label
-                >Você é
+                >Sua empresa é
                 <select name="profile">
-                  <option value="condominio">Condomínio / síndico</option>
+                  <option value="empresa_medicao">Empresa de medição</option>
                   <option value="administradora">Administradora</option>
                   <option value="prestadora">Prestadora de serviços</option>
                   <option value="construtora">Construtora / incorporadora</option>
                   <option value="outro">Outro</option>
                 </select>
               </label>
-              <div class="row row-tight">
-                <label>Cidade<input name="city" maxlength="80" autocomplete="address-level2" /></label>
-                <label>Nº de unidades<input name="units" type="number" min="0" inputmode="numeric" /></label>
-              </div>
+              <label>Cidade / região<input name="city" maxlength="80" autocomplete="address-level2" /></label>
+            </div>
+            <div class="row">
+              <label>Condomínios atendidos<input name="condominiums" type="number" min="0" inputmode="numeric" placeholder="Ex.: 40" /></label>
+              <label>Total de unidades<input name="units" type="number" min="0" inputmode="numeric" placeholder="Ex.: 3.000" /></label>
             </div>
             <fieldset>
-              <legend>O que você quer monitorar?</legend>
+              <legend>Como vocês medem hoje?</legend>
+              <label class="chip"><input type="checkbox" name="measurementTypes" value="fotomedicao" /><span><svg class="ic"><use href="#i-camera" /></svg> Fotomedição</span></label>
+              <label class="chip"><input type="checkbox" name="measurementTypes" value="telemetria" /><span><svg class="ic"><use href="#i-radio" /></svg> Telemetria</span></label>
+              <label class="chip"><input type="checkbox" name="measurementTypes" value="iot" /><span><svg class="ic"><use href="#i-cpu" /></svg> IoT / sensores</span></label>
+              <label class="chip"><input type="checkbox" name="measurementTypes" value="planilha" /><span><svg class="ic"><use href="#i-sheet" /></svg> Planilhas</span></label>
+              <label class="chip"><input type="checkbox" name="measurementTypes" value="leitura_manual" /><span><svg class="ic"><use href="#i-wrench" /></svg> Leitura manual</span></label>
+            </fieldset>
+            <fieldset>
+              <legend>O que vocês medem?</legend>
               <label class="chip"><input type="checkbox" name="utilities" value="agua" checked /><span><svg class="ic"><use href="#i-drop" /></svg> Água</span></label>
               <label class="chip"><input type="checkbox" name="utilities" value="gas" /><span><svg class="ic"><use href="#i-flame" /></svg> Gás</span></label>
               <label class="chip"><input type="checkbox" name="utilities" value="energia" /><span><svg class="ic"><use href="#i-bolt" /></svg> Energia</span></label>
               <label class="chip"><input type="checkbox" name="utilities" value="reservatorios" /><span><svg class="ic"><use href="#i-tank" /></svg> Reservatórios</span></label>
             </fieldset>
-            <label>Mensagem<textarea name="message" rows="4" maxlength="3000" placeholder="Ex.: 2 torres, 120 apartamentos, queremos individualizar água e gás"></textarea></label>
+            <label>Mensagem<textarea name="message" rows="3" maxlength="3000" placeholder="Ex.: atendemos 40 condomínios em SP, metade com telemetria e metade com leitura manual"></textarea></label>
             <!-- armadilha para robôs: fica escondida, pessoas não preenchem -->
             <label class="hp" aria-hidden="true">Site<input name="website" tabindex="-1" autocomplete="off" /></label>
             <button class="btn btn-primary btn-lg btn-block" type="submit">Solicitar orçamento <svg class="ic"><use href="#i-arrow" /></svg></button>
@@ -442,14 +497,14 @@
     <footer class="footer">
       <div class="wrap footer-in">
         <div>
-          <a href="#topo" class="brand brand-light"><img src="assets/logo-mark.svg" alt="" width="30" height="30" /><span>Sigma<b>Pi</b></span></a>
-          <p>Plataforma de gestão de medições e monitoramento de água, gás e energia para condomínios e edifícios.</p>
+          <a href="index.html" class="brand brand-light"><img src="assets/logo-mark.svg" alt="" width="30" height="30" /><span>Sigma<b>Pi</b></span></a>
+          <p>Plataforma de rateio e monitoramento de água, gás e energia para empresas de medição, administradoras e condomínios.</p>
         </div>
         <nav>
-          <a href="#solucoes">Soluções</a>
-          <a href="#rateio">Rateio</a>
-          <a href="#sistema">O sistema</a>
-          <a href="#orcamento">Orçamento</a>
+          <a href="index.html">Para empresas de medição</a>
+          <a href="condominios.html">Para condomínios</a>
+          <a href="integracoes.html">Integrações</a>
+          <a href="index.html#dados">Dados e LGPD</a>
           <a data-painel href="#">Acessar o painel</a>
         </nav>
         <div class="footer-contact" id="footer-contact"></div>

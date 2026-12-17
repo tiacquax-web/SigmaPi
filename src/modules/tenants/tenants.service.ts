@@ -38,6 +38,8 @@ export interface PublicBranding {
   primaryColor: string | null;
   supportEmail: string | null;
   isPlatform: boolean;
+  /** Empresa cliente que escolheu mostrar "powered by SigmaPi". */
+  showPoweredBy: boolean;
 }
 
 @Injectable()
@@ -103,6 +105,7 @@ export class TenantsService implements OnModuleInit {
       primaryColor: b.primaryColor ?? null,
       supportEmail: b.supportEmail ?? null,
       isPlatform: t.isPlatform,
+      showPoweredBy: !t.isPlatform && !!b.showPoweredBy,
     };
   }
 

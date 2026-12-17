@@ -52,7 +52,7 @@ export interface MailBrand {
   logoUrl?: string | null;
   primaryColor?: string | null;
   supportEmail?: string | null;
-  /** Empresa cliente: o rodapé leva um "powered by SigmaPi" discreto. */
+  /** Empresa cliente que escolheu mostrar um "powered by SigmaPi" discreto no rodapé. */
   poweredBy: boolean;
 }
 

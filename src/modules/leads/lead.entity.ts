@@ -36,6 +36,14 @@ export class Lead {
   @Column({ type: 'int', nullable: true })
   units: number | null;
 
+  /** Quantos condomínios a empresa atende (formulário das empresas de medição). */
+  @Column({ type: 'int', nullable: true })
+  condominiums: number | null;
+
+  /** Como a empresa mede hoje: fotomedicao, telemetria, iot, planilha, leitura_manual. */
+  @Column({ name: 'measurement_types', type: 'text', array: true, default: '{}' })
+  measurementTypes: string[];
+
   /** agua, gas, energia, reservatorios. */
   @Column({ type: 'text', array: true, default: '{}' })
   utilities: string[];

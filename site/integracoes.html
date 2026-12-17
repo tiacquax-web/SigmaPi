@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Integrações · SigmaPi</title>
+    <meta name="description" content="Como o SigmaPi recebe leituras de fotomedição, telemetria, IoT e planilhas, e como envia dados pela API e por webhooks." />
+    <meta name="theme-color" content="#0B1224" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:title" content="Integrações · SigmaPi" />
+    <meta property="og:description" content="Como o SigmaPi recebe leituras de fotomedição, telemetria, IoT e planilhas, e como envia dados pela API e por webhooks." />
+    <meta property="og:image" content="https://sigmapi.com.br/assets/og.jpg" />
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="config.js"></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <!-- Ícones (traço 2px, estilo do painel) -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7z" /></symbol>
+        <symbol id="i-flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z" /></symbol>
+        <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" /></symbol>
+        <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></symbol>
+        <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></symbol>
+        <symbol id="i-sheet" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M8 13h8M8 17h8M12 11v8" /></symbol>
+        <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18" /><path d="m19 9-5 5-4-4-3 3" /></symbol>
+        <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z" /><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 17.5v-11" /></symbol>
+        <symbol id="i-phone" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></symbol>
+        <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z" /><circle cx="12" cy="13" r="3" /></symbol>
+        <symbol id="i-tank" viewBox="0 0 24 24"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" /><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" /><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" /></symbol>
+        <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z" /></symbol>
+        <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" /><circle cx="17.5" cy="10.5" r=".5" /><circle cx="8.5" cy="7.5" r=".5" /><circle cx="6.5" cy="12.5" r=".5" /><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.56-2.5 5.56-5.55C21.97 6.01 17.46 2 12 2z" /></symbol>
+        <symbol id="i-building" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" /></symbol>
+        <symbol id="i-briefcase" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /></symbol>
+        <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" /></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+        <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7" /></symbol>
+        <symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" /></symbol>
+        <symbol id="i-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6" /></symbol>
+        <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></symbol>
+        <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></symbol>
+        <symbol id="i-chat" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z" /></symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></symbol>
+        <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7z" /><path d="m2 17 10 5 10-5M2 12l10 5 10-5" /></symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></symbol>
+        <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" /></symbol>
+        <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></symbol>
+        <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" /><rect x="9" y="9" width="6" height="6" /><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2" /></symbol>
+        <symbol id="i-radio" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5M19.1 4.9C23 8.8 23 15.1 19.1 19" /><circle cx="12" cy="12" r="2" /></symbol>
+        <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" /></symbol>
+        <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61M2 2l20 20" /></symbol>
+      </defs>
+    </svg>
+
+    <header class="topbar" id="topo">
+      <div class="wrap topbar-in">
+        <a href="index.html" class="brand" aria-label="SigmaPi, início">
+          <img src="assets/logo-mark.svg" alt="" width="34" height="34" />
+          <span>Sigma<b>Pi</b></span>
+        </a>
+        <nav class="nav" id="nav">
+          <a href="index.html">Plataforma</a>
+          <a href="#entradas">Entradas</a>
+          <a href="#saidas">API e webhooks</a>
+          <a href="index.html#dados">Dados e LGPD</a>
+          <a href="condominios.html">Para condomínios</a>
+        </nav>
+        <div class="topbar-cta">
+          <a class="btn btn-ghost" data-painel href="#"><svg class="ic"><use href="#i-login" /></svg> Acessar</a>
+          <a class="btn btn-primary hide-sm" href="index.html#orcamento">Solicitar orçamento</a>
+          <button class="menu-btn" aria-label="Abrir menu" aria-controls="nav" aria-expanded="false"><svg class="ic"><use href="#i-menu" /></svg></button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero hero-sm">
+        <div class="hero-bg" aria-hidden="true"></div>
+        <div class="wrap">
+          <span class="eyebrow"><span class="live-dot"></span> Integrações</span>
+          <h1>Leituras de qualquer fonte, resultados em qualquer sistema</h1>
+          <p class="lead">Fotomedição, telemetria, IoT e planilhas entram no mesmo fluxo. Leituras, consumo e alertas saem pela API e por webhooks para o seu ERP, o sistema da administradora ou o que você já usa.</p>
+          <div class="hero-cta">
+            <a class="btn btn-primary btn-lg" data-docs href="#"><svg class="ic"><use href="#i-book" /></svg> Documentação técnica da API</a>
+            <a class="btn btn-light btn-lg" href="index.html#orcamento">Falar sobre a minha integração</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="entradas">
+        <div class="wrap">
+          <div class="section-head">
+            <span class="kicker">Entradas aceitas</span>
+            <h2>Como as leituras chegam ao SigmaPi</h2>
+            <p>Um condomínio pode misturar fontes: telemetria na água, fotomedição no gás e um sensor na caixa d'água. Tudo vira a mesma leitura, no mesmo rateio.</p>
+          </div>
+          <div class="grid int-grid">
+            <article class="int">
+              <span class="f-ic"><svg class="ic"><use href="#i-camera" /></svg></span>
+              <h3>Fotomedição</h3>
+              <p>O leiturista, o zelador ou o morador registra a leitura com a foto do medidor, que fica guardada como comprovante.</p>
+              <ul><li>Foto anexada a cada leitura</li><li>Serve também para autoleitura</li><li>Entra no mesmo ciclo do rateio</li></ul>
+            </article>
+            <article class="int">
+              <span class="f-ic"><svg class="ic"><use href="#i-radio" /></svg></span>
+              <h3>Telemetria</h3>
+              <p>Conectamos às plataformas de telemetria dos fabricantes e operadoras, que entregam leituras de hidrômetros e medidores de gás e energia.</p>
+              <ul><li>LoRaWAN, NB-IoT e rádio</li><li>Coleta por API, MQTT ou arquivos em lote</li><li>Alarmes da plataforma viram alertas</li></ul>
+            </article>
+            <article class="int">
+              <span class="f-ic"><svg class="ic"><use href="#i-cpu" /></svg></span>
+              <h3>IoT</h3>
+              <p>Sensores e controladores enviam leituras direto para o SigmaPi: nível de reservatório, vazão, temperatura, estado de bombas.</p>
+              <ul><li>MQTT</li><li>Webhook HTTP de entrada, com assinatura</li><li>Leituras ao vivo no painel</li></ul>
+            </article>
+            <article class="int">
+              <span class="f-ic"><svg class="ic"><use href="#i-sheet" /></svg></span>
+              <h3>Importação de planilhas</h3>
+              <p>Leituras em arquivos são lidas de um armazenamento em nuvem (S3, Azure Blob ou Google Cloud Storage), em lote e de forma programada.</p>
+              <ul><li>CSV e Parquet</li><li>Cada arquivo é lido uma vez só</li><li>Ideal para a transição de sistemas antigos</li></ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-dark" id="saidas">
+        <div class="wrap split">
+          <div>
+            <span class="kicker">Saídas</span>
+            <h2>API e webhooks para os seus sistemas</h2>
+            <p class="muted">Cada empresa cria as próprias chaves de API, com permissões separadas por assunto, e cadastra os endereços que recebem os webhooks.</p>
+            <ul class="checks">
+              <li><svg class="ic"><use href="#i-code" /></svg><div><b>API REST</b> Dispositivos, medidores, reservatórios, leituras, alertas, relatório de consumo e análises.</div></li>
+              <li><svg class="ic"><use href="#i-bell" /></svg><div><b>Webhooks</b> Alerta aberto ou atualizado, leituras recebidas, mudança de status do dispositivo, resumo e relatório de consumo do condomínio.</div></li>
+              <li><svg class="ic"><use href="#i-download" /></svg><div><b>Planilhas</b> Consumo por unidade e relatórios em CSV, direto do painel.</div></li>
+            </ul>
+            <p style="margin-top: 28px"><a class="btn btn-light" data-docs href="#"><svg class="ic"><use href="#i-book" /></svg> Abrir a documentação</a></p>
+          </div>
+          <div class="code">
+            <div class="code-bar"><span>Exemplo · consumo do período</span><button type="button" class="copy" data-copy="code-ex">Copiar</button></div>
+            <pre id="code-ex"><code>curl https://<span data-host>app.sigmapi.com.br</span>/api/v1/reports/consumption \
+  -H "x-api-key: SUA_CHAVE" \
+  -G -d from=2026-11-01 -d to=2026-11-30</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="passos">
+        <div class="wrap">
+          <div class="section-head">
+            <span class="kicker">Como funciona</span>
+            <h2>Uma integração nova, passo a passo</h2>
+          </div>
+          <ol class="steps">
+            <li><span>1</span><h3>Conversa técnica</h3><p>Você conta de onde vêm as leituras hoje e para onde precisam ir.</p></li>
+            <li><span>2</span><h3>Conexão</h3><p>Ligamos a fonte (plataforma, sensores ou arquivos) e mapeamos medidores e unidades.</p></li>
+            <li><span>3</span><h3>Conferência</h3><p>As primeiras leituras são comparadas com o que você já tem antes do primeiro rateio.</p></li>
+            <li><span>4</span><h3>Saídas</h3><p>Chaves de API e webhooks para os seus sistemas, se precisar.</p></li>
+          </ol>
+          <div class="center"><a class="btn btn-primary btn-lg" href="index.html#orcamento">Solicitar orçamento <svg class="ic"><use href="#i-arrow" /></svg></a></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap footer-in">
+        <div>
+          <a href="index.html" class="brand brand-light"><img src="assets/logo-mark.svg" alt="" width="30" height="30" /><span>Sigma<b>Pi</b></span></a>
+          <p>Plataforma de rateio e monitoramento de água, gás e energia para empresas de medição, administradoras e condomínios.</p>
+        </div>
+        <nav>
+          <a href="index.html">Para empresas de medição</a>
+          <a href="condominios.html">Para condomínios</a>
+          <a href="integracoes.html">Integrações</a>
+          <a href="index.html#dados">Dados e LGPD</a>
+          <a data-painel href="#">Acessar o painel</a>
+        </nav>
+        <div class="footer-contact" id="footer-contact"></div>
+      </div>
+      <div class="wrap footer-bottom">© <span id="ano">2026</span> SigmaPi. Todos os direitos reservados.</div>
+    </footer>
+
+    <a class="wa" id="wa" href="#" target="_blank" rel="noopener" aria-label="Falar pelo WhatsApp" hidden><svg class="ic"><use href="#i-chat" /></svg></a>
+  </body>
+</html>

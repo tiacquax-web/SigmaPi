@@ -7,11 +7,19 @@ import { CreateLeadDto, UpdateLeadDto } from './dto/lead.dto.js';
 import { Lead } from './lead.entity.js';
 
 const PROFILE_LABEL: Record<string, string> = {
+  empresa_medicao: 'Empresa de medição',
   condominio: 'Condomínio / síndico',
   administradora: 'Administradora',
   prestadora: 'Prestadora de serviços',
   construtora: 'Construtora / incorporadora',
   outro: 'Outro',
+};
+const MEASUREMENT_LABEL: Record<string, string> = {
+  fotomedicao: 'Fotomedição',
+  telemetria: 'Telemetria',
+  iot: 'IoT / sensores',
+  planilha: 'Planilhas',
+  leitura_manual: 'Leitura manual',
 };
 const UTILITY_LABEL: Record<string, string> = { agua: 'Água', gas: 'Gás', energia: 'Energia', reservatorios: 'Reservatórios' };
 
@@ -43,6 +51,8 @@ export class LeadsService {
         message: data.message || null,
         source: data.source || 'site',
         units: data.units ?? null,
+        condominiums: data.condominiums ?? null,
+        measurementTypes: [...new Set(data.measurementTypes ?? [])],
         utilities: [...new Set(data.utilities ?? [])],
         profile: data.profile ?? 'outro',
         ip,
@@ -85,7 +95,9 @@ export class LeadsService {
       ['Empresa / condomínio', lead.company],
       ['Perfil', PROFILE_LABEL[lead.profile] ?? lead.profile],
       ['Cidade', lead.city],
+      ['Condomínios atendidos', lead.condominiums != null ? String(lead.condominiums) : null],
       ['Unidades / medidores', lead.units != null ? String(lead.units) : null],
+      ['Como mede hoje', lead.measurementTypes.map((m) => MEASUREMENT_LABEL[m] ?? m).join(', ') || null],
       ['Quer monitorar', lead.utilities.map((u) => UTILITY_LABEL[u] ?? u).join(', ') || null],
       ['Mensagem', lead.message],
     ];

@@ -7,6 +7,30 @@
   document.querySelectorAll('[data-painel]').forEach(function (a) {
     a.href = painel;
   });
+  // Documentação técnica da API (Swagger do painel) e exemplos com o endereço real.
+  document.querySelectorAll('[data-docs]').forEach(function (a) {
+    a.href = painel + '/docs';
+    a.target = '_blank';
+    a.rel = 'noopener';
+  });
+  document.querySelectorAll('[data-host]').forEach(function (el) {
+    el.textContent = painel.replace(/^https?:\/\//, '');
+  });
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var el = document.getElementById(b.dataset.copy);
+      if (!el || !navigator.clipboard) return;
+      navigator.clipboard.writeText(el.textContent).then(
+        function () {
+          b.textContent = 'Copiado';
+          setTimeout(function () {
+            b.textContent = 'Copiar';
+          }, 1500);
+        },
+        function () {},
+      );
+    });
+  });
   var ano = document.getElementById('ano');
   if (ano) ano.textContent = String(new Date().getFullYear());
 
@@ -51,7 +75,7 @@
   // Galeria de telas
   var img = document.getElementById('shot');
   var cap = document.getElementById('shot-cap');
-  var tabs = document.querySelectorAll('.tabs [data-shot]');
+  var tabs = img ? document.querySelectorAll('.tabs [data-shot]') : [];
   tabs.forEach(function (t) {
     t.addEventListener('click', function () {
       tabs.forEach(function (x) {
@@ -82,7 +106,7 @@
       },
       { threshold: 0.12 },
     );
-    document.querySelectorAll('.feature, .method, .aud, .steps li, .section-head, .rateio-shot, .gallery').forEach(function (el) {
+    document.querySelectorAll('.feature, .method, .aud, .int, .wl-item, .steps li, .section-head, .rateio-shot, .gallery').forEach(function (el) {
       el.classList.add('reveal');
       io.observe(el);
     });
@@ -91,6 +115,7 @@
   // Formulário de orçamento
   var form = document.getElementById('form-orcamento');
   var msg = document.getElementById('form-msg');
+  if (!form) return;
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     msg.className = 'form-msg';
@@ -99,7 +124,10 @@
     var email = String(fd.get('email') || '').trim();
     if (name.length < 2) return fail('Informe seu nome.', 'name');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Informe um e-mail válido.', 'email');
-    var units = String(fd.get('units') || '').trim();
+    var count = function (k) {
+      var v = String(fd.get(k) || '').replace(/\D/g, '');
+      return v ? Math.min(1000000, Number(v)) : undefined;
+    };
     var body = {
       name: name,
       email: email,
@@ -107,7 +135,9 @@
       company: String(fd.get('company') || '').trim() || undefined,
       profile: fd.get('profile') || undefined,
       city: String(fd.get('city') || '').trim() || undefined,
-      units: units ? Math.max(0, Math.round(Number(units))) : undefined,
+      units: count('units'),
+      condominiums: count('condominiums'),
+      measurementTypes: fd.getAll('measurementTypes'),
       utilities: fd.getAll('utilities'),
       message: String(fd.get('message') || '').trim() || undefined,
       website: String(fd.get('website') || '') || undefined,

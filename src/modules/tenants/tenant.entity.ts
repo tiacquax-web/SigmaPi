@@ -14,6 +14,8 @@ export interface TenantBranding {
   emailFrom?: string;
   /** Contato de suporte mostrado no painel e nos e-mails. */
   supportEmail?: string;
+  /** Mostrar "powered by SigmaPi" no painel e nos e-mails. Padrão: não (só a marca da empresa). */
+  showPoweredBy?: boolean;
 }
 
 export interface TenantLimits {
