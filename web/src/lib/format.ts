@@ -107,6 +107,7 @@ export const metricLabel: Record<string, string> = {
   consumption_today: 'Consumo do dia (por medidor)',
   condo_consumption_today: 'Consumo do dia (condomínio inteiro)',
   reservoir_band: 'Faixa do reservatório',
+  pattern_score: 'Fora do padrão do dispositivo',
 };
 
 export const metricUnit: Record<string, string> = {
@@ -126,6 +127,18 @@ export const metricUnit: Record<string, string> = {
 
 /** Regras calculadas a partir do consumo (avaliadas a cada 5 minutos). */
 export const CONSUMPTION_METRICS = ['consumption_today', 'condo_consumption_today'];
+
+/** Sensibilidade das regras de padrão (limite da métrica pattern_score). */
+export const PATTERN_SENSITIVITY = [
+  { threshold: 1.5, label: 'Alta', hint: 'avisa com desvios menores' },
+  { threshold: 2, label: 'Normal', hint: 'recomendada' },
+  { threshold: 3, label: 'Baixa', hint: 'só desvios grandes' },
+];
+
+export function patternSensitivityText(threshold: number) {
+  const s = PATTERN_SENSITIVITY.find((x) => x.threshold === threshold);
+  return s ? `sensibilidade ${s.label.toLowerCase()}` : `sensibilidade ${num(threshold, 1)}`;
+}
 
 export const utilityLabel = { water: 'Água', energy: 'Energia', gas: 'Gás' } as const;
 

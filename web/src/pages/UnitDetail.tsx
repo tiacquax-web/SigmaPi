@@ -4,6 +4,7 @@ import { ArrowLeft, Gauge, Mail, Pencil, Phone, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { BarsChart } from '../components/charts';
+import { PatternCard } from '../components/PatternCard';
 import { initialPeriod, PeriodPicker, PeriodState, resolvePeriod } from '../components/PeriodPicker';
 import { Card, Empty, ErrorBox, PageHeader, Spinner, StatTile, Tag } from '../components/ui';
 import { api } from '../lib/api';
@@ -99,6 +100,11 @@ export function UnitDetailPage() {
               </Card>
             ))
           )}
+          {u.meters
+            .filter((m) => m.deviceId)
+            .map((m) => (
+              <PatternCard key={`p-${m.id}`} deviceId={m.deviceId!} title={`Padrão de consumo · medidor ${m.code}`} />
+            ))}
         </div>
         <div className="space-y-4">
           <Card title="Responsável">

@@ -72,6 +72,11 @@ export const Metrics = {
    * (0 = crítico, 1 = baixo, 2 = normal, 3 = alto, 4 = transbordo). Calculado a cada leitura de nível.
    */
   RESERVOIR_BAND: 'reservoir_band',
+  /**
+   * Regra de padrão: quanto o dispositivo está fora do próprio padrão de consumo (aprendido do
+   * histórico). O limite da regra é a sensibilidade: 1,5 alta, 2 normal, 3 baixa. Calculado a cada hora.
+   */
+  PATTERN_SCORE: 'pattern_score',
 } as const;
 
 /** Ordem das faixas usada na métrica reservoir_band. */

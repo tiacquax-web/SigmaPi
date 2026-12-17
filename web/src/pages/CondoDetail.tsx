@@ -14,7 +14,7 @@ import { DEFAULT_CONDO_SETTINGS } from '../lib/types';
 import type { AlertRule, CondoAlert, CondoConsumption, CondoContact, CondoSettings, Condominium, ContactAlertTopics, ContactRole, DigestSection, Meter, NotificationEntry, Reservoir, Unit } from '../lib/types';
 import { useReservoirs } from '../lib/queries';
 import { tankPropsOf } from '../lib/reservoir';
-import { RESERVOIR_TEMPLATES, RuleForm, ruleText, scopeText } from './Rules';
+import { PATTERN_TEMPLATE, RESERVOIR_TEMPLATES, RuleForm, ruleText, scopeText } from './Rules';
 import { BandPill, ReservoirForm } from './Reservoirs';
 import { CondoForm, UNIT_NOTIF } from './Condominiums';
 
@@ -797,6 +797,7 @@ const SECTIONS: { key: DigestSection; label: string; help: string }[] = [
 ];
 
 const CONDO_TEMPLATES: { label: string; rule: Partial<AlertRule> }[] = [
+  PATTERN_TEMPLATE,
   { label: 'Unidade gastando muito no dia', rule: { name: 'Unidade acima de 1.000 L no dia', deviceKind: 'meter', metric: 'consumption_today', condition: 'gt', threshold: 1, severity: 'warning' } },
   { label: 'Condomínio gastando muito no dia', rule: { name: 'Condomínio acima de 30 m³ no dia', metric: 'condo_consumption_today', condition: 'gt', threshold: 30, severity: 'warning' } },
   { label: 'Vazão alta', rule: { name: 'Vazão acima do limite', deviceKind: 'meter', metric: 'flow', condition: 'gt', threshold: 2, severity: 'warning' } },

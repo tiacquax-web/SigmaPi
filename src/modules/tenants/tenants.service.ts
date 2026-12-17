@@ -171,6 +171,13 @@ export class TenantsService implements OnModuleInit {
       );
       const passwordHash = await hashPassword(dto.adminPassword);
       await runWithTenant(tenant.id, () => this.users.save(this.users.create({ name: dto.adminName, email, role: UserRole.ADMIN, active: true, passwordHash })));
+      // Regra padrão: avisa quando um dispositivo sai do próprio padrão de consumo (sensibilidade normal).
+      await runWithTenant(tenant.id, () =>
+        this.db.query(
+          `INSERT INTO alert_rules (name, metric, condition, threshold, severity, auto_resolve, notify, enabled)
+           VALUES ('Consumo fora do padrão do dispositivo', 'pattern_score', 'gte', 2, 'warning', true, '{}'::jsonb, true)`,
+        ),
+      );
       return tenant;
     });
   }

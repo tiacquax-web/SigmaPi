@@ -676,3 +676,52 @@ export interface Lead {
   notes: string | null;
   createdAt: string;
 }
+
+// ---- Padrão de consumo por dispositivo ----
+export interface PatternStats {
+  n: number;
+  q10: number;
+  q25: number;
+  median: number;
+  q75: number;
+  q90: number;
+  activeShare?: number;
+}
+export type PatternDayType = 'weekday' | 'weekend';
+export interface DevicePatternProfile {
+  status: 'learning' | 'adapting' | 'ready';
+  validDays: number;
+  requiredDays: number;
+  firstDay: string | null;
+  lastDay: string | null;
+  adaptedSince: string | null;
+  change: 'up' | 'down' | null;
+  scale: number;
+  hourly: Record<PatternDayType, PatternStats[]>;
+  cumulative: Record<PatternDayType, PatternStats[]>;
+  daily: Record<PatternDayType, PatternStats>;
+  night: PatternStats | null;
+  level?: PatternStats[] | null;
+}
+export interface PatternReason {
+  check: 'hour_high' | 'day_high' | 'day_low' | 'night' | 'idle' | 'level_low';
+  score: number;
+  value: number;
+  expected: number;
+  limit: number;
+  hour?: number;
+  hours?: number;
+  text: string;
+}
+export interface DevicePatternView {
+  deviceId: string;
+  kind: 'meter' | 'reservoir';
+  unit: string;
+  timezone: string;
+  requirements: { minDays: number; minHoursPerDay: number; windowDays: number; halfLifeDays: number; minDaysAfterChange: number };
+  learnedAt: string | null;
+  pattern: DevicePatternProfile | null;
+  evaluation: { score: number; reasons: PatternReason[]; evaluatedAt: string } | null;
+  recent: { t: string; value: number }[];
+  recentLevels: { t: string; value: number }[];
+}

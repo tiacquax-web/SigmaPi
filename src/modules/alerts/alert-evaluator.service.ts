@@ -50,7 +50,7 @@ export class AlertEvaluatorService {
 
   @OnEvent(Events.READINGS_INGESTED, { async: true })
   async onReadings(event: ReadingsIngestedEvent): Promise<void> {
-    const rules = (await this.alerts.enabledRules()).filter((r) => r.condition !== AlertCondition.NO_DATA && !CONSUMPTION_METRICS.has(r.metric));
+    const rules = (await this.alerts.enabledRules()).filter((r) => r.condition !== AlertCondition.NO_DATA && !CONSUMPTION_METRICS.has(r.metric) && r.metric !== Metrics.PATTERN_SCORE);
     if (!rules.length) return;
     const scopes = await this.condoScopes(rules);
     const devices = await this.devices.findByIds([...new Set(event.readings.map((r) => r.deviceId))]);
@@ -113,7 +113,7 @@ export class AlertEvaluatorService {
 
   private async runNoDataCheck(): Promise<void> {
     await this.devices.markStaleOffline(30 * 60 * 1000);
-    const rules = (await this.alerts.enabledRules()).filter((r) => r.condition === AlertCondition.NO_DATA);
+    const rules = (await this.alerts.enabledRules()).filter((r) => r.condition === AlertCondition.NO_DATA && r.metric !== Metrics.PATTERN_SCORE);
     const scopes = await this.condoScopes(rules);
     for (const rule of rules) {
       const rows: { id: string; last_seen_at: Date | null }[] = await this.db.query(

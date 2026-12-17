@@ -7,6 +7,7 @@ import { MetersModule } from '../meters/meters.module.js';
 import { ReadingsModule } from '../readings/readings.module.js';
 import { ReportsModule } from '../reports/reports.module.js';
 import { ReservoirsModule } from '../reservoirs/reservoirs.module.js';
+import { PatternsModule } from '../patterns/patterns.module.js';
 import { PublicApiController } from './public-api.controller.js';
 
 @Module({
@@ -19,6 +20,7 @@ import { PublicApiController } from './public-api.controller.js';
     AlertsModule,
     ReportsModule,
     InsightsModule,
+    PatternsModule,
   ],
   controllers: [PublicApiController],
 })

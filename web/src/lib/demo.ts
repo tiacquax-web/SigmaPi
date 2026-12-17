@@ -486,6 +486,7 @@ const condos: Condominium[] = [
   { id: uid(1001), name: 'Residencial Vila Mariana', externalCode: 'CND-0207', document: null, address: 'R. Domingos de Morais, 2200', city: 'São Paulo', groupName: 'Residencial Vila Mariana', billingDay: 10, unitNotifications: 'email', digestEnabled: true, notes: null, active: true, createdAt: iso(Date.now() - 20 * 24 * H), settings: {} },
 ];
 rules.push(
+  { id: uid(509), name: 'Consumo fora do padrão do dispositivo', condominiumId: null, deviceId: null, deviceKind: null, metric: 'pattern_score', condition: 'gte', threshold: 2, severity: 'warning', autoResolve: true, notify: {}, enabled: true },
   { id: uid(510), name: 'Unidade acima de 800 L no dia', condominiumId: condos[0].id, deviceId: null, deviceKind: 'meter', metric: 'consumption_today', condition: 'gt', threshold: 0.8, severity: 'warning', autoResolve: true, notify: {}, enabled: true },
   { id: uid(511), name: 'Condomínio acima de 40 m³ no dia', condominiumId: condos[0].id, deviceId: null, deviceKind: null, metric: 'condo_consumption_today', condition: 'gt', threshold: 40, severity: 'critical', autoResolve: true, notify: {}, enabled: true },
 );
@@ -634,6 +635,8 @@ on('GET', '/admin/devices/:id/readings', (m, q) => {
 });
 
 on('GET', '/admin/meters', () => meters);
+on('GET', '/admin/patterns/devices/:id', (m) => demoPattern(m[1]));
+on('POST', '/admin/patterns/learn', () => ({ devices: meters.length + reservoirs.length }));
 on('GET', '/admin/meters/:id', (m) => {
   const meter = meters.find((x) => x.id === m[1]) ?? notFound();
   const d = devices.find((x) => x.id === meter.deviceId);
@@ -928,4 +931,71 @@ export function startDemoStream() {
       bus.emit('alert', a);
     }
   }, 1500);
+}
+
+
+// ---- Padrão de consumo por dispositivo (simulado) ----
+function demoPattern(deviceId: string) {
+  const meter = meters.find((m) => m.deviceId === deviceId);
+  const res = reservoirs.find((r) => r.deviceId === deviceId);
+  if (!meter && !res) return notFound();
+  const seed = [...deviceId].reduce((a, c) => a + c.charCodeAt(0), 0);
+  const kind = res ? 'reservoir' : 'meter';
+  const unit = res ? 'L' : (meter!.unit ?? 'm3');
+  const k = res ? 1000 * (res.capacityLiters / 10000) : 1;
+  const base = (h: number, weekend: boolean) => {
+    if (h >= 1 && h < 5) return res ? 0.02 : 0;
+    if (h === 7 || h === (weekend ? 11 : 20)) return 0.09;
+    if (h === 19 || h === 21 || h === 8) return 0.04;
+    if (h >= 6 && h <= 22) return 0.018;
+    return 0.004;
+  };
+  const stat = (v: number, spread: number) => ({ n: 20, q10: v * (1 - spread * 1.6), q25: v * (1 - spread), median: v, q75: v * (1 + spread), q90: v * (1 + spread * 1.6) });
+  const hourly = (weekend: boolean) => Array.from({ length: 24 }, (_, h) => ({ ...stat(base(h, weekend) * k * (0.9 + (seed % 5) * 0.05), 0.35), activeShare: h >= 1 && h < 5 && !res ? 0 : 1 }));
+  const cum = (weekend: boolean) => {
+    let acc = 0;
+    return Array.from({ length: 24 }, (_, h) => stat((acc += base(h, weekend) * k), 0.15));
+  };
+  const day = (weekend: boolean) => stat(Array.from({ length: 24 }, (_, h) => base(h, weekend) * k).reduce((a, b) => a + b, 0), 0.15);
+  const variant = seed % 4;
+  const status = variant === 1 ? 'learning' : variant === 2 ? 'adapting' : 'ready';
+  const tz = 'America/Sao_Paulo';
+  const now = Date.now();
+  const hourStart = Math.floor(now / H) * H;
+  const recent = Array.from({ length: 24 }, (_, i) => hourStart - (24 - i) * H).map((t) => {
+    const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(t)) % 24;
+    const wd = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(t);
+    const leak = variant === 3 && hour >= 1 && hour < 5 ? 0.012 : 0;
+    return { t: iso(t), value: base(hour, wd === 'Sat' || wd === 'Sun') * k * (0.85 + ((t / H) % 7) * 0.05) + leak };
+  });
+  const reasons = variant === 3
+    ? [{ check: 'night', score: 3.4, value: 0.012, expected: 0, limit: 0.006, text: 'consumo contínuo de madrugada de pelo menos 12 L por hora (o normal é 0 L); possível vazamento' }]
+    : [];
+  const daysAgo = (d: number) => iso(now - d * 24 * H).slice(0, 10);
+  return {
+    deviceId,
+    kind,
+    unit,
+    timezone: tz,
+    requirements: { minDays: 14, minHoursPerDay: 20, windowDays: 56, halfLifeDays: 14, minDaysAfterChange: 7 },
+    learnedAt: iso(now - 6 * H),
+    pattern: {
+      status,
+      validDays: status === 'learning' ? 9 : status === 'adapting' ? 4 : 42,
+      requiredDays: status === 'learning' ? 14 : status === 'adapting' ? 7 : 14,
+      firstDay: daysAgo(42),
+      lastDay: daysAgo(1),
+      adaptedSince: status === 'adapting' ? daysAgo(4) : null,
+      change: status === 'adapting' ? 'up' : null,
+      scale: res ? 5 : 0.005,
+      hourly: { weekday: hourly(false), weekend: hourly(true) },
+      cumulative: { weekday: cum(false), weekend: cum(true) },
+      daily: { weekday: day(false), weekend: day(true) },
+      night: stat(0, 0),
+      level: null,
+    },
+    evaluation: status === 'ready' ? { score: reasons.length ? 3.4 : 0.4, reasons, evaluatedAt: iso(hourStart + 7 * 60_000 - (now - hourStart < 7 * 60_000 ? H : 0)) } : null,
+    recent,
+    recentLevels: [],
+  };
 }
