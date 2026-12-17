@@ -171,7 +171,9 @@ Quem preferir o painel no domínio principal (sem site) pode rodar só
 ## Site institucional
 
 O site de apresentação fica na pasta `site/` (HTML, CSS e imagens, sem build) e é servido pelo
-próprio Caddy, no mesmo servidor. O botão **Acessar** leva ao painel e o formulário **Solicitar
+próprio Caddy, no mesmo servidor. Páginas: `index.html` (empresas de medição e administradoras),
+`condominios.html` (condomínios e síndicos) e `integracoes.html` (entradas, API e webhooks, com link
+para a documentação em `/docs` do painel). O botão **Acessar** leva ao painel e o formulário **Solicitar
 orçamento** grava o pedido no banco.
 
 - **Ver antes de ter domínio:** `sudo /opt/sigmapi/deploy/site.sh --provisorio` publica o site em
@@ -183,7 +185,9 @@ orçamento** grava o pedido no banco.
   a administração da plataforma), com situação e anotações. Se o envio de e-mails (`SMTP_URL`)
   estiver configurado, cada pedido também chega por e-mail para o `ADMIN_EMAIL`, ou para outro
   endereço com `--pedidos-para voce@empresa.com.br`.
-- **Mudar textos:** edite `site/index.html`. As telas do sistema ficam em `site/assets/prints/`.
+- **Caso de uso:** a seção `#caso` da home está pronta e escondida (`hidden`). Quando o piloto tiver
+  números reais e um depoimento autorizado, troque os textos entre colchetes e apague o `hidden`.
+- **Mudar textos:** edite os arquivos `.html` da pasta `site/`. As telas do sistema ficam em `site/assets/prints/`.
 - **Vercel (opcional):** o site também funciona lá (importe o repositório com *Root Directory*
   `site`, sem build). Nesse caso edite `site/config.js`: `painelUrl` com o endereço do painel e
   `apiUrl` com o mesmo endereço, para o formulário enviar os pedidos ao servidor.

@@ -31,6 +31,7 @@ export interface Brand {
   primaryColor: string | null;
   supportEmail: string | null;
   isPlatform: boolean;
+  showPoweredBy?: boolean;
 }
 
 export interface TenantBranding {
@@ -40,6 +41,7 @@ export interface TenantBranding {
   emailFromName?: string;
   emailFrom?: string;
   supportEmail?: string;
+  showPoweredBy?: boolean;
 }
 
 export interface TenantLimits {
@@ -665,6 +667,8 @@ export interface Lead {
   profile: string;
   city: string | null;
   units: number | null;
+  condominiums?: number | null;
+  measurementTypes?: string[];
   utilities: string[];
   message: string | null;
   source: string | null;

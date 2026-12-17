@@ -63,10 +63,10 @@ export function Logo() {
   );
 }
 
-/** Assinatura discreta da plataforma nas empresas clientes. */
+/** Assinatura discreta da plataforma, só se a empresa cliente escolheu mostrar. */
 export function PoweredBy({ className }: { className?: string }) {
   const brand = useBrand();
-  if (brand.isPlatform) return null;
+  if (brand.isPlatform || !brand.showPoweredBy) return null;
   return <div className={clsx('text-[10.5px] text-ink-3', className)}>powered by <span className="font-semibold">SigmaPi</span></div>;
 }
 

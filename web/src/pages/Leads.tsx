@@ -18,8 +18,10 @@ export const LEAD_PROFILE: Record<string, string> = {
   administradora: 'Administradora',
   prestadora: 'Prestadora de serviços',
   construtora: 'Construtora',
+  empresa_medicao: 'Empresa de medição',
   outro: 'Outro',
 };
+const MEASUREMENT: Record<string, string> = { fotomedicao: 'Fotomedição', telemetria: 'Telemetria', iot: 'IoT / sensores', planilha: 'Planilhas', leitura_manual: 'Leitura manual' };
 const UTILITY: Record<string, string> = { agua: 'Água', gas: 'Gás', energia: 'Energia', reservatorios: 'Reservatórios' };
 
 const statusTone = (s: LeadStatus) => (s === 'novo' ? 'accent' : s === 'fechado' ? 'good' : s === 'descartado' ? 'muted' : undefined);
@@ -75,6 +77,7 @@ export function LeadsPage() {
                   <th>Quem pediu</th>
                   <th>Perfil</th>
                   <th>Quer monitorar</th>
+                  <th className="text-right">Condomínios</th>
                   <th className="text-right">Unidades</th>
                   <th>Recebido</th>
                   <th>Situação</th>
@@ -92,6 +95,7 @@ export function LeadsPage() {
                     </td>
                     <td className="text-ink-2">{LEAD_PROFILE[l.profile] ?? l.profile}</td>
                     <td className="text-ink-2">{l.utilities.map((u) => UTILITY[u] ?? u).join(', ') || '—'}</td>
+                    <td className="tabular text-right text-ink-2">{l.condominiums != null ? num(l.condominiums, 0) : '—'}</td>
                     <td className="tabular text-right text-ink-2">{l.units != null ? num(l.units, 0) : '—'}</td>
                     <td className="whitespace-nowrap text-ink-2" title={dateTime(l.createdAt)}>
                       {ago(l.createdAt)}
@@ -130,7 +134,9 @@ function LeadModal({ lead, onClose }: { lead: Lead; onClose: () => void }) {
     ['Empresa / condomínio', lead.company],
     ['Perfil', LEAD_PROFILE[lead.profile] ?? lead.profile],
     ['Cidade', lead.city],
+    ['Condomínios atendidos', lead.condominiums != null ? num(lead.condominiums, 0) : null],
     ['Unidades / medidores', lead.units != null ? num(lead.units, 0) : null],
+    ['Como mede hoje', (lead.measurementTypes ?? []).map((m) => MEASUREMENT[m] ?? m).join(', ') || null],
     ['Quer monitorar', lead.utilities.map((u) => UTILITY[u] ?? u).join(', ') || null],
     ['Recebido em', dateTime(lead.createdAt)],
   ];

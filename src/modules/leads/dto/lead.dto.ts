@@ -3,8 +3,9 @@ import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsEmail, IsIn, IsInt, IsOptional, IsString, Length, Max, MaxLength, Min } from 'class-validator';
 import { LEAD_STATUSES, LeadStatus } from '../lead.entity.js';
 
-export const LEAD_PROFILES = ['condominio', 'administradora', 'prestadora', 'construtora', 'outro'];
+export const LEAD_PROFILES = ['empresa_medicao', 'administradora', 'prestadora', 'condominio', 'construtora', 'outro'];
 export const LEAD_UTILITIES = ['agua', 'gas', 'energia', 'reservatorios'];
+export const LEAD_MEASUREMENTS = ['fotomedicao', 'telemetria', 'iot', 'planilha', 'leitura_manual'];
 
 const trim = Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 
@@ -24,6 +25,21 @@ export class CreateLeadDto {
   @Min(0)
   @Max(1_000_000)
   units?: number;
+
+  @ApiPropertyOptional({ description: 'Condomínios atendidos' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000)
+  condominiums?: number;
+
+  @ApiPropertyOptional({ enum: LEAD_MEASUREMENTS, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(LEAD_MEASUREMENTS.length)
+  @IsIn(LEAD_MEASUREMENTS, { each: true })
+  measurementTypes?: string[];
 
   @ApiPropertyOptional({ enum: LEAD_UTILITIES, isArray: true })
   @IsOptional()

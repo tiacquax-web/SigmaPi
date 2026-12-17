@@ -83,7 +83,7 @@ export class NotificationsService implements OnApplicationBootstrap {
     let detail: string | null = null;
     const t = await this.tenants.current();
     const b = this.tenants.publicBranding(t);
-    const brand: MailBrand = { productName: b.productName, logoUrl: b.logoUrl, primaryColor: b.primaryColor, supportEmail: b.supportEmail, poweredBy: !t.isPlatform };
+    const brand: MailBrand = { productName: b.productName, logoUrl: b.logoUrl, primaryColor: b.primaryColor, supportEmail: b.supportEmail, poweredBy: !t.isPlatform && !!b.showPoweredBy };
     subject = applyBrand(subject, brand, false);
     html = applyBrand(html, brand, true);
     text = applyBrand(text, brand, false);

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ImageUp, Mail, Trash2 } from 'lucide-react';
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { Card, Field, PageHeader, Spinner, Tag, useToast } from '../components/ui';
+import { Card, Field, PageHeader, Spinner, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { num } from '../lib/format';
@@ -47,7 +47,7 @@ function BrandForm({ tenant }: { tenant: Tenant }) {
     setName(tenant.name);
     setB(tenant.branding ?? {});
   }, [tenant]);
-  const set = (k: keyof TenantBranding, v: string) => setB((x) => ({ ...x, [k]: v }));
+  const set = (k: keyof TenantBranding, v: string | boolean) => setB((x) => ({ ...x, [k]: v }));
 
   const save = useMutation({
     mutationFn: () => {
@@ -143,6 +143,16 @@ function BrandForm({ tenant }: { tenant: Tenant }) {
         </div>
       </div>
 
+      {!tenant.isPlatform && (
+        <label className="mb-4 flex items-center gap-3 text-sm">
+          <Toggle checked={!!b.showPoweredBy} onChange={(v) => set('showPoweredBy', v)} />
+          <span>
+            Mostrar &quot;powered by SigmaPi&quot; no painel e nos e-mails
+            <span className="block text-xs text-ink-3">Desligado, os condomínios e moradores veem só a sua marca.</span>
+          </span>
+        </label>
+      )}
+
       <div className="mb-4 mt-1">
         <div className="label mb-1.5">Prévia do e-mail</div>
         <div className="overflow-hidden rounded-[10px] border border-line bg-white text-[#191919]">
@@ -162,7 +172,7 @@ function BrandForm({ tenant }: { tenant: Tenant }) {
           </div>
           <div className="border-t border-[#eef0f3] px-4 py-2 text-[11px] text-[#8a8f98]">
             Mensagem automática de {product}.{b.supportEmail ? ` Dúvidas: ${b.supportEmail}.` : ''}
-            {!tenant.isPlatform && <div className="mt-1 text-[10px] text-[#b0b4ba]">powered by SigmaPi</div>}
+            {!tenant.isPlatform && b.showPoweredBy && <div className="mt-1 text-[10px] text-[#b0b4ba]">powered by SigmaPi</div>}
           </div>
         </div>
       </div>
