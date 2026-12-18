@@ -3,6 +3,9 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { Interval } from '@nestjs/schedule';
 import { Events } from '../../../common/events.js';
 import { runWithTenant } from '../../../common/tenancy/tenant-context.js';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import mqtt, { MqttClient } from 'mqtt';
 import { DevicesService } from '../../devices/devices.service.js';
 import { IngestionService } from '../../readings/ingestion.service.js';
@@ -21,7 +24,8 @@ interface Subscription {
  * `settings.mqtt` e envia as mensagens para a ingestão. Reconecta sozinho e
  * reavalia as conexões a cada minuto (criadas, alteradas ou desabilitadas).
  * Credenciais em `credentials`: mqttUsername, mqttPassword e, se o broker exigir
- * certificado, mqttCa / mqttCert / mqttKey (PEM).
+ * certificado, mqttCa / mqttCert / mqttKey (PEM). O certificado também pode ficar em
+ * arquivos no servidor (MQTT_CERTS_DIR, ver `settings.mqtt.tlsFiles`), que têm prioridade.
  */
 @Injectable()
 export class MqttIngestService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -83,11 +87,33 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
   }
 
   private fingerprint(conn: ProviderConnection, cfg: MqttSettings): string {
-    return JSON.stringify([cfg, conn.credentials?.mqttUsername, conn.credentials?.mqttPassword, conn.updatedAt]);
+    const tls = this.tlsFromFiles(conn, cfg);
+    const tlsHash = createHash('sha256').update(JSON.stringify(tls)).digest('hex');
+    return JSON.stringify([cfg, conn.credentials?.mqttUsername, conn.credentials?.mqttPassword, conn.updatedAt, tlsHash]);
+  }
+
+  /** Lê o certificado do cliente da pasta MQTT_CERTS_DIR (troca de certificado reconecta sozinho). */
+  tlsFromFiles(conn: Pick<ProviderConnection, 'providerCode'>, cfg: MqttSettings): { key?: string; cert?: string; ca?: string } {
+    const dir = process.env.MQTT_CERTS_DIR || '/run/sigmapi/mqtt';
+    const code = conn.providerCode;
+    const names = { key: `${code}.key`, cert: `${code}.crt`, ca: `${code}-ca.crt`, ...(cfg.tlsFiles ?? {}) };
+    const out: { key?: string; cert?: string; ca?: string } = {};
+    for (const k of ['key', 'cert', 'ca'] as const) {
+      const name = names[k];
+      if (!name) continue;
+      const file = join(dir, basename(name)); // só nomes de arquivo: nada fora da pasta
+      try {
+        if (existsSync(file)) out[k] = readFileSync(file, 'utf8');
+      } catch (err) {
+        this.logger.warn(`MQTT: não foi possível ler ${file}: ${err}`);
+      }
+    }
+    return out;
   }
 
   private connect(conn: ProviderConnection, cfg: MqttSettings): void {
     const c = conn.credentials ?? {};
+    const tls = this.tlsFromFiles(conn, cfg);
     const client = mqtt.connect(cfg.url, {
       clientId:
         cfg.clientId ??
@@ -95,9 +121,9 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
         `sigmapi-${conn.id.slice(0, 8)}-${Math.random().toString(16).slice(2, 8)}`,
       username: c.mqttUsername,
       password: c.mqttPassword,
-      ca: c.mqttCa,
-      cert: c.mqttCert,
-      key: c.mqttKey,
+      ca: tls.ca ?? c.mqttCa,
+      cert: tls.cert ?? c.mqttCert,
+      key: tls.key ?? c.mqttKey,
       reconnectPeriod: 5000,
       connectTimeout: 15000,
       clean: true,
