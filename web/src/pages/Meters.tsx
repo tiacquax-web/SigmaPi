@@ -1,14 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Gauge, Pencil, Plus, Trash2 } from 'lucide-react';
+import { FileSpreadsheet, Gauge, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { DevicePicker } from '../components/DevicePicker';
+import { AddDevicesModal, ImportMetersModal } from '../components/MeterBulk';
 import { Empty, Field, Modal, PageHeader, Spinner, StatusPill, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { ago, num, utilityLabel } from '../lib/format';
 import { latestIndex, useDeviceIndex, useFleetLatest, useMeters } from '../lib/queries';
+import type { MeterAssignRow } from '../lib/meterImport';
 import type { ConsumptionReport, Meter } from '../lib/types';
+import { useCondos } from './Condominiums';
 
 function startOfToday() {
   const d = new Date();
@@ -27,16 +30,25 @@ export function MetersPage() {
   const devices = useDeviceIndex();
   const { can } = useAuth();
   const navigate = useNavigate();
-  const [group, setGroup] = useState('');
+  const [condo, setCondo] = useState('');
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Partial<Meter> | null>(null);
+  const [bulk, setBulk] = useState<'devices' | 'sheet' | null>(null);
   const li = latestIndex(latest);
   const todayBy = new Map((today?.totals ?? []).map((t) => [t.meterId, t.total]));
-  const groups = [...new Set((meters ?? []).map((m) => m.groupName).filter(Boolean))] as string[];
+  const condos = [...new Map((meters ?? []).filter((m) => m.condominiumId).map((m) => [m.condominiumId!, m.condominiumName!])).entries()].sort((a, b) =>
+    a[1].localeCompare(b[1], 'pt-BR'),
+  );
+  const unassigned = (meters ?? []).filter((m) => !m.condominiumId).length;
 
   const list = useMemo(
-    () => (meters ?? []).filter((m) => (!group || m.groupName === group) && (!q || `${m.code} ${m.name} ${m.consumerUnit ?? ''}`.toLowerCase().includes(q.toLowerCase()))),
-    [meters, group, q],
+    () =>
+      (meters ?? []).filter(
+        (m) =>
+          (!condo || (condo === 'none' ? !m.condominiumId : m.condominiumId === condo)) &&
+          (!q || `${m.code} ${m.name} ${m.consumerUnit ?? ''} ${m.unitLabel ?? ''}`.toLowerCase().includes(q.toLowerCase())),
+      ),
+    [meters, condo, q],
   );
 
   return (
@@ -46,20 +58,31 @@ export function MetersPage() {
         subtitle="Hidrômetros, medidores de energia e de gás, com leitura atual e consumo do dia."
         actions={
           can('admin') && (
-            <button className="btn btn-primary" onClick={() => setEditing({})}>
-              <Plus size={15} /> Novo medidor
-            </button>
+            <>
+              <button className="btn" onClick={() => setBulk('sheet')}>
+                <FileSpreadsheet size={15} /> Importar planilha
+              </button>
+              <button className="btn" onClick={() => setBulk('devices')}>
+                <ListPlus size={15} /> Adicionar dispositivos
+              </button>
+              <button className="btn btn-primary" onClick={() => setEditing({})}>
+                <Plus size={15} /> Novo medidor
+              </button>
+            </>
           )
         }
       />
       <div className="card">
         <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
           <input className="input h-9 max-w-xs" placeholder="Código, nome ou unidade" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select className="input h-9 max-w-[260px]" value={group} onChange={(e) => setGroup(e.target.value)}>
-            <option value="">Todos os grupos</option>
-            {groups.map((g) => (
-              <option key={g}>{g}</option>
+          <select className="input h-9 max-w-[260px]" value={condo} onChange={(e) => setCondo(e.target.value)}>
+            <option value="">Todos os condomínios</option>
+            {condos.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
             ))}
+            {unassigned > 0 && <option value="none">Sem condomínio ({unassigned})</option>}
           </select>
           <span className="ml-auto text-xs text-ink-3">{list.length} medidores</span>
         </div>
@@ -67,7 +90,7 @@ export function MetersPage() {
           <Spinner />
         ) : !list.length ? (
           <Empty icon={<Gauge size={28} />} title="Nenhum medidor cadastrado">
-            Cadastre os medidores e associe cada um ao dispositivo de telemetria que envia as leituras.
+            Use <b>Adicionar dispositivos</b> para transformar de uma vez os dispositivos das integrações em medidores de um condomínio, ou <b>Importar planilha</b>.
           </Empty>
         ) : (
           <div className="overflow-x-auto">
@@ -76,7 +99,7 @@ export function MetersPage() {
                 <tr>
                   <th>Medidor</th>
                   <th>Tipo</th>
-                  <th>Grupo</th>
+                  <th>Condomínio</th>
                   <th className="text-right">Leitura atual</th>
                   <th className="text-right">Vazão / potência</th>
                   <th className="text-right">Consumo hoje</th>
@@ -95,13 +118,22 @@ export function MetersPage() {
                         <div className="font-medium">{m.code}</div>
                         <div className="text-xs text-ink-3">
                           {m.name}
-                          {m.consumerUnit && !m.name.includes(m.consumerUnit) ? ` · ${m.consumerUnit}` : ''}
+                          {m.consumerUnit && !m.condominiumName && !m.name.includes(m.consumerUnit) ? ` · ${m.consumerUnit}` : ''}
                         </div>
                       </td>
                       <td>
                         <Tag tone={m.utility === 'water' ? 'accent' : 'muted'}>{utilityLabel[m.utility]}</Tag>
                       </td>
-                      <td className="text-ink-2">{m.groupName ?? '—'}</td>
+                      <td className="text-ink-2">
+                        {m.condominiumName ? (
+                          <>
+                            <div>{m.condominiumName}</div>
+                            <div className="text-xs text-ink-3">{m.unitLabel}</div>
+                          </>
+                        ) : (
+                          <span className="text-xs text-ink-3">Sem condomínio</span>
+                        )}
+                      </td>
                       <td className="tabular text-right">
                         {tot ? num(tot.value * m.multiplier, 1) : '—'} <span className="text-xs text-ink-3">{m.unit === 'm3' ? 'm³' : m.unit}</span>
                       </td>
@@ -128,6 +160,8 @@ export function MetersPage() {
         )}
       </div>
       {editing && <MeterForm meter={editing} onClose={() => setEditing(null)} />}
+      {bulk === 'devices' && <AddDevicesModal onClose={() => setBulk(null)} />}
+      {bulk === 'sheet' && <ImportMetersModal onClose={() => setBulk(null)} />}
     </>
   );
 }
@@ -141,8 +175,8 @@ function MeterForm({ meter, onClose }: { meter: Partial<Meter>; onClose: () => v
     deviceId: meter.deviceId ?? '',
     utility: meter.utility ?? 'water',
     unit: meter.unit ?? 'm3',
-    consumerUnit: meter.consumerUnit ?? '',
-    groupName: meter.groupName ?? '',
+    consumerUnit: meter.unitLabel ?? meter.consumerUnit ?? '',
+    condominiumId: meter.condominiumId ?? '',
     multiplier: String(meter.multiplier ?? 1),
     active: meter.active ?? true,
     ignoreLeak: meter.settings?.ignoreLeak ?? false,
@@ -157,7 +191,6 @@ function MeterForm({ meter, onClose }: { meter: Partial<Meter>; onClose: () => v
     utility: f.utility,
     unit: f.unit,
     consumerUnit: f.consumerUnit || undefined,
-    groupName: f.groupName || undefined,
     multiplier: Number(f.multiplier.replace(',', '.')) || 1,
     active: f.active,
     settings: { ...meter.settings, ignoreLeak: f.ignoreLeak, ignoreAnomaly: f.ignoreAnomaly, mainMeter: f.mainMeter },
@@ -167,8 +200,22 @@ function MeterForm({ meter, onClose }: { meter: Partial<Meter>; onClose: () => v
     toast(msg);
     onClose();
   };
+  const { data: condoList } = useCondos();
   const save = useMutation({
-    mutationFn: () => (meter.id ? api.patch(`/admin/meters/${meter.id}`, body()) : api.post('/admin/meters', body())),
+    mutationFn: async () => {
+      const saved = meter.id ? await api.patch<Meter>(`/admin/meters/${meter.id}`, body()) : await api.post<Meter>('/admin/meters', body());
+      // condomínio e unidade: põe o medidor na unidade (criando-a se não existir) ou tira do condomínio
+      const changed = f.condominiumId !== (meter.condominiumId ?? '') || (f.condominiumId && f.consumerUnit !== (meter.unitLabel ?? meter.consumerUnit ?? ''));
+      if (changed) {
+        const row: MeterAssignRow = f.condominiumId
+          ? { meterId: saved.id, condominiumId: f.condominiumId, unit: f.consumerUnit || undefined, mainMeter: f.mainMeter || undefined }
+          : { meterId: saved.id, condominiumId: null };
+        const r = await api.post<{ rows: { status: string; message?: string }[] }>('/admin/meters/assign', { rows: [row] });
+        if (r.rows[0]?.status === 'error') throw new Error(r.rows[0].message);
+        void qc.invalidateQueries({ queryKey: ['condos'] });
+      }
+      return saved;
+    },
     onSuccess: () => done(meter.id ? 'Medidor atualizado' : 'Medidor cadastrado'),
     onError: (e) => toast((e as Error).message, 'error'),
   });
@@ -215,11 +262,18 @@ function MeterForm({ meter, onClose }: { meter: Partial<Meter>; onClose: () => v
         <Field label="Unidade do totalizador">
           <input className="input" value={f.unit} onChange={(e) => set('unit')(e.target.value)} />
         </Field>
-        <Field label="Unidade consumidora">
-          <input className="input" value={f.consumerUnit} onChange={(e) => set('consumerUnit')(e.target.value)} placeholder="Apto 101" />
+        <Field label="Condomínio">
+          <select className="input" value={f.condominiumId} onChange={(e) => set('condominiumId')(e.target.value)}>
+            <option value="">Sem condomínio</option>
+            {condoList?.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
         </Field>
-        <Field label="Grupo (condomínio, cliente, região)">
-          <input className="input" value={f.groupName} onChange={(e) => set('groupName')(e.target.value)} />
+        <Field label="Unidade" hint={f.condominiumId ? 'Ex.: Bloco A 101. Se não existir no condomínio, é criada.' : undefined}>
+          <input className="input" value={f.consumerUnit} onChange={(e) => set('consumerUnit')(e.target.value)} placeholder="Bloco A 101" />
         </Field>
         <Field label="Multiplicador" hint="Fator aplicado ao valor bruto (ex.: litros por pulso).">
           <input className="input" value={f.multiplier} onChange={(e) => set('multiplier')(e.target.value)} />

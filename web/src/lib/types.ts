@@ -133,6 +133,10 @@ export interface Meter {
   multiplier: number;
   active: boolean;
   unitId?: string | null;
+  /** Condomínio e unidade onde o medidor está (lista de medidores). */
+  condominiumId?: string | null;
+  condominiumName?: string | null;
+  unitLabel?: string | null;
   settings?: MeterSettings;
   latest?: { time: string; value: number; unit: string } | null;
 }

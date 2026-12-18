@@ -152,7 +152,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
   );
 }
 
-export function Modal({ title, open, onClose, children, footer, wide }: { title: string; open: boolean; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+export function Modal({ title, open, onClose, children, footer, wide }: { title: string; open: boolean; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean | 'xl' }) {
   useEffect(() => {
     if (!open) return;
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -162,7 +162,7 @@ export function Modal({ title, open, onClose, children, footer, wide }: { title:
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[2000] flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-[8vh] backdrop-blur-sm" onMouseDown={onClose}>
-      <div className={clsx('card w-full', wide ? 'max-w-2xl' : 'max-w-lg')} onMouseDown={(e) => e.stopPropagation()}>
+      <div className={clsx('card w-full', wide === 'xl' ? 'max-w-5xl' : wide ? 'max-w-2xl' : 'max-w-lg')} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between border-b border-line px-5 py-4">
           <h3 className="font-semibold">{title}</h3>
           <button className="btn btn-ghost p-1.5" onClick={onClose} aria-label="Fechar">

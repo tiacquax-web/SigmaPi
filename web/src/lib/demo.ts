@@ -634,7 +634,18 @@ on('GET', '/admin/devices/:id/readings', (m, q) => {
   return bucket && metric ? series(d, metric, from, to, bucket) : raw(d, from, to, metric);
 });
 
-on('GET', '/admin/meters', () => meters);
+on('GET', '/admin/meters', () =>
+  meters.map((m) => {
+    const u = unitsDemo.find((x) => x.id === m.unitId);
+    const c = u ? condos.find((x) => x.id === u.condominiumId) : undefined;
+    return { ...m, condominiumId: c?.id ?? null, condominiumName: c?.name ?? null, unitLabel: u ? (u.block ? `${u.block} · ${u.number}` : u.number) : null };
+  }),
+);
+// associação em lote: na demonstração só devolve a prévia, sem gravar
+on('POST', '/admin/meters/assign', (_m, _q, b) => {
+  const rows = ((b as { rows?: unknown[] }).rows ?? []).map((_r, i) => ({ line: i + 1, status: 'unchanged' as const, meterCode: '—', meterName: 'Demonstração' }));
+  return { dryRun: true, created: 0, updated: 0, unchanged: rows.length, errors: 0, condosCreated: 0, unitsCreated: 0, rows };
+});
 on('GET', '/admin/patterns/devices/:id', (m) => demoPattern(m[1]));
 on('POST', '/admin/patterns/learn', () => ({ devices: meters.length + reservoirs.length }));
 on('GET', '/admin/meters/:id', (m) => {

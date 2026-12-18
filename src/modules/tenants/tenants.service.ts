@@ -120,12 +120,14 @@ export class TenantsService implements OnModuleInit {
   }
 
   /** Bloqueia o cadastro quando a empresa atingiu o limite contratado. */
-  async assertLimit(kind: LimitKind) {
+  /** Barra a criação de `adding` registros novos se passar do limite do plano. */
+  async assertLimit(kind: LimitKind, adding = 1) {
+    if (adding <= 0) return;
     const t = await this.current();
     const max = t.limits?.[kind];
     if (max === undefined || max === null) return;
     const [{ n }] = await this.db.query(`SELECT count(*)::int AS n FROM ${LIMIT_TABLE[kind].table}`);
-    if (n >= max) throw new ForbiddenException(`Limite do plano atingido: ${max} ${LIMIT_TABLE[kind].label}. Fale com o suporte para ampliar.`);
+    if (n + adding > max) throw new ForbiddenException(`Limite do plano atingido: ${max} ${LIMIT_TABLE[kind].label}. Fale com o suporte para ampliar.`);
   }
 
   // ------------------------------------------------------------ plataforma

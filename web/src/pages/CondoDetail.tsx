@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ArrowLeft, BellPlus, Droplets, Download, Home, Link2, Mail, Pencil, Plus, Send, Settings, Trash2, TriangleAlert, Unlink, UserRound } from 'lucide-react';
+import { ArrowLeft, BellPlus, ListPlus, Droplets, Download, Home, Link2, Mail, Pencil, Plus, Send, Settings, Trash2, TriangleAlert, Unlink, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { RankBars } from '../components/charts';
 import { Tank } from '../components/Tank';
+import { AddDevicesModal } from '../components/MeterBulk';
 import { initialPeriod, PeriodPicker, PeriodState, resolvePeriod } from '../components/PeriodPicker';
 import { AlertStatusBadge, Card, Empty, ErrorBox, Field, Modal, PageHeader, Segmented, SeverityBadge, Spinner, StatTile, Tag, Toggle, useToast } from '../components/ui';
 import { api, downloadCsv } from '../lib/api';
@@ -237,18 +238,25 @@ function UnitsTab({ condo, units, loading }: { condo: Condominium; units?: Unit[
   const { can } = useAuth();
   const navigate = useNavigate();
   const [editing, setEditing] = useState<Partial<Unit> | null>(null);
+  const [adding, setAdding] = useState(false);
   return (
     <Card
       title="Unidades"
       bodyClass="overflow-x-auto p-0"
       actions={
         can('admin') && (
-          <button className="btn btn-primary" onClick={() => setEditing({ condominiumId: condo.id })}>
-            <Plus size={15} /> Nova unidade
-          </button>
+          <div className="flex gap-2">
+            <button className="btn" onClick={() => setAdding(true)}>
+              <ListPlus size={15} /> Adicionar medidores
+            </button>
+            <button className="btn btn-primary" onClick={() => setEditing({ condominiumId: condo.id })}>
+              <Plus size={15} /> Nova unidade
+            </button>
+          </div>
         )
       }
     >
+      {adding && <AddDevicesModal condominiumId={condo.id} onClose={() => setAdding(false)} />}
       {loading ? (
         <Spinner />
       ) : !units?.length ? (
