@@ -31,6 +31,10 @@ services:
       DB_HOST: db
       DB_PORT: 5432
       PORT: 3000
+      MQTT_CERTS_DIR: /run/sigmapi/mqtt
+    volumes:
+      # Certificado do MQTT (deploy/mqtt-certificado.sh). A chave privada fica só no servidor.
+      - ../mqtt:/run/sigmapi/mqtt:ro
     depends_on:
       db:
         condition: service_healthy

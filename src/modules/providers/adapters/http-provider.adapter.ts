@@ -49,6 +49,12 @@ export interface MqttSettings {
   fieldMap?: Partial<FieldMap>;
   /** Se o ID do dispositivo vier no tópico (ex.: devices/<id>/data), a posição dele (0 = primeiro nível). */
   deviceIdTopicLevel?: number;
+  /**
+   * Certificado do cliente guardado em arquivos no servidor (pasta MQTT_CERTS_DIR, montada só
+   * leitura no container), para a chave privada não passar pelo painel. Nomes de arquivo, sem pasta.
+   * Padrão: <provedor>.key, <provedor>.crt e <provedor>-ca.crt (os que existirem).
+   */
+  tlsFiles?: { key?: string; cert?: string; ca?: string };
 }
 
 /**

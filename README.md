@@ -213,6 +213,19 @@ dispositivo vier no tópico (ex.: `grouplink/devices/<id>/data`), informe a posi
 O broker, os tópicos e o formato da mensagem são fornecidos pela GroupLink na liberação do MQTT;
 `GET /api/admin/mqtt/status` mostra se a conexão está ativa.
 
+**Autenticação por certificado (GroupLink).** A GroupLink autentica o MQTT por certificado: ela pede
+um CSR e devolve o certificado assinado. A chave privada é gerada e fica só no servidor:
+
+1. No console do Droplet: `sudo /opt/sigmapi/deploy/mqtt-certificado.sh pedido` e envie o CSR que
+   aparece para suporte@grouplinkone.com.
+2. Quando o certificado chegar: `sudo /opt/sigmapi/deploy/mqtt-certificado.sh certificado` e cole-o.
+   Se mandarem também a CA do broker: `... mqtt-certificado.sh ca`.
+3. No painel, em Integrações, ligue o MQTT na conexão da GroupLink com o endereço do broker e os tópicos.
+
+Os arquivos ficam em `/opt/sigmapi/mqtt` (montada só leitura no container em `MQTT_CERTS_DIR`) com os
+nomes `<provedor>.key`, `<provedor>.crt` e `<provedor>-ca.crt`; para outros nomes use
+`settings.mqtt.tlsFiles`. Eles têm prioridade sobre `mqttKey`/`mqttCert`/`mqttCa` em `credentials`.
+
 ## Passo a passo: conectar a TIM (SPC Manager)
 
 A TIM entrega os dados pela plataforma **SPC Manager** (Nouvenn), de duas formas, e o SigmaPi usa as duas
