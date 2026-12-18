@@ -741,6 +741,15 @@ on('DELETE', '/admin/alert-rules/:id', (m) => void remove(rules, m[1]));
 
 on('GET', '/admin/reports/consumption', (_m, q) => (q.get('format') === 'csv' ? toCsv(consumptionReport(q).rows) : consumptionReport(q)));
 on('GET', '/admin/reports/reservoirs', (_m, q) => (q.get('format') === 'csv' ? toCsv(reservoirReport(q).rows) : reservoirReport(q)));
+on('GET', '/admin/reports/compare', (_m, q) => {
+  const r = demoCompare(q);
+  if (q.get('format') !== 'csv') return r;
+  const label = (p: { from: string; to: string }) => (p.from === p.to ? p.from : `${p.from} a ${p.to}`);
+  return toCsv([
+    ...r.items.map((it) => ({ condominio: it.condominium ?? '', unidade: it.unitLabel ?? '', nome: it.name, codigo: it.code ?? '', ...Object.fromEntries(r.periods.map((p, i) => [label(p), it.totals[i]])), variacao_pct: it.variationPercent, unidade_medida: r.unit })),
+    { condominio: 'TOTAL', unidade: '', nome: '', codigo: '', ...Object.fromEntries(r.periods.map((p) => [label(p), p.total])), variacao_pct: r.periods[1]?.variationPercent ?? null, unidade_medida: r.unit },
+  ]);
+});
 on('GET', '/admin/reports/alerts', (_m, q) => (q.get('format') === 'csv' ? toCsv(alertsReport().rows) : alertsReport()));
 
 on('GET', '/admin/providers', () => [
@@ -1008,5 +1017,116 @@ function demoPattern(deviceId: string) {
     evaluation: status === 'ready' ? { score: reasons.length ? 3.4 : 0.4, reasons, evaluatedAt: iso(hourStart + 7 * 60_000 - (now - hourStart < 7 * 60_000 ? H : 0)) } : null,
     recent,
     recentLevels: [],
+  };
+}
+
+// ---------------------------------------------------------------- comparação de consumo
+/** Mesma resposta de GET /admin/reports/compare, calculada no navegador (horário local). */
+function demoCompare(q: URLSearchParams) {
+  const kind = q.get('kind') === 'reservoir' ? 'reservoir' : 'meter';
+  const utility = (q.get('utility') ?? 'water') as 'water' | 'energy' | 'gas';
+  const condoId = q.get('condominiumId');
+  const ids = new Set((q.get('ids') ?? '').split(',').filter(Boolean));
+  const now = Date.now();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const dkey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const specs = (q.get('periods') ?? '')
+    .split(',')
+    .filter(Boolean)
+    .slice(0, 4)
+    .map((t) => {
+      const [a, b] = t.split('..');
+      return a <= (b ?? a) ? { from: a, to: b ?? a } : { from: b, to: a };
+    });
+  const days = (p: { from: string; to: string }) => Math.round((Date.parse(`${p.to}T12:00:00`) - Date.parse(`${p.from}T12:00:00`)) / DAY) + 1;
+  const bucket: 'hour' | 'day' = q.get('bucket') === 'day' || specs.some((p) => days(p) > 3) ? 'day' : 'hour';
+  const periods = specs.map((p) => {
+    const [y, m, d] = p.from.split('-').map(Number);
+    const n = days(p);
+    const start = new Date(y, m - 1, d).getTime();
+    const end = new Date(y, m - 1, d + n).getTime();
+    const slots: { key: string; a: number; b: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      const day0 = new Date(y, m - 1, d + i);
+      if (bucket === 'day') slots.push({ key: dkey(day0), a: day0.getTime(), b: new Date(y, m - 1, d + i + 1).getTime() });
+      else for (let h = 0; h < 24; h++) slots.push({ key: `${dkey(day0)}T${pad(h)}`, a: new Date(y, m - 1, d + i, h).getTime(), b: new Date(y, m - 1, d + i, h + 1).getTime() });
+    }
+    return { ...p, days: n, start, end, slots };
+  });
+
+  type T = { id: string; deviceId: string; name: string; code: string | null; condominiumId: string | null; condominium: string | null; unitLabel: string | null; mainMeter: boolean; capacity?: number };
+  const condoName = (id: string | null | undefined) => condos.find((c) => c.id === id)?.name ?? null;
+  const all: T[] =
+    kind === 'meter'
+      ? meters
+          .filter((m) => m.utility === utility && m.deviceId)
+          .map((m) => {
+            const u = unitsDemo.find((x) => x.id === m.unitId);
+            return { id: m.id, deviceId: m.deviceId!, name: m.name, code: m.code, condominiumId: u?.condominiumId ?? null, condominium: condoName(u?.condominiumId), unitLabel: u ? (u.block ? `${u.block} · ${u.number}` : u.number) : null, mainMeter: !!m.settings?.mainMeter };
+          })
+      : reservoirs
+          .filter((r) => r.deviceId)
+          .map((r) => {
+            const cid = r.condominiumId ?? condos.find((c) => c.name === r.groupName)?.id ?? null;
+            return { id: r.id, deviceId: r.deviceId!, name: r.name, code: null, condominiumId: cid, condominium: condoName(cid) ?? r.groupName ?? null, unitLabel: null, mainMeter: false, capacity: r.capacityLiters };
+          });
+  const available = all.filter((t) => !condoId || t.condominiumId === condoId);
+  const targets = available.filter((t) => (ids.size ? ids.has(t.id) : !t.mainMeter));
+
+  const usage = (t: T, a: number, b: number): number | null => {
+    const d = devices.find((x) => x.id === t.deviceId)!;
+    const end = Math.min(b, lastTime(d));
+    if (end <= a) return null;
+    if (kind === 'meter') return totalizer(d.id, end) - totalizer(d.id, a);
+    let out = 0;
+    let prev = level(d.id, a);
+    for (let x = a + 15 * 60_000; x <= end; x += 15 * 60_000) {
+      const v = level(d.id, x);
+      if (v < prev) out += prev - v;
+      prev = v;
+    }
+    return (out / 100) * (t.capacity ?? 0) / 1000;
+  };
+  const values = targets.map((t) => periods.map((p) => p.slots.map((s) => (s.a >= now ? null : usage(t, s.a, s.b)))));
+
+  const sum = (xs: (number | null | undefined)[]) => (xs.some((x) => x !== null && x !== undefined) ? xs.reduce<number>((s, x) => s + (x ?? 0), 0) : null);
+  const r3 = (v: number | null) => (v === null ? null : round(v));
+  const change = (a: number | null, b: number | null) => (a === null || b === null || b <= 0 ? null : Math.round(((a - b) / b) * 1000) / 10);
+  const first = periods[0];
+  const firstComplete = !first || now >= first.end;
+  const completed = !first ? 0 : firstComplete ? first.slots.length : Math.max(0, first.slots.findIndex((s) => s.b > now));
+  const cut = firstComplete ? undefined : completed;
+
+  const outPeriods = periods.map((p, i) => {
+    const slots = p.slots.map((s, j) => ({ key: s.key, value: r3(sum(values.map((v) => v[i][j]))) }));
+    const total = r3(sum(slots.map((s) => s.value)));
+    const sameTime = firstComplete ? total : r3(sum(slots.slice(0, cut).map((s) => s.value)));
+    const complete = now >= p.end;
+    const elapsed = complete ? p.days : Math.max((now - p.start) / DAY, 1 / 24);
+    const peak = slots.reduce<{ key: string; value: number } | null>((best, s) => (s.value !== null && (!best || s.value > best.value) ? { key: s.key, value: s.value } : best), null);
+    return { from: p.from, to: p.to, start: iso(p.start), end: iso(p.end), days: p.days, complete, slots, total, sameTime, dailyAverage: total === null ? null : round(total / elapsed), peak, itemsWithData: values.filter((v) => v[i].some((x) => x !== null)).length, variationPercent: null as number | null };
+  });
+  for (let i = 1; i < outPeriods.length; i++) outPeriods[i].variationPercent = firstComplete ? change(outPeriods[0].total, outPeriods[i].total) : change(outPeriods[0].sameTime, outPeriods[i].sameTime);
+
+  const items = targets
+    .map((t, k) => {
+      const totals = periods.map((_, i) => r3(sum(values[k][i])));
+      const sameTime = periods.map((_, i) => r3(sum(values[k][i].slice(0, cut))));
+      const ref = firstComplete ? totals : sameTime;
+      return { id: t.id, name: t.name, code: t.code, condominiumId: t.condominiumId, condominium: t.condominium, unitLabel: t.unitLabel, mainMeter: t.mainMeter, totals, sameTime, variationPercent: periods.length > 1 ? change(ref[0], ref[1]) : null };
+    })
+    .sort((a, b) => (b.totals[0] ?? -1) - (a.totals[0] ?? -1));
+  const ref = (t: T) => ({ id: t.id, name: t.name, code: t.code, condominiumId: t.condominiumId, condominium: t.condominium, unitLabel: t.unitLabel, mainMeter: t.mainMeter });
+  return {
+    kind,
+    utility: kind === 'meter' ? utility : null,
+    unit: kind === 'meter' && utility === 'energy' ? 'kWh' : 'm³',
+    bucket,
+    timezone: 'America/Sao_Paulo',
+    firstComplete,
+    completedSlots: completed,
+    periods: outPeriods,
+    items,
+    available: all.map(ref),
   };
 }

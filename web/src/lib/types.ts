@@ -729,3 +729,43 @@ export interface DevicePatternView {
   recent: { t: string; value: number }[];
   recentLevels: { t: string; value: number }[];
 }
+
+/** Comparação de consumo entre dias (hora a hora) ou períodos (dia a dia): GET /admin/reports/compare. */
+export interface ComparePeriod {
+  from: string;
+  to: string;
+  start: string;
+  end: string;
+  days: number;
+  complete: boolean;
+  slots: { key: string; value: number | null }[];
+  total: number | null;
+  sameTime: number | null;
+  dailyAverage: number | null;
+  peak: { key: string; value: number } | null;
+  itemsWithData: number;
+  variationPercent: number | null;
+}
+
+export interface CompareItemRef {
+  id: string;
+  name: string;
+  code: string | null;
+  condominiumId: string | null;
+  condominium: string | null;
+  unitLabel: string | null;
+  mainMeter: boolean;
+}
+
+export interface CompareResult {
+  kind: 'meter' | 'reservoir';
+  utility: 'water' | 'energy' | 'gas' | null;
+  unit: string;
+  bucket: 'hour' | 'day';
+  timezone: string;
+  firstComplete: boolean;
+  completedSlots: number;
+  periods: ComparePeriod[];
+  items: (CompareItemRef & { totals: (number | null)[]; sameTime: (number | null)[]; variationPercent: number | null })[];
+  available: CompareItemRef[];
+}

@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileSpreadsheet, Gauge, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { DevicePicker } from '../components/DevicePicker';
+import { ConsumptionCompare } from '../components/ConsumptionCompare';
 import { AddDevicesModal, ImportMetersModal } from '../components/MeterBulk';
 import { Empty, Field, Modal, PageHeader, Spinner, StatusPill, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
@@ -12,6 +13,7 @@ import { latestIndex, useDeviceIndex, useFleetLatest, useMeters } from '../lib/q
 import type { MeterAssignRow } from '../lib/meterImport';
 import type { ConsumptionReport, Meter } from '../lib/types';
 import { useCondos } from './Condominiums';
+import { ViewSwitch } from './Reservoirs';
 
 function startOfToday() {
   const d = new Date();
@@ -51,13 +53,25 @@ export function MetersPage() {
     [meters, condo, q],
   );
 
+  const [search, setSearch] = useSearchParams();
+  const setView = (v: 'painel' | 'comparar', item?: string) => setSearch(v === 'comparar' ? { ver: 'comparar', ...(item ? { item } : {}) } : {});
+  if (search.get('ver') === 'comparar')
+    return (
+      <>
+        <PageHeader title="Medidores" subtitle="Compare o consumo entre dias ou períodos, no total ou por medidor." actions={<ViewSwitch value="comparar" onChange={(v) => setView(v)} />} />
+        <ConsumptionCompare key={search.get('item') ?? 'all'} kind="meter" initialId={search.get('item') ?? undefined} />
+      </>
+    );
+
   return (
     <>
       <PageHeader
         title="Medidores"
         subtitle="Hidrômetros, medidores de energia e de gás, com leitura atual e consumo do dia."
         actions={
-          can('admin') && (
+          <>
+            <ViewSwitch value="painel" onChange={(v) => setView(v)} />
+            {can('admin') && (
             <>
               <button className="btn" onClick={() => setBulk('sheet')}>
                 <FileSpreadsheet size={15} /> Importar planilha
@@ -69,7 +83,8 @@ export function MetersPage() {
                 <Plus size={15} /> Novo medidor
               </button>
             </>
-          )
+            )}
+          </>
         }
       />
       <div className="card">
