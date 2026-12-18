@@ -6,6 +6,8 @@ import { toCsv } from '../reports/csv.js';
 import { CondoScoped } from '../auth/roles.js';
 import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
 import { Actor, CondominiumsService } from './condominiums.service.js';
+import { MeterAssignDto } from './dto/meter-assign.dto.js';
+import { MeterAssignService } from './meter-assign.service.js';
 import {
   CreateCondominiumDto,
   CreateContactDto,
@@ -26,7 +28,18 @@ export class CondominiumsController {
   constructor(
     private readonly svc: CondominiumsService,
     private readonly reservoirsSvc: ReservoirsService,
+    private readonly assignSvc: MeterAssignService,
   ) {}
+
+  /**
+   * Cadastra e associa medidores em lote (dispositivos de uma integração ou linhas de planilha):
+   * cria o medidor que faltar, liga ao dispositivo e põe na unidade do condomínio, criando
+   * condomínio e unidade quando não existem. Com dryRun só mostra o que seria feito.
+   */
+  @Post('meters/assign')
+  assignMeters(@Body() dto: MeterAssignDto) {
+    return this.assignSvc.assign(dto);
+  }
 
   @CondoScoped()
   @Get('condominiums')

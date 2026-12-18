@@ -20,6 +20,9 @@ import { CondoContact } from './entities/condo-contact.entity.js';
 import { Condominium } from './entities/condominium.entity.js';
 import { Unit, unitLabel } from './entities/unit.entity.js';
 import { periodConsumption, ReadingPoint, shares } from './period-consumption.js';
+import { splitUnit } from './unit-label.js';
+
+export { splitUnit };
 
 /** Usuário da requisição: quem tem condominiumId só enxerga o próprio condomínio. */
 export interface Actor {
@@ -366,13 +369,6 @@ export class CondominiumsService {
 }
 
 /** "Torre A - 101", "Bloco 2 Apto 34", "101" → bloco e número. */
-export function splitUnit(s: string): { block: string; number: string } {
-  const t = s.trim();
-  const m = t.match(/^(.*?)[\s·\-/,]+(?:apto\.?|ap\.?|apartamento|unidade|casa|loja|sala)?\s*([\w-]+)$/i);
-  if (m && m[1] && /\d|bloco|torre|ed/i.test(m[1])) return { block: m[1].trim().replace(/[\s·\-/,]+$/, ''), number: m[2] };
-  return { block: '', number: t.replace(/^(apto\.?|ap\.?|apartamento|unidade)\s*/i, '') };
-}
-
 /** Leituras com 3 casas (litros), como no visor do hidrômetro. */
 function r3(v: number | null | undefined) {
   return v === null || v === undefined ? null : Math.round(v * 1000) / 1000;

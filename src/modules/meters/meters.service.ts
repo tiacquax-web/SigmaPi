@@ -17,8 +17,20 @@ export class MetersService {
     private readonly tenants: TenantsService,
   ) {}
 
-  findAll(groupName?: string) {
-    return this.repo.find({ where: groupName ? { groupName } : {}, order: { name: 'ASC' } });
+  /** Medidores com o condomínio e a unidade onde estão. */
+  async findAll(groupName?: string) {
+    const list = await this.repo.find({ where: groupName ? { groupName } : {}, order: { name: 'ASC' } });
+    if (!list.length) return [];
+    const rows: { id: string; condominium_id: string; condominium_name: string; unit_label: string }[] = await this.repo.query(
+      `SELECT m.id, u.condominium_id, c.name AS condominium_name,
+              CASE WHEN u.block = '' THEN u.number ELSE u.block || ' · ' || u.number END AS unit_label
+         FROM meters m JOIN units u ON u.id = m.unit_id JOIN condominiums c ON c.id = u.condominium_id`,
+    );
+    const by = new Map(rows.map((r) => [r.id, r]));
+    return list.map((m) => {
+      const r = by.get(m.id);
+      return { ...m, condominiumId: r?.condominium_id ?? null, condominiumName: r?.condominium_name ?? null, unitLabel: r?.unit_label ?? null };
+    });
   }
 
   async findOne(id: string) {
