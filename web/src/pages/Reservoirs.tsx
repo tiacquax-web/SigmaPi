@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Droplets, Pencil, Plus, Trash2, TrendingDown, TrendingUp, Waves, WifiOff } from 'lucide-react';
+import { ArrowRight, BarChart3, Droplets, Pencil, Plus, Trash2, TrendingDown, TrendingUp, Waves, WifiOff } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { BarsChart, TimeSeriesChart, type TsPoint } from '../components/charts';
+import { ConsumptionCompare } from '../components/ConsumptionCompare';
 import { DevicePicker } from '../components/DevicePicker';
 import { RelaySwitches, useMetamConfig } from '../components/MetamPanel';
 import { Tank, type TankShape } from '../components/Tank';
@@ -74,6 +75,21 @@ export function ReservoirsPage() {
   const today = all.reduce((s, r) => s + (r.providerData?.dailyConsumption ?? 0), 0);
   const hasToday = all.some((r) => r.providerData?.dailyConsumption !== undefined && r.providerData?.dailyConsumption !== null);
   const open = all.find((r) => r.id === openId);
+  const [search, setSearch] = useSearchParams();
+  const compareItem = search.get('item') ?? undefined;
+  const setView = (v: 'painel' | 'comparar', item?: string) => setSearch(v === 'comparar' ? { ver: 'comparar', ...(item ? { item } : {}) } : {});
+
+  if (search.get('ver') === 'comparar')
+    return (
+      <>
+        <PageHeader
+          title="Reservatórios"
+          subtitle="Compare a saída de água entre dias ou períodos, no total ou por reservatório."
+          actions={<ViewSwitch value="comparar" onChange={(v) => setView(v)} />}
+        />
+        <ConsumptionCompare key={compareItem ?? 'all'} kind="reservoir" initialId={compareItem} />
+      </>
+    );
 
   return (
     <>
@@ -82,6 +98,7 @@ export function ReservoirsPage() {
         subtitle={data ? `${liters(totalVol)} armazenados de ${liters(totalCap)} de capacidade (${pct(totalCap ? (totalVol / totalCap) * 100 : null)})` : undefined}
         actions={
           <>
+            <ViewSwitch value="painel" onChange={(v) => setView(v)} />
             <Segmented
               value={filter}
               onChange={setFilter}
@@ -184,9 +201,25 @@ export function ReservoirsPage() {
           })}
         </div>
       )}
-      {open && <ReservoirDetail r={open} f={fcBy.get(open.id)} onClose={() => setOpenId(null)} onEdit={can('admin') ? () => setEditing(open) : undefined} />}
+      {open && (
+        <ReservoirDetail r={open} f={fcBy.get(open.id)} onClose={() => setOpenId(null)} onEdit={can('admin') ? () => setEditing(open) : undefined} onCompare={() => setView('comparar', open.id)} />
+      )}
       {editing && <ReservoirForm r={editing} onClose={() => setEditing(null)} />}
     </>
+  );
+}
+
+/** Alterna entre o painel ao vivo e a comparação de consumo. */
+export function ViewSwitch({ value, onChange }: { value: 'painel' | 'comparar'; onChange: (v: 'painel' | 'comparar') => void }) {
+  return (
+    <Segmented
+      value={value}
+      onChange={onChange}
+      options={[
+        { value: 'painel', label: 'Painel' },
+        { value: 'comparar', label: 'Comparar consumo' },
+      ]}
+    />
   );
 }
 
@@ -221,7 +254,7 @@ function useLevelSeries(r: Reservoir, period: '24h' | '7d') {
   });
 }
 
-function ReservoirDetail({ r, f, onClose, onEdit }: { r: Reservoir; f?: ReservoirForecast; onClose: () => void; onEdit?: () => void }) {
+function ReservoirDetail({ r, f, onClose, onEdit, onCompare }: { r: Reservoir; f?: ReservoirForecast; onClose: () => void; onEdit?: () => void; onCompare?: () => void }) {
   const [period, setPeriod] = useState<'24h' | '7d'>('24h');
   const { data: series, isLoading } = useLevelSeries(r, period);
   const s = r.settings ?? {};
@@ -245,6 +278,11 @@ function ReservoirDetail({ r, f, onClose, onEdit }: { r: Reservoir; f?: Reservoi
             <Link to={`/dispositivos/${r.deviceId}`} className="btn mr-auto">
               Ver sensor <ArrowRight size={14} />
             </Link>
+          )}
+          {onCompare && r.deviceId && (
+            <button className="btn" onClick={onCompare}>
+              <BarChart3 size={14} /> Comparar consumo
+            </button>
           )}
           {onEdit && (
             <button className="btn" onClick={onEdit}>
