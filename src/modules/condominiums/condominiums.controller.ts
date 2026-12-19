@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
 import { toCsv } from '../reports/csv.js';
-import { CondoScoped } from '../auth/roles.js';
+import { CondoScoped, MinRole, UserRole } from '../auth/roles.js';
 import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
 import { Actor, CondominiumsService } from './condominiums.service.js';
 import { MeterAssignDto } from './dto/meter-assign.dto.js';
@@ -12,13 +12,14 @@ import {
   CreateCondominiumDto,
   CreateContactDto,
   CreateUnitDto,
+  ManualReadingsDto,
   PeriodDto,
   UpdateCondominiumDto,
   UpdateContactDto,
   UpdateUnitDto,
 } from './dto/condominium.dto.js';
 
-type Req = { user?: Actor };
+type Req = { user?: Actor & { name?: string } };
 
 @ApiTags('Gestão: Condomínios e unidades')
 @ApiBearerAuth()
@@ -120,6 +121,17 @@ export class CondominiumsController {
     return this.svc.createUnit(id, dto);
   }
 
+  /**
+   * Leituras informadas à mão pela administração (manual ou por planilha), para completar o
+   * histórico enquanto as integrações começam. Só administrador da empresa: síndicos e usuários
+   * restritos a um condomínio não têm acesso.
+   */
+  @MinRole(UserRole.ADMIN)
+  @Post('condominiums/:id/manual-readings')
+  manualReadings(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ManualReadingsDto, @Req() req: Req) {
+    return this.svc.setManualReadings(id, req.user, dto.readings);
+  }
+
   /** Leitura inicial, final e consumo de cada unidade no período (JSON ou CSV para rateio). */
   @CondoScoped()
   @Get('condominiums/:id/consumption')
@@ -128,7 +140,7 @@ export class CondominiumsController {
     if (q.format === 'csv') {
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="consumo-${report.condominium.name.replace(/[^\w-]+/g, '-')}.csv"`);
-      res.send(toCsv(report.rows.map(({ unitId: _u, ...r }) => r)));
+      res.send(toCsv(report.rows.map(({ unitId: _u, meterId: _m, ...r }) => r)));
       return;
     }
     res.json(report);

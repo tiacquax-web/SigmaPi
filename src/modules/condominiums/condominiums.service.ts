@@ -330,6 +330,54 @@ export class CondominiumsService {
   }
 
   /** Relatório do condomínio: uma linha por medidor de cada unidade (base para o rateio). */
+  /**
+   * Grava leituras informadas à mão (ex.: leitura inicial do ciclo antes da integração existir).
+   * Substitui uma leitura que já exista no mesmo instante. Só para administradores da empresa.
+   */
+  async setManualReadings(condominiumId: string, actor: (Actor & { name?: string }) | undefined, items: { meterId: string; time: Date; value: number }[]) {
+    await this.get(condominiumId, actor);
+    const units = await this.listUnits(condominiumId);
+    const meters = new Map(units.flatMap((u) => u.meters.map((m) => [m.id, { meter: m, unit: u }] as const)));
+    const errors: string[] = [];
+    const rows: { time: Date; deviceId: string; metric: string; value: number; unit: string; raw: string }[] = [];
+    for (const it of items) {
+      const found = meters.get(it.meterId);
+      if (!found) {
+        errors.push(`Medidor ${it.meterId} não pertence a este condomínio`);
+        continue;
+      }
+      const { meter, unit } = found;
+      if (!meter.deviceId) {
+        errors.push(`${unit.label}: o medidor ${meter.code} não está ligado a um dispositivo`);
+        continue;
+      }
+      const k = meter.multiplier || 1;
+      rows.push({
+        time: it.time,
+        deviceId: meter.deviceId,
+        metric: meter.utility === 'energy' ? Metrics.ENERGY : Metrics.VOLUME,
+        value: it.value / k,
+        unit: meter.unit,
+        raw: JSON.stringify({ source: 'manual', by: actor?.name ?? null, at: new Date().toISOString(), displayed: it.value }),
+      });
+    }
+    for (let i = 0; i < rows.length; i += 500) {
+      const chunk = rows.slice(i, i + 500);
+      const params: unknown[] = [];
+      const values = chunk.map((r, j) => {
+        params.push(r.time, r.deviceId, r.metric, r.value, r.unit, r.raw);
+        const b = j * 6;
+        return `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5}, $${b + 6}::jsonb)`;
+      });
+      await this.db.query(
+        `INSERT INTO readings (time, device_id, metric, value, unit, raw) VALUES ${values.join(', ')}
+         ON CONFLICT (time, device_id, metric) DO UPDATE SET value = EXCLUDED.value, unit = EXCLUDED.unit, raw = EXCLUDED.raw, received_at = now()`,
+        params,
+      );
+    }
+    return { received: items.length, saved: rows.length, errors };
+  }
+
   async condoConsumption(condominiumId: string, actor: Actor | undefined, from?: Date, to?: Date) {
     const condo = await this.get(condominiumId, actor);
     const period = this.defaultPeriod(condo, from, to);
@@ -340,6 +388,7 @@ export class CondominiumsService {
       const p = per.get(meter.id);
       return {
         unitId: unit.id,
+        meterId: meter.id,
         bloco: unit.block,
         unidade: unit.number,
         codigo_unidade: unit.externalCode,

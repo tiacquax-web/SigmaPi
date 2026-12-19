@@ -1,7 +1,7 @@
 import { CONTACT_ALERT_TOPICS, ContactAlertTopics } from '../entities/condo-contact.entity.js';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsDate, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min, ValidateIf, ValidateNested, IsNumber } from 'class-validator';
+import { IsArray, IsBoolean, IsDate, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min, ValidateIf, ValidateNested, IsNumber, ArrayMaxSize, ArrayMinSize } from 'class-validator';
 
 export class DigestSectionsDto {
   @IsOptional() @IsBoolean() consumption?: boolean;
@@ -236,4 +236,30 @@ export class PeriodDto {
   @IsOptional()
   @IsIn(['json', 'csv'])
   format?: 'json' | 'csv';
+}
+
+export class ManualReadingDto {
+  @ApiProperty({ description: 'Medidor (id) de uma unidade deste condomínio.' })
+  @IsUUID()
+  meterId: string;
+
+  @ApiProperty({ description: 'Data e hora da leitura (ISO 8601).' })
+  @Type(() => Date)
+  @IsDate()
+  time: Date;
+
+  @ApiProperty({ description: 'Leitura como aparece no visor (já com o multiplicador do medidor).' })
+  @IsNumber()
+  @Min(0)
+  value: number;
+}
+
+export class ManualReadingsDto {
+  @ApiProperty({ type: [ManualReadingDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(5000)
+  @ValidateNested({ each: true })
+  @Type(() => ManualReadingDto)
+  readings: ManualReadingDto[];
 }
