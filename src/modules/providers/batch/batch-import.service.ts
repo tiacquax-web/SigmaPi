@@ -148,6 +148,11 @@ export class BatchImportService implements OnApplicationBootstrap {
         await this.devices.upsertFromProvider(conn.id, parsed.devices);
         record.readingsInserted = await this.ingestion.ingest(conn.id, parsed.readings);
         record.alarms = await this.alarms.ingest(conn.id, parsed.alarms);
+        if (parsed.warnings?.length) {
+          record.error = parsed.warnings.join(' · ').slice(0, 2000);
+          summary.errors.push(`${obj.key}: ${record.error}`);
+          this.logger.warn(`Batch ${conn.name}: ${obj.key}: ${record.error}`);
+        }
         summary.readingsInserted += record.readingsInserted;
         summary.alarms += record.alarms;
       } catch (err) {

@@ -132,6 +132,8 @@ export interface BatchParseResult {
   devices: NormalizedDevice[];
   readings: NormalizedReading[];
   alarms: NormalizedAlarm[];
+  /** Avisos de leitura (linhas descartadas, colunas não reconhecidas), mostrados em "Arquivos". */
+  warnings?: string[];
 }
 
 /**

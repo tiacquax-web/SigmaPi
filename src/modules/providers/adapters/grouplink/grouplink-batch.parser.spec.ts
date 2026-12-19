@@ -72,3 +72,17 @@ describe('GroupLink Batch', () => {
     expect(parseGroupLinkBatch('Teste de credenciais GroupLinkOne.csv', [{ a: 1 }]).kind).toBe('ignored');
   });
 });
+
+describe('avisos do leitor GroupLink', () => {
+  it('explica quando as linhas de leitura são descartadas', () => {
+    const rows = [{ device_id: '1', reading: '1,5', reading_date: 'ontem' }];
+    const r = parseGroupLinkBatch('x_events_1.csv.gz', rows);
+    expect(r.readings).toHaveLength(0);
+    expect(r.warnings?.[0]).toContain('sem data válida');
+  });
+  it('lista as colunas de um arquivo não reconhecido', () => {
+    const r = parseGroupLinkBatch('x.csv', [{ foo: '1', bar: '2' }]);
+    expect(r.kind).toBe('ignored');
+    expect(r.warnings?.[0]).toContain('foo, bar');
+  });
+});
