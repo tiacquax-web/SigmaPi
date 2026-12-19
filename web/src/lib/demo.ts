@@ -562,7 +562,7 @@ function condoConsumption(id: string, q: URLSearchParams) {
     .flatMap((u) =>
       metersOfUnit(u).map((m) => {
         const p = meterPeriod(m, from, to);
-        return { unitId: u.id, bloco: u.block, unidade: u.number, codigo_unidade: u.externalCode, responsavel: u.responsibleName, medidor: m.code, tipo: m.utility, leitura_inicial: p.initial.value, data_leitura_inicial: p.initial.time, leitura_final: p.final.value, data_leitura_final: p.final.time, consumo: p.consumption, unidade_medida: m.unit, situacao: p.status, participacao_pct: 0 as number | null };
+        return { unitId: u.id, meterId: m.id, bloco: u.block, unidade: u.number, codigo_unidade: u.externalCode, responsavel: u.responsibleName, medidor: m.code, tipo: m.utility, leitura_inicial: p.initial.value, data_leitura_inicial: p.initial.time, leitura_final: p.final.value, data_leitura_final: p.final.time, consumo: p.consumption, unidade_medida: m.unit, situacao: p.status, participacao_pct: 0 as number | null };
       }),
     );
   const total = rows.reduce((n, r) => n + (r.consumo ?? 0), 0);
@@ -835,8 +835,9 @@ on('GET', '/admin/condominiums/:id/alert-rules', (m) => {
   return { specific: rules.filter((r) => r.condominiumId === m[1] || (r.deviceId && ids.has(r.deviceId))), defaults: rules.filter((r) => !r.condominiumId && !r.deviceId) };
 });
 on('GET', '/admin/condominiums/:id/notifications', (m) => (m[1] === condos[0].id ? notifLog : []));
-on('GET', '/admin/condominiums/:id/consumption', (m, q) => (q.get('format') === 'csv' ? toCsv(condoConsumption(m[1], q).rows.map(({ unitId: _u, ...r }) => r)) : condoConsumption(m[1], q)));
+on('GET', '/admin/condominiums/:id/consumption', (m, q) => (q.get('format') === 'csv' ? toCsv(condoConsumption(m[1], q).rows.map(({ unitId: _u, meterId: _m, ...r }) => r)) : condoConsumption(m[1], q)));
 on('POST', '/admin/condominiums/:id/consumption/send', (m) => ({ emails: contacts.filter((c) => c.condominiumId === m[1] && c.notifyDigest).map((c) => ({ to: c.email, status: 'sent' })) }));
+on('POST', '/admin/condominiums/:id/manual-readings', (_m, _q, body) => { const b = body as { readings: unknown[] }; return { received: b.readings.length, saved: b.readings.length, errors: [] }; });
 on('POST', '/admin/condominiums/:id/digest/send', (m) => ({ emails: contacts.filter((c) => c.condominiumId === m[1] && c.notifyDigest).map((c) => ({ to: c.email, status: 'sent' })), leaks: 1, webhookEvents: 2 }));
 on('GET', '/admin/units/:id', (m) => withMeters(unitsDemo.find((u) => u.id === m[1]) ?? notFound()));
 on('PATCH', '/admin/units/:id', (m, _q, b) => {

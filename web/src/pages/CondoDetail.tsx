@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { RankBars } from '../components/charts';
 import { Tank } from '../components/Tank';
 import { AddDevicesModal } from '../components/MeterBulk';
+import { ManualReadingsModal } from '../components/ManualReadings';
 import { initialPeriod, PeriodPicker, PeriodState, resolvePeriod } from '../components/PeriodPicker';
 import { AlertStatusBadge, Card, Empty, ErrorBox, Field, Modal, PageHeader, Segmented, SeverityBadge, Spinner, StatTile, Tag, Toggle, useToast } from '../components/ui';
 import { api, downloadCsv } from '../lib/api';
@@ -118,7 +119,10 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
 // ---------------------------------------------------------------- consumo e rateio
 function ConsumptionTab({ condo }: { condo: Condominium }) {
   const [period, setPeriod] = useState<PeriodState>(initialPeriod);
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const [adjusting, setAdjusting] = useState(false);
+  // Só a administração da empresa (não síndicos nem usuários restritos a um condomínio).
+  const canAdjust = can('admin') && !user?.condominiumId;
   const toast = useToast();
   const navigate = useNavigate();
   const r = resolvePeriod(period, condo.billingDay);
@@ -148,6 +152,11 @@ function ConsumptionTab({ condo }: { condo: Condominium }) {
           >
             <Download size={15} /> Planilha (CSV)
           </button>
+          {canAdjust && rows.length > 0 && (
+            <button className="btn" onClick={() => setAdjusting(true)} title="Informar leituras à mão ou por planilha (só administração)">
+              <Pencil size={15} /> Ajustar leituras
+            </button>
+          )}
           {can('admin') && (
             <button className="btn btn-primary" disabled={send.isPending} onClick={() => send.mutate()} title="Envia a planilha aos responsáveis por e-mail e ao seu sistema por webhook">
               <Mail size={15} /> Enviar aos responsáveis
@@ -155,6 +164,7 @@ function ConsumptionTab({ condo }: { condo: Condominium }) {
           )}
         </div>
       </div>
+      {adjusting && <ManualReadingsModal condoId={condo.id} condoName={condo.name} rows={rows} defaultTime={q.from} onClose={() => setAdjusting(false)} />}
       {error && <ErrorBox error={error} />}
       {isLoading ? (
         <Spinner />

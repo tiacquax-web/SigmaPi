@@ -436,6 +436,7 @@ export type PeriodStatus = 'ok' | 'parcial' | 'sem_leituras' | 'virada';
 
 export interface CondoConsumptionRow {
   unitId: string;
+  meterId: string;
   bloco: string;
   unidade: string;
   codigo_unidade: string | null;
