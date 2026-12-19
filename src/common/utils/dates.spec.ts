@@ -25,3 +25,11 @@ describe('parseFlexibleDate', () => {
     expect(parseFlexibleDate('ontem')).toBeNull();
   });
 });
+
+describe('parseFlexibleDate com fuso por extenso', () => {
+  it('entende "dd/mm/aaaa, hh:mm:ss GMT-3" e "... UTC"', () => {
+    expect(parseFlexibleDate('19/12/2026, 11:51:02 GMT-3', 'UTC')?.toISOString()).toBe('2026-12-19T14:51:02.000Z');
+    expect(parseFlexibleDate('2026-12-18 05:00:00 UTC', 'America/Sao_Paulo')?.toISOString()).toBe('2026-12-18T05:00:00.000Z');
+    expect(parseFlexibleDate('19/12/2026, 11:51:02', 'America/Sao_Paulo')?.toISOString()).toBe('2026-12-19T14:51:02.000Z');
+  });
+});

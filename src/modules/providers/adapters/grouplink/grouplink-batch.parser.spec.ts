@@ -86,3 +86,29 @@ describe('avisos do leitor GroupLink', () => {
     expect(r.warnings?.[0]).toContain('foo, bar');
   });
 });
+
+describe('relatórios reais de dezembro/2026 (pasta events/, .csv.gz, ";")', () => {
+  const load = async (name: string) =>
+    readTabularFile(name, readFileSync(join(process.cwd(), 'test/fixtures/grouplink', name)));
+
+  it('Última Leitura com "dd/mm/aaaa, hh:mm:ss GMT-3" vira leitura de volume', async () => {
+    const name = 'abc123_events_20261219150000.csv.gz';
+    const r = parseGroupLinkBatch(name, await load(name), { timezone: 'UTC' });
+    expect(r.kind).toBe('latest');
+    expect(r.readings).toHaveLength(2);
+    expect(r.readings[0]).toMatchObject({ externalDeviceId: '1000000001', value: 208.735, unit: 'm3' });
+    expect(r.readings[0].time.toISOString()).toBe('2026-12-19T14:51:02.000Z');
+    // sem read_at: usa last_seen_epoch
+    expect(r.readings[1].time.getTime()).toBe(1797682024176);
+    expect(r.warnings).toBeUndefined();
+  });
+
+  it('alarmes em português ("tipo_alarme", "aberta_em (GMT-03)") ignorando os resolvidos', async () => {
+    const name = 'def456_events_20261219150000.csv.gz';
+    const r = parseGroupLinkBatch(name, await load(name), { timezone: 'UTC' });
+    expect(r.kind).toBe('alarms');
+    expect(r.alarms).toHaveLength(1);
+    expect(r.alarms[0]).toMatchObject({ externalDeviceId: '1000000001', code: 'VAZAMENTO' });
+    expect(r.alarms[0].time.toISOString()).toBe('2026-12-19T13:00:00.000Z');
+  });
+});

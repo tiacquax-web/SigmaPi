@@ -54,6 +54,14 @@ export function normalizeKey(key: string): string {
 
 type Row = Record<string, unknown>;
 
+/** Colunas marcadas "(GMT-03)" nos relatórios em português. */
+const BRT = 'America/Sao_Paulo';
+
+function normalizeUnit(unit: string | undefined): string | undefined {
+  if (!unit) return undefined;
+  return unit.replace('³', '3').replace('²', '2').trim();
+}
+
 function normalizeRow(row: Row): Row {
   const out: Row = {};
   for (const [k, v] of Object.entries(row)) out[normalizeKey(k)] = typeof v === 'bigint' ? Number(v) : v;
@@ -94,7 +102,7 @@ export function classify(fileName: string, columns: string[]): BatchFileKind {
   const base = fileName.split('/').pop()!.toLowerCase();
   const has = (c: string) => columns.includes(c);
   if (base.startsWith('teste de credenciais')) return 'ignored';
-  if (base.startsWith('alarm.') || has('alarm_code')) return 'alarms';
+  if (base.startsWith('alarm.') || has('alarm_code') || has('tipo_alarme')) return 'alarms';
   if (has('last_reading')) return 'latest';
   if (has('reading') && (has('reading_date') || has('reading_time'))) return 'readings';
   if (has('device_id') && (has('nome_do_grupo') || has('fator_de_pulso') || has('modelo') || has('nome_do_dispositivo'))) {
@@ -147,15 +155,20 @@ export function parseGroupLinkBatch(fileName: string, rawRows: Row[], opts: Grou
         metadata: { city: r.city, remoteId: r.remote_id, multiplier: num(r.multiplier), channel: r.channel },
       });
     } else if (kind === 'latest') {
-      const time = parseFlexibleDate(pick(r, 'read_at'), tz);
+      // read_at vem como "19/12/2026, 11:51:02 GMT-3"; last_seen_epoch (ms) é a reserva.
+      const time = parseFlexibleDate(pick(r, 'read_at'), tz) ?? parseFlexibleDate(pick(r, 'last_seen_epoch'), tz);
       const value = num(r.last_reading);
+      if (!time) {
+        noTime++;
+        sampleTime ??= pick(r, 'read_at');
+      }
       if (time && value !== null) {
         result.readings.push({
           externalDeviceId: externalId,
           time,
           metric: totalMetric,
           value,
-          unit: str(r.unit) ?? totalUnit,
+          unit: normalizeUnit(str(r.unit)) ?? totalUnit,
           raw: r,
         });
       }
@@ -193,8 +206,10 @@ export function parseGroupLinkBatch(fileName: string, rawRows: Row[], opts: Grou
         },
       });
     } else if (kind === 'alarms') {
-      const code = String(r.alarm_code ?? '').toUpperCase();
-      const time = parseFlexibleDate(r.alarm_date, tz);
+      // Relatório novo em português: tipo_alarme, "aberta_em (GMT-03)", status_atual.
+      const code = String(pick(r, 'alarm_code', 'tipo_alarme') ?? '').toUpperCase().trim().replace(/\s+/g, '_');
+      const time = r.alarm_date !== undefined ? parseFlexibleDate(r.alarm_date, tz) : parseFlexibleDate(pick(r, 'aberta_em_gmt_03', 'aberta_em'), BRT);
+      if (str(r.status_atual) && /resolv|fechad|encerr/i.test(String(r.status_atual))) continue;
       if (!code || !time) continue;
       const label = GROUPLINK_ALARMS[code] ?? code;
       const alarm: NormalizedAlarm = {
@@ -206,7 +221,7 @@ export function parseGroupLinkBatch(fileName: string, rawRows: Row[], opts: Grou
         raw: r,
       };
       result.alarms.push(alarm);
-      addDevice({ externalId, name: str(r.device_name), kind: kindOfDevice, metadata: { city: r.city, remoteId: r.remote_id, unit: r.unity } });
+      addDevice({ externalId, name: str(r.device_name), kind: kindOfDevice, metadata: { city: r.city, remoteId: r.remote_id, unit: r.unity, group: r.grupo } });
     }
   }
   const warnings: string[] = [];

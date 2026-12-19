@@ -40,8 +40,24 @@ export function parseFlexibleDate(value: unknown, tz: string = APP_TIMEZONE): Da
     const ms = abs > 1e14 ? value / 1000 : abs > 1e11 ? value : value * 1000;
     return new Date(ms);
   }
-  const s = String(value).trim();
+  let s = String(value).trim();
   if (/^\d+$/.test(s)) return parseFlexibleDate(Number(s), tz);
+
+  // Fuso por extenso no fim: "19/12/2026, 11:51:02 GMT-3", "... GMT-03:00", "... UTC".
+  const gmt = s.match(/^(.*?)[\s,]*(?:\(?\s*(?:GMT|UTC)\s*([+-]\d{1,2})(?::?(\d{2}))?\s*\)?|\s(?:GMT|UTC))$/i);
+  if (gmt) {
+    const sign = gmt[2]?.startsWith('-') ? '-' : '+';
+    const hh = gmt[2] ? String(Math.abs(Number(gmt[2]))).padStart(2, '0') : '00';
+    const offset = `${sign}${hh}:${gmt[3] ?? '00'}`;
+    const base = gmt[1].replace(/,\s*/, ' ');
+    const br = base.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+    const iso = br
+      ? `${br[3]}-${br[2]}-${br[1]}T${br[4] ?? '00'}:${br[5] ?? '00'}:${br[6] ?? '00'}`
+      : base.replace(' ', 'T');
+    const d = new Date(`${iso}${offset}`);
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  s = s.replace(/^(\d{2}\/\d{2}\/\d{4}),\s*/, '$1 ');
 
   // Com fuso explícito (Z ou ±hh:mm): o Date resolve.
   if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(s) && /^\d{4}-\d{2}-\d{2}/.test(s)) {
