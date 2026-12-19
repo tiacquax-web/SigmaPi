@@ -249,6 +249,16 @@ function UnitsTab({ condo, units, loading }: { condo: Condominium; units?: Unit[
   const navigate = useNavigate();
   const [editing, setEditing] = useState<Partial<Unit> | null>(null);
   const [adding, setAdding] = useState(false);
+  const toast = useToast();
+  const qc = useQueryClient();
+  const utility = useMutation({
+    mutationFn: (u: string) => api.post<{ updated: number }>(`/admin/condominiums/${condo.id}/meters/utility`, { utility: u }),
+    onSuccess: (r, u) => {
+      toast(`${r.updated} medidores agora são de ${(utilityLabel as Record<string, string>)[u]?.toLowerCase() ?? u}`);
+      void qc.invalidateQueries();
+    },
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
   return (
     <Card
       title="Unidades"
@@ -256,6 +266,18 @@ function UnitsTab({ condo, units, loading }: { condo: Condominium; units?: Unit[
       actions={
         can('admin') && (
           <div className="flex gap-2">
+            <select
+              className="input w-auto"
+              value=""
+              disabled={utility.isPending || !units?.length}
+              title="Muda o tipo de todos os medidores deste condomínio"
+              onChange={(e) => e.target.value && confirm(`Marcar todos os medidores deste condomínio como ${(utilityLabel as Record<string, string>)[e.target.value]?.toLowerCase()}?`) && utility.mutate(e.target.value)}
+            >
+              <option value="">Tipo dos medidores…</option>
+              <option value="water">Todos de água</option>
+              <option value="gas">Todos de gás</option>
+              <option value="energy">Todos de energia</option>
+            </select>
             <button className="btn" onClick={() => setAdding(true)}>
               <ListPlus size={15} /> Adicionar medidores
             </button>

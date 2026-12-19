@@ -330,6 +330,15 @@ export class CondominiumsService {
   }
 
   /** Relatório do condomínio: uma linha por medidor de cada unidade (base para o rateio). */
+  /** Troca o tipo (água, gás, energia) de todos os medidores das unidades do condomínio. */
+  async setMetersUtility(condominiumId: string, actor: Actor | undefined, utility: 'water' | 'gas' | 'energy') {
+    const units = await this.listUnits(condominiumId, actor);
+    const ids = units.flatMap((u) => u.meters.map((m) => m.id));
+    if (!ids.length) return { updated: 0 };
+    await this.meters.update({ id: In(ids) }, { utility: utility as Meter['utility'], unit: utility === 'energy' ? 'kWh' : 'm3' });
+    return { updated: ids.length };
+  }
+
   /**
    * Grava leituras informadas à mão (ex.: leitura inicial do ciclo antes da integração existir).
    * Substitui uma leitura que já exista no mesmo instante. Só para administradores da empresa.
