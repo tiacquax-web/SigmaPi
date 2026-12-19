@@ -108,16 +108,28 @@ export class DevicesService {
     }
   }
 
-  /** Marca como offline quem está sem comunicação há mais de `maxSilenceMs`. */
+  /**
+   * Marca como offline quem está sem comunicação há mais de `maxSilenceMs`. Dispositivos de
+   * conexões por arquivo (Batch, sem MQTT) usam `settings.batch.offlineAfterMinutes`
+   * (padrão BATCH_OFFLINE_AFTER_MIN), porque as leituras já chegam com horas de atraso.
+   */
   async markStaleOffline(maxSilenceMs: number): Promise<number> {
     const limit = new Date(Date.now() - maxSilenceMs);
-    const stale = await this.repo.find({ where: { status: DeviceStatus.ONLINE, lastSeenAt: LessThan(limit) } });
+    const stale = await this.repo.find({
+      where: { status: DeviceStatus.ONLINE, lastSeenAt: LessThan(limit) },
+      relations: { connection: true },
+    });
+    let changed = 0;
     for (const device of stale) {
+      const silence = Date.now() - (device.lastSeenAt?.getTime() ?? 0);
+      if (silence <= offlineAfterMs(device.connection?.settings, maxSilenceMs)) continue;
       device.status = DeviceStatus.OFFLINE;
+      delete device.connection;
       await this.repo.save(device);
       this.emitStatus(device);
+      changed++;
     }
-    return stale.length;
+    return changed;
   }
 
   private emitStatus(device: Device): void {
@@ -128,4 +140,14 @@ export class DevicesService {
     };
     this.events.emit(Events.DEVICE_STATUS_CHANGED, payload);
   }
+}
+
+export const BATCH_OFFLINE_AFTER_MIN = 240;
+
+/** Tempo sem leitura até ficar offline, conforme o tipo da conexão. */
+export function offlineAfterMs(settings: Record<string, unknown> | null | undefined, defaultMs: number): number {
+  const batch = settings?.batch as { driver?: string; offlineAfterMinutes?: number } | undefined;
+  if (!batch?.driver || settings?.mqtt) return defaultMs;
+  const min = Number(batch.offlineAfterMinutes);
+  return Math.max(defaultMs, (Number.isFinite(min) && min > 0 ? min : BATCH_OFFLINE_AFTER_MIN) * 60_000);
 }

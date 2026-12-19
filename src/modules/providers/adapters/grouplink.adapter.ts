@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { DeviceKind, Metrics } from '../../../common/enums.js';
-import { APP_TIMEZONE } from '../../../common/utils/timezone.js';
 import { BatchParseResult, ProviderContext } from '../provider-adapter.interface.js';
 import { parseGroupLinkBatch } from './grouplink/grouplink-batch.parser.js';
 import { HttpProviderAdapter, HttpProviderSettings } from './http-provider.adapter.js';
@@ -67,7 +66,8 @@ export class GroupLinkAdapter extends HttpProviderAdapter {
   parseBatchFile(ctx: ProviderContext, fileName: string, rows: Record<string, unknown>[]): BatchParseResult {
     const batch = this.settings(ctx).batch;
     return parseGroupLinkBatch(fileName, rows, {
-      timezone: batch?.timezone ?? APP_TIMEZONE,
+      // A GroupLink grava todas as datas dos arquivos em UTC (documentação "Water Timeline Export").
+      timezone: batch?.timezone || 'UTC',
       vertical: batch?.vertical ?? 'water_gas',
     });
   }
