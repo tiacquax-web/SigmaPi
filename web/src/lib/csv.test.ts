@@ -14,6 +14,12 @@ describe('importação de leituras CSV', () => {
     expect(readings[0].value).toBe(55.5);
     expect(errors).toHaveLength(1);
   });
+  it('linha com valor em branco é ignorada (não vira leitura zero) e ponto decimal funciona com ";"', () => {
+    const { readings, errors } = parseReadingsCsv('dispositivo;data_hora;metrica;valor;unidade;apartamento\n1;25/11/2026 00:00;volume;;m3;1/101\n2;25/11/2026 00:00;volume;141.175;m3;1/102\n');
+    expect(readings).toHaveLength(1);
+    expect(readings[0].value).toBe(141.175);
+    expect(errors).toHaveLength(1);
+  });
   it('datas', () => {
     expect(parseDate('lixo')).toBeNull();
     expect(parseDate('2026-01-02T03:04:05Z')).toBe('2026-01-02T03:04:05.000Z');
