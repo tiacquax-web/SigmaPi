@@ -113,6 +113,9 @@ export function parseGroupLinkBatch(fileName: string, rawRows: Row[], opts: Grou
   const totalUnit = opts.vertical === 'energy' ? 'kWh' : 'm3';
   const kindOfDevice = DeviceKind.METER;
   const devices = new Map<string, NormalizedDevice>();
+  let noTime = 0;
+  let noValue = 0;
+  let sampleTime: unknown;
   const addDevice = (d: NormalizedDevice) => devices.set(d.externalId, { ...devices.get(d.externalId), ...d });
 
   for (const r of rows) {
@@ -121,9 +124,15 @@ export function parseGroupLinkBatch(fileName: string, rawRows: Row[], opts: Grou
     const externalId = externalIdOf(deviceId, r.channel);
 
     if (kind === 'readings') {
-      const time = parseFlexibleDate(pick(r, 'reading_date', 'reading_time'), tz);
-      if (!time) continue;
+      const rawTime = pick(r, 'reading_date', 'reading_time');
+      const time = parseFlexibleDate(rawTime, tz);
+      if (!time) {
+        noTime++;
+        sampleTime ??= rawTime;
+        continue;
+      }
       const value = num(r.reading);
+      if (value === null) noValue++;
       if (value !== null) {
         result.readings.push({ externalDeviceId: externalId, time, metric: totalMetric, value, unit: totalUnit, raw: r });
       }
@@ -200,6 +209,12 @@ export function parseGroupLinkBatch(fileName: string, rawRows: Row[], opts: Grou
       addDevice({ externalId, name: str(r.device_name), kind: kindOfDevice, metadata: { city: r.city, remoteId: r.remote_id, unit: r.unity } });
     }
   }
+  const warnings: string[] = [];
+  if (kind === 'ignored' && rows.length) warnings.push(`Colunas não reconhecidas: ${columns.slice(0, 20).join(', ')}`);
+  if (noTime) warnings.push(`${noTime} linha(s) sem data válida (ex.: "${String(sampleTime ?? '')}")`);
+  if (noValue) warnings.push(`${noValue} linha(s) sem valor em "reading"`);
+  if (rows.length && !columns.includes('device_id')) warnings.push(`Sem coluna device_id (colunas: ${columns.slice(0, 20).join(', ')})`);
+  if (warnings.length) result.warnings = warnings;
   // Remove campos vazios para não apagar dados já conhecidos do dispositivo.
   result.devices = [...devices.values()].map((d) => ({
     ...d,
