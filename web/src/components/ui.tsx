@@ -30,9 +30,9 @@ export function Card({ title, actions, children, className, bodyClass }: { title
   );
 }
 
-export function StatTile({ label, value, unit, hint, icon, tone }: { label: string; value: ReactNode; unit?: string; hint?: ReactNode; icon?: ReactNode; tone?: 'good' | 'warning' | 'critical' }) {
-  return (
-    <div className="card relative overflow-hidden p-5">
+export function StatTile({ label, value, unit, hint, icon, tone, onClick }: { label: string; value: ReactNode; unit?: string; hint?: ReactNode; icon?: ReactNode; tone?: 'good' | 'warning' | 'critical'; onClick?: () => void }) {
+  const body = (
+    <>
       <div className="flex items-center justify-between text-ink-2">
         <span className="text-[13px] font-medium">{label}</span>
         {icon && <span className={clsx('opacity-80', tone === 'critical' && 'text-critical', tone === 'warning' && 'text-warning', tone === 'good' && 'text-good')}>{icon}</span>}
@@ -42,8 +42,15 @@ export function StatTile({ label, value, unit, hint, icon, tone }: { label: stri
         {unit && <span className="text-sm text-ink-2">{unit}</span>}
       </div>
       {hint && <div className="mt-2 text-xs text-ink-2">{hint}</div>}
-    </div>
+    </>
   );
+  if (onClick)
+    return (
+      <button type="button" onClick={onClick} className="card relative block w-full overflow-hidden p-5 text-left transition hover:border-accent/60 hover:bg-white/[0.02] focus-visible:outline-2 focus-visible:outline-accent">
+        {body}
+      </button>
+    );
+  return <div className="card relative overflow-hidden p-5">{body}</div>;
 }
 
 const statusTone: Record<DeviceStatus, string> = { online: 'text-good', offline: 'text-critical', unknown: 'text-ink-3' };

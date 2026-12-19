@@ -15,6 +15,8 @@ import { ago, alertTopicsLabel, contactRoleLabel, dateTime, liters, pct, notific
 import { DEFAULT_CONDO_SETTINGS } from '../lib/types';
 import type { AlertRule, CondoAlert, CondoConsumption, CondoContact, CondoSettings, Condominium, ContactAlertTopics, ContactRole, DigestSection, Meter, NotificationEntry, Reservoir, Unit } from '../lib/types';
 import { useReservoirs } from '../lib/queries';
+import { rateioChecks, rateioIssueHelp, rateioIssueLabel, unitName } from '../lib/rateioCheck';
+import type { RateioCheckItem, RateioIssue } from '../lib/rateioCheck';
 import { tankPropsOf } from '../lib/reservoir';
 import { PATTERN_TEMPLATE, RESERVOIR_TEMPLATES, RuleForm, ruleText, scopeText } from './Rules';
 import { BandPill, ReservoirForm } from './Reservoirs';
@@ -121,6 +123,7 @@ function ConsumptionTab({ condo }: { condo: Condominium }) {
   const [period, setPeriod] = useState<PeriodState>(initialPeriod);
   const { can, user } = useAuth();
   const [adjusting, setAdjusting] = useState(false);
+  const [checking, setChecking] = useState(false);
   // Só a administração da empresa (não síndicos nem usuários restritos a um condomínio).
   const canAdjust = can('admin') && !user?.condominiumId;
   const toast = useToast();
@@ -138,7 +141,7 @@ function ConsumptionTab({ condo }: { condo: Condominium }) {
     onError: (e) => toast((e as Error).message, 'error'),
   });
   const rows = data?.rows ?? [];
-  const issues = rows.filter((x) => x.situacao === 'virada' || x.situacao === 'sem_leituras');
+  const issues = rateioChecks(rows);
   const water = rows.filter((x) => x.tipo === 'water' && x.consumo !== null).sort((a, b) => (b.consumo ?? 0) - (a.consumo ?? 0));
 
   return (
@@ -164,6 +167,18 @@ function ConsumptionTab({ condo }: { condo: Condominium }) {
           )}
         </div>
       </div>
+      {checking && (
+        <RateioCheckModal
+          condoName={condo.name}
+          items={issues}
+          canAdjust={canAdjust}
+          onAdjust={() => {
+            setChecking(false);
+            setAdjusting(true);
+          }}
+          onClose={() => setChecking(false)}
+        />
+      )}
       {adjusting && <ManualReadingsModal condoId={condo.id} condoName={condo.name} rows={rows} defaultTime={q.from} onClose={() => setAdjusting(false)} />}
       {error && <ErrorBox error={error} />}
       {isLoading ? (
@@ -181,7 +196,19 @@ function ConsumptionTab({ condo }: { condo: Condominium }) {
               <StatTile key={t.tipo + t.unidade} label={`Total de ${(utilityLabel as Record<string, string>)[t.tipo]?.toLowerCase() ?? t.tipo} no período`} value={num(t.total, 3)} unit={unitOf(t.unidade)} />
             ))}
             {issues.length > 0 && (
-              <StatTile label="Para conferir antes do rateio" value={issues.length} tone="warning" icon={<TriangleAlert size={16} />} hint="Medidores sem leitura ou com leitura final menor que a inicial." />
+              <StatTile
+                label="Para conferir antes do rateio"
+                value={issues.length}
+                tone="warning"
+                icon={<TriangleAlert size={16} />}
+                onClick={() => setChecking(true)}
+                hint={
+                  <>
+                    Medidores sem leitura, com leitura final menor que a inicial ou com consumo muito acima dos outros.{' '}
+                    <span className="font-medium text-accent">Ver a lista →</span>
+                  </>
+                }
+              />
             )}
           </div>
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_360px]">
@@ -244,6 +271,109 @@ function ConsumptionTab({ condo }: { condo: Condominium }) {
 }
 
 // ---------------------------------------------------------------- unidades
+function RateioCheckModal({ condoName, items, canAdjust, onAdjust, onClose }: { condoName: string; items: RateioCheckItem[]; canAdjust: boolean; onAdjust: () => void; onClose: () => void }) {
+  const [filter, setFilter] = useState<'all' | RateioIssue>('all');
+  const count = (k: RateioIssue) => items.filter((x) => x.issue === k).length;
+  const kinds = (['fora_do_padrao', 'virada', 'sem_leituras'] as RateioIssue[]).filter((k) => count(k) > 0);
+  const shown = filter === 'all' ? items : items.filter((x) => x.issue === filter);
+
+  const exportCsv = () => {
+    const esc = (v: unknown) => {
+      const t = v === null || v === undefined ? '' : String(v);
+      return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+    };
+    const dec = (n: number | null) => (n === null ? '' : String(n).replace('.', ','));
+    const lines = [
+      ['bloco', 'unidade', 'medidor', 'aviso', 'leitura_inicial', 'data_leitura_inicial', 'leitura_final', 'data_leitura_final', 'consumo', 'unidade_medida'].join(';'),
+      ...shown.map(({ row: r, issue }) =>
+        [r.bloco, r.unidade, r.medidor, rateioIssueLabel[issue], dec(r.leitura_inicial), dateTime(r.data_leitura_inicial), dec(r.leitura_final), dateTime(r.data_leitura_final), dec(r.consumo), unitOf(r.unidade_medida)].map(esc).join(';'),
+      ),
+    ];
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `conferir-rateio-${condoName}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  return (
+    <Modal
+      title={`Para conferir antes do rateio (${items.length})`}
+      open
+      wide="xl"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={exportCsv}>
+            <Download size={15} /> Baixar esta lista
+          </button>
+          {canAdjust && (
+            <button className="btn btn-primary" onClick={onAdjust}>
+              <Pencil size={15} /> Ajustar leituras
+            </button>
+          )}
+        </>
+      }
+    >
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <Segmented
+          value={filter}
+          onChange={setFilter}
+          options={[{ value: 'all' as const, label: `Todos (${items.length})` }, ...kinds.map((k) => ({ value: k, label: `${rateioIssueLabel[k]} (${count(k)})` }))]}
+        />
+      </div>
+      {filter !== 'all' && <p className="mb-3 text-xs text-ink-2">{rateioIssueHelp[filter]}</p>}
+      <div className="overflow-x-auto">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Unidade</th>
+              <th>Medidor</th>
+              <th>Aviso</th>
+              <th className="text-right">Leitura inicial</th>
+              <th className="text-right">Leitura final</th>
+              <th className="text-right">Consumo</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map(({ row: x, issue }) => (
+              <tr key={x.unitId + x.medidor}>
+                <td>
+                  <div className="font-medium">{unitName(x)}</div>
+                  {x.responsavel && <div className="text-xs text-ink-3">{x.responsavel}</div>}
+                </td>
+                <td className="whitespace-nowrap text-ink-2">{x.medidor}</td>
+                <td title={rateioIssueHelp[issue]}>
+                  <span className={clsx('text-xs font-medium', issue === 'sem_leituras' ? 'text-ink-2' : 'text-warning')}>{rateioIssueLabel[issue]}</span>
+                </td>
+                <td className="tabular text-right">
+                  {num(x.leitura_inicial, 3)}
+                  <div className="whitespace-nowrap text-[11px] text-ink-3">{dateTime(x.data_leitura_inicial)}</div>
+                </td>
+                <td className="tabular text-right">
+                  {num(x.leitura_final, 3)}
+                  <div className="whitespace-nowrap text-[11px] text-ink-3">{dateTime(x.data_leitura_final)}</div>
+                </td>
+                <td className="tabular text-right font-medium">
+                  {num(x.consumo, 3)} <span className="text-xs font-normal text-ink-3">{unitOf(x.unidade_medida)}</span>
+                </td>
+                <td className="text-right">
+                  <Link className="whitespace-nowrap text-xs font-medium text-accent hover:underline" to={`/unidades/${x.unitId}`} target="_blank" rel="noreferrer">
+                    Abrir unidade
+                  </Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 text-xs text-ink-3">Passe o mouse sobre o aviso para ver o que costuma causar. "Abrir unidade" abre em outra aba, para você não perder esta lista.</p>
+    </Modal>
+  );
+}
+
 function UnitsTab({ condo, units, loading }: { condo: Condominium; units?: Unit[]; loading: boolean }) {
   const { can } = useAuth();
   const navigate = useNavigate();
