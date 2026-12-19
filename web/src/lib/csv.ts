@@ -17,7 +17,9 @@ export function parseReadingsCsv(text: string): { readings: ParsedReading[]; err
   const errors: string[] = [];
   lines.slice(hasHeader ? 1 : 0).forEach((line, i) => {
     const [dev, when, metric, value, unit] = line.split(sep).map((c) => c.trim().replace(/^"|"$/g, ''));
-    const n = Number(String(value ?? '').replace(/\./g, sep === ';' ? '' : '.').replace(',', '.'));
+    const raw = String(value ?? '').trim();
+    // "1.234,56" e "141,175" (vírgula decimal) ou "141.175" (ponto decimal, sem vírgula).
+    const n = raw === '' ? NaN : Number(raw.includes(',') ? raw.replace(/\./g, '').replace(',', '.') : raw);
     const t = parseDate(when);
     if (!dev || !metric || !t || Number.isNaN(n)) {
       errors.push(`Linha ${i + (hasHeader ? 2 : 1)}: dados incompletos ou inválidos`);
