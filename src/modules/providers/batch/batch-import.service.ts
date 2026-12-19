@@ -18,6 +18,12 @@ import { BatchSettings } from './object-store.js';
 import { createObjectStore } from './stores/index.js';
 import { runWithTenant } from '../../../common/tenancy/tenant-context.js';
 
+/**
+ * Até esta data o leitor da GroupLink não entendia "19/12/2026, 11:51:02 GMT-3" e descartava as
+ * leituras sem aviso. Arquivos lidos antes disso sem nenhuma leitura são processados de novo.
+ */
+const REPROCESS_BEFORE = new Date('2026-12-20T15:00:00Z');
+
 export interface BatchRunSummary {
   connectionId: string;
   filesFound: number;
@@ -121,8 +127,15 @@ export class BatchImportService implements OnApplicationBootstrap {
 
     const objects = (await store.list(settings.prefix ?? '')).filter((o) => isSupportedFile(o.key));
     summary.filesFound = objects.length;
-    const done = await this.files.find({ where: { connectionId: conn.id }, select: { fileKey: true, etag: true } });
-    const seen = new Map(done.map((f) => [f.fileKey, f.etag]));
+    const done = await this.files.find({
+      where: { connectionId: conn.id },
+      select: { fileKey: true, etag: true, kind: true, rows: true, readingsInserted: true, error: true, processedAt: true },
+    });
+    // Arquivos de leitura que tinham linhas mas não geraram nenhuma leitura nem aviso foram lidos
+    // por uma versão antiga do leitor: processa de novo (leituras repetidas são ignoradas).
+    const retry = (f: IngestedFile) =>
+      (f.kind === 'readings' || f.kind === 'latest') && f.rows > 0 && !f.readingsInserted && !f.error && f.processedAt < REPROCESS_BEFORE;
+    const seen = new Map(done.filter((f) => !retry(f)).map((f) => [f.fileKey, f.etag]));
     const pending = objects
       .filter((o) => seen.get(o.key) !== o.etag)
       .sort((a, b) => a.lastModified.getTime() - b.lastModified.getTime())
