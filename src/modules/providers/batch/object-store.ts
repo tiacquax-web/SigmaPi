@@ -34,6 +34,11 @@ export interface BatchSettings {
   timezone?: string;
   /** water_gas (padrão) ou energy: define a métrica da coluna de leitura. */
   vertical?: 'water_gas' | 'energy';
+  /**
+   * Depois de quantos minutos sem leitura o dispositivo fica offline. Os arquivos chegam com
+   * atraso (intervalo + atraso do Batch), então o padrão é maior que o das outras integrações.
+   */
+  offlineAfterMinutes?: number;
   /** Máximo de arquivos processados por rodada. */
   maxFilesPerRun?: number;
 }
