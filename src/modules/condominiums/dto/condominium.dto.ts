@@ -263,3 +263,9 @@ export class ManualReadingsDto {
   @Type(() => ManualReadingDto)
   readings: ManualReadingDto[];
 }
+
+export class MetersUtilityDto {
+  @ApiProperty({ enum: ['water', 'gas', 'energy'], description: 'Tipo de medição para todos os medidores das unidades do condomínio.' })
+  @IsIn(['water', 'gas', 'energy'])
+  utility: 'water' | 'gas' | 'energy';
+}

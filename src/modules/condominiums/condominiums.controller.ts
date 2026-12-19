@@ -13,6 +13,7 @@ import {
   CreateContactDto,
   CreateUnitDto,
   ManualReadingsDto,
+  MetersUtilityDto,
   PeriodDto,
   UpdateCondominiumDto,
   UpdateContactDto,
@@ -126,6 +127,12 @@ export class CondominiumsController {
    * histórico enquanto as integrações começam. Só administrador da empresa: síndicos e usuários
    * restritos a um condomínio não têm acesso.
    */
+  /** Troca o tipo de medição (água, gás, energia) de todos os medidores do condomínio. */
+  @Post('condominiums/:id/meters/utility')
+  metersUtility(@Param('id', ParseUUIDPipe) id: string, @Body() dto: MetersUtilityDto, @Req() req: Req) {
+    return this.svc.setMetersUtility(id, req.user, dto.utility);
+  }
+
   @MinRole(UserRole.ADMIN)
   @Post('condominiums/:id/manual-readings')
   manualReadings(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ManualReadingsDto, @Req() req: Req) {
