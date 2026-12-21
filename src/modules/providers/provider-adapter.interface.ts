@@ -48,6 +48,8 @@ export interface ProviderCapabilities {
   batch?: boolean;
   /** O provedor publica mensagens num broker MQTT que o SigmaPi assina. */
   mqtt?: boolean;
+  /** Integração de saída: o SigmaPi ENVIA dados a outro sistema (ex.: AcquaX Control), não coleta. */
+  outbound?: boolean;
 }
 
 /** Alarme gerado pelo próprio provedor/dispositivo (ex.: vazamento, fraude magnética). */

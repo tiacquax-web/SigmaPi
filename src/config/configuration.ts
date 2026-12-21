@@ -27,6 +27,9 @@ export default () => ({
     synchronize: process.env.DB_SYNCHRONIZE === 'true',
     runMigrations: process.env.DB_RUN_MIGRATIONS !== 'false',
   },
+  acquax: {
+    reservoirCron: process.env.ACQUAX_RESERVOIR_CRON ?? '*/5 * * * *',
+  },
   sync: {
     cron: process.env.PROVIDER_SYNC_CRON ?? '*/1 * * * *',
     batchCron: process.env.BATCH_SYNC_CRON ?? '*/5 * * * *',

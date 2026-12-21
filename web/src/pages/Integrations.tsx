@@ -32,8 +32,18 @@ export function IntegrationsPage() {
     onError: (e) => toast(`Falha no teste: ${(e as Error).message}`, 'error'),
   });
   const sync = useMutation({
-    mutationFn: (id: string) => api.post<SyncResult>(`/admin/connections/${id}/sync`),
+    mutationFn: (id: string) => api.post<SyncResult & Partial<AcquaxExportResult>>(`/admin/connections/${id}/sync`),
     onSuccess: (r) => {
+      if (r.sent !== undefined) {
+        toast(
+          r.sent
+            ? `Enviado ao AcquaX: ${r.sent} níveis, ${r.created ?? 0} gravados, ${r.duplicates ?? 0} já existiam, ${r.refused ?? 0} recusados${r.errors?.length ? `. ${r.errors[0]}` : ''}`
+            : 'Nada novo para enviar ao AcquaX',
+          r.refused ? 'error' : 'good',
+        );
+        void qc.invalidateQueries({ queryKey: ['connections'] });
+        return;
+      }
       const extra = [r.alarms ? `${r.alarms} alarmes novos` : '', r.warnings?.length ? r.warnings[0] : ''].filter(Boolean).join('. ');
       toast(`Sincronizado: ${r.devices} dispositivos, ${r.readings} leituras novas${extra ? `. ${extra}` : ''}`, r.warnings?.length ? 'info' : 'good');
       void qc.invalidateQueries({ queryKey: ['connections'] });
@@ -84,6 +94,8 @@ export function IntegrationsPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           {conns.map((c) => {
+            const outbound = !!providers?.find((p) => p.code === c.providerCode)?.outbound;
+            if (outbound) return <OutboundCard key={c.id} c={c} name={providerName.get(c.providerCode) ?? c.providerCode} onEdit={() => setEditing(c)} onTest={() => test.mutate(c.id)} onSend={() => sync.mutate(c.id)} busy={test.isPending || sync.isPending} />;
             const count = devices?.filter((d) => d.connectionId === c.id).length ?? 0;
             const online = devices?.filter((d) => d.connectionId === c.id && d.status === 'online').length ?? 0;
             return (
@@ -205,6 +217,63 @@ export function IntegrationsPage() {
   );
 }
 
+interface AcquaxExportResult {
+  reservoirs: number;
+  sent: number;
+  created: number;
+  duplicates: number;
+  refused: number;
+  errors: string[];
+}
+
+/** Cartão de uma integração de saída (AcquaX Control): o SigmaPi envia, não coleta. */
+function OutboundCard({ c, name, onEdit, onTest, onSend, busy }: { c: Connection; name: string; onEdit: () => void; onTest: () => void; onSend: () => void; busy: boolean }) {
+  const s = (c.settings ?? {}) as { reservoirs?: { enabled?: boolean }; meters?: { enabled?: boolean } };
+  return (
+    <div className="card p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="font-semibold">{c.name}</span>
+            {!c.enabled && <Tag>Desativada</Tag>}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
+            {name}
+            <Tag tone={s.reservoirs?.enabled === false ? 'muted' : 'accent'}>Reservatórios a cada 5 min{s.reservoirs?.enabled === false ? ': desligado' : ''}</Tag>
+            <Tag tone="muted">Medidores: ainda não</Tag>
+          </div>
+        </div>
+        <button className="btn btn-ghost p-1.5" onClick={onEdit}>
+          <Pencil size={14} />
+        </button>
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+        <div>
+          <div className="text-xs text-ink-3">Último envio</div>
+          <div className="font-semibold">{ago(c.lastSyncAt)}</div>
+        </div>
+        <div>
+          <div className="text-xs text-ink-3">Situação</div>
+          <div className={`flex items-center gap-1 font-semibold ${c.lastError ? 'text-critical' : 'text-good'}`}>
+            {c.lastError ? <CircleAlert size={14} /> : <CircleCheck size={14} />}
+            {c.lastError ? 'Com erro' : 'OK'}
+          </div>
+        </div>
+      </div>
+      {c.lastError && <div className="mt-3 rounded-lg bg-critical/10 px-3 py-2 text-xs text-critical">{c.lastError}</div>}
+      {!c.lastError && c.health?.message && <div className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">{c.health.message}</div>}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button className="btn" disabled={busy} onClick={onTest}>
+          <Zap size={14} /> Testar chave
+        </button>
+        <button className="btn" disabled={busy} onClick={onSend}>
+          <RefreshCw size={14} /> Enviar agora
+        </button>
+      </div>
+    </div>
+  );
+}
+
 const HEALTH_LABEL: Record<ProviderHealthStatus, string> = { ok: 'operando', degraded: 'instável', down: 'fora do ar', unknown: 'sem informação' };
 const HEALTH_CLASS: Record<ProviderHealthStatus, string> = {
   ok: 'bg-good/10 text-good-ink',
@@ -274,6 +343,8 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
     other: String(settings0.alarmSeverity?.other ?? 'warning'),
   });
   const isMetam = (conn.providerCode ?? providerCode) === 'metam';
+  const isAcquax = (conn.providerCode ?? providerCode) === 'acquax';
+  const [acquaxReservoirs, setAcquaxReservoirs] = useState(settings0.reservoirs?.enabled !== false);
   const [metam, setMetam] = useState({
     locations: ((settings0.filters?.locations ?? []) as number[]).join(', '),
     clients: ((settings0.filters?.clients ?? []) as number[]).join(', '),
@@ -358,6 +429,12 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
       settings.reservoirs = { sync: metam.reservoirsSync, autoCreate: metam.reservoirsCreate };
       if (metam.backfillDays !== '') settings.backfillDays = Math.min(30, Math.max(0, Number(metam.backfillDays)));
       else delete settings.backfillDays;
+      delete settings.batch;
+      delete settings.mqtt;
+    }
+    if (isAcquax) {
+      settings.reservoirs = { enabled: acquaxReservoirs };
+      settings.meters = { enabled: false };
       delete settings.batch;
       delete settings.mqtt;
     }
@@ -542,7 +619,24 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
         </Section>
       )}
 
-      {!isTim && !isMetam && (
+      {isAcquax && (
+        <Section title="AcquaX Control: envio dos dados" on>
+          <p className="mb-3 text-xs text-ink-2">
+            Aqui o SigmaPi envia, não coleta. Crie a chave no AcquaX em API (Gerenciador de API) com as permissões Reservatórios → Criação e Leituras → Criação e cole abaixo. O nível de cada reservatório vai em metros a cada 5 minutos, com temperatura, bateria e sinal quando o sensor informa. O reservatório é encontrado no AcquaX pelo nome, então os nomes precisam ser iguais nos dois sistemas. Os medidores ainda não são enviados.
+          </p>
+          <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+            {secret('apiKey', 'Chave da API do AcquaX (ak_...)')}
+            <Field label="URL base da API" hint="Deixe em branco para usar o endereço padrão.">
+              <input className="input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://www.acquaxcontrol.com.br/api/v1" />
+            </Field>
+            <Field label="Enviar o nível dos reservatórios" hint="A cada 5 minutos, só o que chegou desde o último envio.">
+              <Toggle checked={acquaxReservoirs} onChange={setAcquaxReservoirs} />
+            </Field>
+          </div>
+        </Section>
+      )}
+
+      {!isTim && !isMetam && !isAcquax && (
         <>
       <Section title="Batch: arquivos num bucket (GroupLink)" on={useBatch} setOn={setUseBatch}>
         <Field label="Destino">

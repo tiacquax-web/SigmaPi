@@ -19,12 +19,13 @@ export class ProviderRegistry {
     return this.byCode.has(code);
   }
 
-  list(): { code: string; name: string; pull: boolean; webhook: boolean }[] {
+  list(): { code: string; name: string; pull: boolean; webhook: boolean; outbound: boolean }[] {
     return [...this.byCode.values()].map((a) => ({
       code: a.code,
       name: a.displayName,
       pull: a.capabilities.pull,
       webhook: a.capabilities.webhook,
+      outbound: !!a.capabilities.outbound,
     }));
   }
 }

@@ -9,6 +9,7 @@ import { ProvidersService } from './providers.service.js';
 import { SyncService } from './sync.service.js';
 import { BatchImportService } from './batch/batch-import.service.js';
 import { MqttIngestService } from './mqtt/mqtt-ingest.service.js';
+import { AcquaxExportService } from './acquax/acquax-export.service.js';
 
 @ApiTags('Gestão: Provedores e conexões')
 @ApiSecurity('admin-key')
@@ -22,6 +23,7 @@ export class ProvidersController {
     private readonly ingestion: IngestionService,
     private readonly batch: BatchImportService,
     private readonly mqtt: MqttIngestService,
+    private readonly acquax: AcquaxExportService,
   ) {}
 
   @Get('providers')
@@ -71,6 +73,9 @@ export class ProvidersController {
   @Post('connections/:id/sync')
   async syncNow(@Param('id', ParseUUIDPipe) id: string) {
     try {
+      // Integração de saída (AcquaX Control): "sincronizar" = enviar agora.
+      const conn = await this.providers.findOne(id);
+      if (this.registry.get(conn.providerCode).capabilities.outbound) return await this.acquax.runById(id);
       return await this.sync.syncById(id);
     } catch (err) {
       if (err instanceof HttpException) throw err;

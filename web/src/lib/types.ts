@@ -280,6 +280,8 @@ export interface ProviderInfo {
   code: string;
   name: string;
   pull: boolean;
+  /** Integração de saída (o SigmaPi envia dados, ex.: AcquaX Control). */
+  outbound?: boolean;
   webhook: boolean;
 }
 
