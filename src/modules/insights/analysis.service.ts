@@ -9,6 +9,7 @@ import { Unit, unitLabel } from '../condominiums/entities/unit.entity.js';
 import { Meter } from '../meters/entities/meter.entity.js';
 import { ConsumptionService } from '../reports/consumption.service.js';
 import { Reservoir } from '../reservoirs/entities/reservoir.entity.js';
+import { levelParams, levelPercentSql } from '../reservoirs/level-sql.js';
 import { dayKey, daysBetween, median, movingAverage, pctChange, projectCycle, rankFlags, round, sum } from './analysis-math.js';
 import { InsightsService } from './insights.service.js';
 
@@ -326,12 +327,12 @@ export class AnalysisService {
   private async reservoirAnalysis(condominiumId: string | undefined, from: Date, to: Date) {
     const list = (await this.reservoirs.find({ where: condominiumId ? { condominiumId, active: true } : { active: true } })).filter((r) => r.deviceId);
     if (!list.length) return [];
+    const [ids, heights, offsets] = levelParams(list);
     const rows: Record<string, number | string>[] = await this.db.query(
       `WITH f AS (SELECT * FROM unnest($1::uuid[], $2::float8[]) AS f(device_id, min_level)),
        b AS (
          SELECT device_id, time_bucket('15 minutes'::interval, time) AS bucket, avg(value) AS v
-           FROM readings
-          WHERE device_id IN (SELECT id FROM devices) AND metric = $3 AND device_id = ANY($1::uuid[]) AND time >= $4 AND time < $5
+           FROM ${levelPercentSql({ ids: '$1', heights: '$3', offsets: '$4', time: 'r.time >= $5 AND r.time < $6' })} lv
           GROUP BY 1, 2
        ), d AS (
          SELECT device_id, bucket, v, v - lag(v) OVER w AS dv FROM b WINDOW w AS (PARTITION BY device_id ORDER BY bucket)
@@ -345,7 +346,7 @@ export class AnalysisService {
               count(*) FILTER (WHERE dv > 0.5 AND coalesce(pdv, 0) <= 0.5)::int AS refills
          FROM e JOIN f ON f.device_id = e.device_id
         GROUP BY e.device_id`,
-      [list.map((r) => r.deviceId), list.map((r) => r.minLevelPercent), Metrics.LEVEL_PERCENT, from, to],
+      [ids, list.map((r) => r.minLevelPercent), heights, offsets, from, to],
     );
     const forecast = new Map((await this.insights.reservoirForecast()).map((f) => [f.reservoirId, f]));
     const byDevice = new Map(rows.map((r) => [r.device_id as string, r]));
