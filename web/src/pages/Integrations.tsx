@@ -222,6 +222,7 @@ function HealthBox({ health }: { health: ProviderHealth }) {
         <span className="opacity-75">verificado {ago(health.checkedAt)}</span>
       </div>
       {health.message && <div className="mt-1">{health.message}</div>}
+      {health.collect?.note && <div className="mt-1 font-medium">Última coleta: {health.collect.note}</div>}
       {!!health.services?.length && (
         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
           {health.services.map((x) => (

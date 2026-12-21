@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { localDate, zonedMidnight } from '../../../common/utils/zoned.js';
 import { APP_TIMEZONE } from '../../../common/utils/timezone.js';
-import { getPath } from './payload-mapper.js';
 import {
   CollectCursor,
   ConnectionTestReport,
@@ -15,7 +14,7 @@ import {
   WebhookRequest,
 } from '../provider-adapter.interface.js';
 import { ProviderRateLimitError, RequestBudgetExceeded, SpcClient } from './tim/spc-client.js';
-import { mapAlarms, mapHealth, mapMeasurements, mapMqttMessage } from './tim/spc-mapper.js';
+import { describePayload, getPath, listOf, mapAlarms, mapHealth, mapMeasurements, mapMqttMessage } from './tim/spc-mapper.js';
 import { SPC_DEFAULTS, SpcSettings, resolveSpcSettings } from './tim/spc-settings.js';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -131,16 +130,17 @@ export class TimAdapter implements ProviderAdapter {
     const today = localDays(now, now, tz)[0];
     const client = new SpcClient(s, ctx.credentials);
     const body = await client.query(s.endpoints.latest || s.endpoints.detail, this.params(s, today, this.unitQueries(s)[0]));
-    const list = body && typeof body === 'object' ? getPath(body, s.fields.list) : undefined;
-    if (!Array.isArray(list)) {
-      const sample = typeof body === 'string' ? body.slice(0, 120) : JSON.stringify(body ?? null).slice(0, 120);
-      throw new Error(`SPC Manager respondeu, mas fora do formato esperado (sem a lista "${s.fields.list}"). Confira a URL base. Início da resposta: ${sample}`);
-    }
     const m = mapMeasurements(body, s, tz, s.filters.units ?? []);
+    const hasList = Array.isArray(body) || listOf(body, s.fields.list).length > 0 || Array.isArray(getPath(body, s.fields.list));
+    if (!body || typeof body !== 'object' || (!hasList && !m.rows)) {
+      throw new Error(`SPC Manager respondeu, mas fora do formato esperado (sem a lista "${s.fields.list}"). Confira a URL base. Resposta: ${describePayload(body)}`);
+    }
     const withData = new Set(m.readings.map((r) => r.externalDeviceId)).size;
     const checks = [
       `Chave aceita pela SPC Manager (consulta de ${today})`,
-      `${m.devices.length} unidade(s) consumidora(s) no escopo da chave${m.devices.length ? `, ${withData} com leitura hoje` : ''}`,
+      m.rows
+        ? `${m.devices.length} unidade(s) consumidora(s)${m.filteredOut ? ` no filtro (${m.filteredOut} fora dele)` : ' no escopo da chave'}, ${withData} com leitura hoje`
+        : `Nenhuma medição veio hoje: a chave não enxerga unidades consumidoras ou elas não tiveram telemetria. Resposta: ${describePayload(body)}`,
     ];
     let health: ProviderHealth | undefined;
     if (s.endpoints.health) {
@@ -210,15 +210,28 @@ export class TimAdapter implements ProviderAdapter {
     }
 
     // 2) Leituras do dia, de hora em hora: do dia da última leitura recebida até hoje (hoje é sempre relido).
+    const stats = { rows: 0, skipped: 0, filteredOut: 0, seen: new Set<string>(), sample: '' as string, days: [] as string[] };
+    const take = (body: unknown) => {
+      const m = mapMeasurements(body, s, tz, units);
+      dataCallsOk++;
+      stats.rows += m.rows;
+      stats.skipped += m.skipped;
+      stats.filteredOut += m.filteredOut;
+      m.seenUnits.forEach((u) => stats.seen.size < 10 && stats.seen.add(u));
+      if (!m.rows && !stats.sample) stats.sample = describePayload(body);
+      result.devices.push(...m.devices);
+      result.readings.push(...m.readings);
+    };
     if (s.endpoints.detail) {
       await run('Leituras', async () => {
         for (const day of this.days(s, cursor.since, now)) {
-          for (const unit of this.unitQueries(s)) {
-            const m = mapMeasurements(await client.query(s.endpoints.detail, this.params(s, day, unit)), s, tz, units);
-            dataCallsOk++;
-            result.devices.push(...m.devices);
-            result.readings.push(...m.readings);
-          }
+          stats.days.push(day);
+          for (const unit of this.unitQueries(s)) take(await client.query(s.endpoints.detail, this.params(s, day, unit)));
+        }
+        // O detalhe veio sem nenhuma linha: tenta a leitura consolidada de hoje (outra rota da mesma API).
+        if (!stats.rows && s.endpoints.latest && s.endpoints.latest !== s.endpoints.detail) {
+          const today = localDays(now, now, tz)[0];
+          for (const unit of this.unitQueries(s)) take(await client.query(s.endpoints.latest, this.params(s, today, unit)));
         }
       });
     }
@@ -241,9 +254,37 @@ export class TimAdapter implements ProviderAdapter {
 
     // Leituras no futuro (relógio do dispositivo errado) são descartadas.
     const limit = now.getTime() + 10 * 60_000;
+    const beforeFuture = result.readings.length;
     result.readings = result.readings.filter((r) => r.time.getTime() <= limit);
     result.devices = mergeDevices(result.devices);
     result.requests = client.requestsMade;
+
+    // Diagnóstico: quando nada entra, diz por quê (fica guardado na conexão e aparece no painel).
+    let note: string | null = null;
+    const period = stats.days.length ? stats.days.join(', ') : 'hoje';
+    if (s.endpoints.detail && dataCallsOk && !stats.rows) {
+      note = `A SPC Manager respondeu sem nenhuma medição (${period}). Confira se a chave tem unidades consumidoras no escopo. Formato da resposta: ${stats.sample || 'vazio'}`;
+    } else if (stats.rows && stats.filteredOut === stats.rows) {
+      note = `Vieram ${stats.rows} medições, mas nenhuma é de unidade do filtro da conexão (${units.join(', ')}). Códigos recebidos: ${[...stats.seen].join(', ')}`;
+    } else if (stats.rows && !result.readings.length && stats.skipped) {
+      note = `Vieram ${stats.rows} medições, todas com leitura "0" (sem telemetria no dia, ${period})`;
+    } else if (beforeFuture && !result.readings.length) {
+      note = `Vieram ${beforeFuture} leituras, todas com data no futuro (relógio do dispositivo ou fuso errado)`;
+    }
+    if (note) result.warnings!.push(note);
+    if (result.health) {
+      result.health = {
+        ...result.health,
+        collect: {
+          at: now.toISOString(),
+          requests: client.requestsMade,
+          rows: stats.rows,
+          readings: result.readings.length,
+          units: result.devices.length,
+          note,
+        },
+      };
+    }
     if (!result.warnings!.length) delete result.warnings;
     return result;
   }

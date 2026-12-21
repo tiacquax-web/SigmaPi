@@ -7,7 +7,7 @@ import {
   ProviderHealth,
   ProviderHealthStatus,
 } from '../../provider-adapter.interface.js';
-import { getPath } from '../payload-mapper.js';
+
 import { SpcAlarmKind, SpcSettings } from './spc-settings.js';
 
 type Rec = Record<string, unknown>;
@@ -46,9 +46,58 @@ export function spcTime(date: unknown, hour: unknown, offsetMin: number | null, 
 
 const str = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : String(v));
 
-function listOf(payload: unknown, path: string): Rec[] {
-  const v = path ? getPath(payload, path) : payload;
-  return Array.isArray(v) ? v.filter((x): x is Rec => !!x && typeof x === 'object') : [];
+/**
+ * Lê um campo pelo caminho com pontos, sem diferenciar maiúsculas/minúsculas
+ * ("Medicao" também acha "medicao" ou "MEDICAO").
+ */
+export function getPath(obj: unknown, path: string): unknown {
+  if (!path) return obj;
+  let cur: unknown = obj;
+  for (const key of path.split('.')) {
+    if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return undefined;
+    const o = cur as Rec;
+    if (key in o) cur = o[key];
+    else {
+      const k = Object.keys(o).find((x) => x.toLowerCase() === key.toLowerCase());
+      cur = k === undefined ? undefined : o[k];
+    }
+  }
+  return cur;
+}
+
+const asRows = (v: unknown): Rec[] => (Array.isArray(v) ? v.filter((x): x is Rec => !!x && typeof x === 'object' && !Array.isArray(x)) : []);
+
+/**
+ * Acha as linhas na resposta: `Medicao` (documentado), dentro de `data`/`result`, a própria
+ * resposta como lista de linhas, ou uma lista de respostas (uma por dia/unidade).
+ */
+export function listOf(payload: unknown, path: string, rowKey?: string): Rec[] {
+  if (Array.isArray(payload)) {
+    const items = asRows(payload);
+    if (rowKey && items.some((x) => getPath(x, rowKey) !== undefined)) return items;
+    return items.flatMap((x) => listOf(x, path, rowKey));
+  }
+  for (const p of [path, `data.${path}`, `result.${path}`, `Resultado.${path}`]) {
+    const v = path ? getPath(payload, p) : payload;
+    if (Array.isArray(v)) return asRows(v);
+  }
+  for (const wrap of ['data', 'result', 'Resultado']) {
+    const v = getPath(payload, wrap);
+    if (Array.isArray(v)) return listOf(v, path, rowKey);
+  }
+  return [];
+}
+
+/** Para diagnóstico: o formato da resposta em poucas palavras (sem valores longos). */
+export function describePayload(payload: unknown): string {
+  if (payload === null || payload === undefined || payload === '') return 'resposta vazia';
+  if (typeof payload === 'string') return `texto: ${payload.slice(0, 160)}`;
+  if (Array.isArray(payload)) return `lista com ${payload.length} item(ns)${payload.length ? `; 1º: ${describePayload(payload[0])}` : ''}`;
+  if (typeof payload !== 'object') return String(payload).slice(0, 160);
+  const parts = Object.entries(payload as Rec).map(([k, v]) =>
+    Array.isArray(v) ? `${k}: lista(${v.length})` : v && typeof v === 'object' ? `${k}: {…}` : `${k}: ${JSON.stringify(v)?.slice(0, 40)}`,
+  );
+  return `{ ${parts.slice(0, 12).join(', ')} }`;
 }
 
 export interface MeasurementResult {
@@ -56,6 +105,12 @@ export interface MeasurementResult {
   readings: NormalizedReading[];
   /** Linhas com "0" (dia sem telemetria), ignoradas. */
   skipped: number;
+  /** Linhas encontradas na resposta. */
+  rows: number;
+  /** Linhas de unidades fora do filtro da conexão. */
+  filteredOut: number;
+  /** Códigos das unidades que vieram (até 10), para explicar um filtro que não casa. */
+  seenUnits: string[];
 }
 
 /**
@@ -70,8 +125,13 @@ export function mapMeasurements(payload: unknown, s: SpcSettings, tz: string, on
   const devices = new Map<string, NormalizedDevice>();
   const readings: NormalizedReading[] = [];
   let skipped = 0;
-  for (const rec of listOf(payload, f.list)) {
-    const unitId = str(getPath(rec, f.unitId));
+  let filteredOut = 0;
+  const seen = new Set<string>();
+  const rows = listOf(payload, f.list, f.unitId);
+  for (const rec of rows) {
+    const unitId = str(getPath(rec, f.unitId))?.trim();
+    if (unitId && seen.size < 10) seen.add(unitId);
+    if (unitId && only.size && !only.has(unitId)) filteredOut++;
     if (!unitId || (only.size && !only.has(unitId))) continue;
     const unitLabel = str(getPath(rec, f.unit));
     devices.set(unitId, {
@@ -102,7 +162,7 @@ export function mapMeasurements(payload: unknown, s: SpcSettings, tz: string, on
       raw: rec,
     });
   }
-  return { devices: [...devices.values()], readings, skipped };
+  return { devices: [...devices.values()], readings, skipped, rows: rows.length, filteredOut, seenUnits: [...seen] };
 }
 
 const KIND_LABEL: Record<SpcAlarmKind, string> = {
@@ -119,7 +179,7 @@ export function mapAlarms(payload: unknown, s: SpcSettings, tz: string, onlyUnit
   const out: NormalizedAlarm[] = [];
   for (const [listName, kind] of Object.entries(f.alarmLists)) {
     for (const rec of listOf(payload, listName)) {
-      const unitId = str(getPath(rec, f.unitId));
+      const unitId = str(getPath(rec, f.unitId))?.trim();
       if (!unitId || (only.size && !only.has(unitId))) continue;
       const time = spcTime(getPath(rec, f.date), getPath(rec, f.hour), offset, tz);
       if (!time) continue;

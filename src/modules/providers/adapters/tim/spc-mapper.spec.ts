@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AlertSeverity, Metrics } from '../../../../common/enums.js';
 import { ProviderContext } from '../../provider-adapter.interface.js';
 import { TimAdapter, localDays, mergeDevices } from '../tim.adapter.js';
-import { mapAlarms, mapHealth, mapMeasurements, mapMqttMessage, parseRegion } from './spc-mapper.js';
+import { describePayload, mapAlarms, mapHealth, mapMeasurements, mapMqttMessage, parseRegion } from './spc-mapper.js';
 import { ProviderRateLimitError } from './spc-client.js';
 import { resolveSpcSettings } from './spc-settings.js';
 
@@ -54,6 +54,20 @@ describe('SPC Manager: mapeamento', () => {
       ['2026-12-10T12:00:00.000Z', Metrics.VOLUME, 24.5, 'm³'],
     ]);
     expect(readings.find((r) => r.externalDeviceId === 'UC3')).toMatchObject({ metric: Metrics.ENERGY, value: 1200.4, unit: 'kWh' });
+  });
+
+  it('aceita variações de formato: caixa das chaves, embrulho em data e lista de respostas', () => {
+    const d = detail('2026-12-10');
+    const lower = { region: 'UTC-3', medicao: d.Medicao.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.toLowerCase(), v]))) };
+    expect(mapMeasurements(lower, s, TZ).readings).toHaveLength(3);
+    expect(mapMeasurements({ data: d }, s, TZ).readings).toHaveLength(3);
+    expect(mapMeasurements([d, detail('2026-12-09')], s, TZ).readings).toHaveLength(6);
+    expect(mapMeasurements(d.Medicao, s, TZ).rows).toBe(4);
+  });
+
+  it('descreve a resposta para o diagnóstico', () => {
+    expect(describePayload({ region: 'UTC-3', Medicao: [], DataUltimaComunicacao: null })).toBe('{ region: "UTC-3", Medicao: lista(0), DataUltimaComunicacao: null }');
+    expect(describePayload('')).toBe('resposta vazia');
   });
 
   it('filtra por unidade consumidora', () => {
@@ -140,6 +154,7 @@ describe('SPC Manager: coleta (servidor simulado)', () => {
         if (req.url === '/external-integration/api/v1/measurement') return res.end(JSON.stringify(detail(date)));
         if (req.url === '/external-integration/api/v1/measurement-detail') return res.end(JSON.stringify(detail(date)));
         if (req.url === '/external-integration/api/v1/alarms') return res.end(JSON.stringify(alarms(date)));
+        if (req.url?.startsWith('/vazio/')) return res.end(JSON.stringify({ region: 'UTC-3', DataUltimaComunicacao: null, Medicao: [], LimiteConsumo: [], FluxoReverso: [] }));
         if (req.url?.startsWith('/html')) return res.end(JSON.stringify({ mensagem: 'página qualquer' }));
         res.writeHead(404).end();
       });
@@ -168,6 +183,25 @@ describe('SPC Manager: coleta (servidor simulado)', () => {
     expect(r.health?.status).toBe('ok');
     expect(r.devices).toHaveLength(3);
     expect(r.alarms.some((a) => a.code === 'reverse_flow')).toBe(true);
+  });
+
+  it('explica na saúde quando nenhuma medição entra', async () => {
+    mode = 'ok';
+    const r = await new TimAdapter().collect(ctx({ filters: { units: ['NAO-EXISTE', 'X2', 'X3', 'X4'] } }), { since: null, lastSyncAt: null });
+    expect(r.readings).toHaveLength(0);
+    expect(r.health?.collect?.note).toMatch(/nenhuma é de unidade do filtro.*UC1/);
+    expect(r.warnings?.[0]).toBe(r.health?.collect?.note);
+  });
+
+  it('resposta sem medições: tenta a consolidada e explica', async () => {
+    mode = 'ok';
+    requests.length = 0;
+    const empty = { ...ctx({ endpoints: { health: '' }, limits: { minRequestIntervalMs: 0, backfillDays: 0 } }), credentials: { apiToken: 'segredo', baseUrl: baseUrl.replace('/external-integration/api/v1', '/vazio') } };
+    const r = await new TimAdapter().collect(empty, { since: null, lastSyncAt: null });
+    expect(requests.map((x) => x.url)).toEqual(['/vazio/measurement-detail', '/vazio/measurement', '/vazio/alarms']);
+    expect(r.health?.collect).toMatchObject({ rows: 0, readings: 0 });
+    expect(r.health?.collect?.note).toContain('respondeu sem nenhuma medição');
+    expect(r.health?.collect?.note).toContain('Medicao: lista(0)');
   });
 
   it('com poucas unidades no filtro, consulta por CodInstalacao', async () => {

@@ -95,6 +95,16 @@ export interface ProviderHealth {
   message?: string | null;
   /** Serviços individuais informados pelo provedor (API, coleta, banco...). */
   services?: { name: string; status: ProviderHealthStatus; message?: string | null }[];
+  /** Resumo da última coleta pela API (o que veio e, se nada entrou, por quê). */
+  collect?: {
+    at: string;
+    requests: number;
+    /** Linhas de medição recebidas. */
+    rows: number;
+    readings: number;
+    units: number;
+    note?: string | null;
+  };
 }
 
 /** O que o teste de conexão verificou de fato (mostrado no painel). */
