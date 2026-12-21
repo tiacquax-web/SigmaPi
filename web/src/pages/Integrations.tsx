@@ -242,7 +242,9 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
     url: String(settings0.mqtt?.url ?? ''),
     topics: (settings0.mqtt?.topics ?? []).join(', '),
     deviceIdTopicLevel: settings0.mqtt?.deviceIdTopicLevel !== undefined ? String(settings0.mqtt.deviceIdTopicLevel) : '',
+    clientId: String(settings0.mqtt?.clientId ?? ''),
   });
+  const isGroupLink = (conn.providerCode ?? providerCode) === 'grouplink';
   const isTim = (conn.providerCode ?? providerCode) === 'tim';
   const [tim, setTim] = useState({
     units: ((settings0.filters?.units ?? []) as string[]).join(', '),
@@ -263,6 +265,7 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
     configRefreshHours: String(settings0.limits?.configRefreshHours ?? ''),
   });
   const ADVANCED_KEYS = ['endpoints', 'method', 'request', 'auth', 'fields', 'unitMetrics', 'alarmCodes', 'timezone'];
+  const GROUPLINK_MQTT_URL = 'mqtts://mqtt.grouplinknetwork.com:8883';
   const SPC_MQTT = { url: 'mqtts://spc-api.nouvenn.com:8883', topics: ['spc/integration/custom/consumption'], clientIdFromUsername: true, qos: 1 };
   const [advanced, setAdvanced] = useState(() => {
     const picked = Object.fromEntries(Object.entries(settings0).filter(([k]) => ADVANCED_KEYS.includes(k)));
@@ -297,6 +300,16 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
         topics: mqtt.topics.split(/[,\s]+/).filter(Boolean),
         ...(mqtt.deviceIdTopicLevel !== '' ? { deviceIdTopicLevel: Number(mqtt.deviceIdTopicLevel) } : {}),
       };
+      const m = settings.mqtt as Record<string, unknown>;
+      if (mqtt.deviceIdTopicLevel === '') delete m.deviceIdTopicLevel;
+      if (mqtt.clientId.trim()) {
+        m.clientId = mqtt.clientId.trim();
+        // GroupLink: sessão persistente, para o broker guardar as mensagens enquanto o SigmaPi atualiza.
+        if (isGroupLink) m.clean = false;
+      } else {
+        delete m.clientId;
+        delete m.clean;
+      }
     } else delete settings.mqtt;
     if (isTim) {
       const list = (v: string) => v.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean);
@@ -541,12 +554,34 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
       </Section>
 
       <Section title="MQTT: mensagens em tempo real" on={useMqtt} setOn={setUseMqtt}>
+        {isGroupLink && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">
+            <span>A GroupLink autentica pelo certificado instalado no servidor (deploy/mqtt-certificado.sh), sem usuário e senha.</span>
+            <button
+              type="button"
+              className="btn"
+              onClick={() =>
+                setMqtt((m) => ({
+                  ...m,
+                  url: GROUPLINK_MQTT_URL,
+                  topics: m.topics || 'message/',
+                  clientId: m.clientId || `sigmapi-${(m.topics.split('/').filter(Boolean).pop() ?? 'grouplink').replace(/[^\w-]/g, '')}`,
+                }))
+              }
+            >
+              Usar o broker da GroupLink
+            </button>
+          </div>
+        )}
         <Field label="Endereço do broker">
           <input className="input" value={mqtt.url} placeholder="mqtts://broker:8883" onChange={(e) => setMqtt((m) => ({ ...m, url: e.target.value }))} />
         </Field>
         <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-          <Field label="Tópicos" hint="Separe por vírgula. Ex.: grouplink/#">
+          <Field label="Tópicos" hint={isGroupLink ? 'O que a GroupLink informou. Ex.: message/v2/hrm' : 'Separe por vírgula. Ex.: grouplink/#'}>
             <input className="input" value={mqtt.topics} onChange={(e) => setMqtt((m) => ({ ...m, topics: e.target.value }))} />
+          </Field>
+          <Field label="ID do cliente (opcional)" hint="Fixo para o broker guardar as mensagens enquanto o SigmaPi atualiza.">
+            <input className="input" value={mqtt.clientId} placeholder="sigmapi-hrm" onChange={(e) => setMqtt((m) => ({ ...m, clientId: e.target.value }))} />
           </Field>
           <Field label="Posição do ID no tópico (opcional)" hint="Ex.: 2 para grouplink/devices/<id>/data">
             <input className="input" value={mqtt.deviceIdTopicLevel} onChange={(e) => setMqtt((m) => ({ ...m, deviceIdTopicLevel: e.target.value }))} />

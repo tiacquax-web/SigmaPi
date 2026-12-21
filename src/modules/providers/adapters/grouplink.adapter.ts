@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { DeviceKind, Metrics } from '../../../common/enums.js';
-import { BatchParseResult, ProviderContext } from '../provider-adapter.interface.js';
+import { BatchParseResult, ProviderContext, WebhookParseResult } from '../provider-adapter.interface.js';
 import { parseGroupLinkBatch } from './grouplink/grouplink-batch.parser.js';
+import { parseGroupLinkMqtt } from './grouplink/grouplink-mqtt.parser.js';
 import { HttpProviderAdapter, HttpProviderSettings } from './http-provider.adapter.js';
 
 /**
@@ -11,7 +12,8 @@ import { HttpProviderAdapter, HttpProviderSettings } from './http-provider.adapt
  *    CSV ou Parquet num bucket seu (AWS S3, Azure Blob ou Google Cloud Storage) e o
  *    SigmaPi lê esses arquivos. Configure em `settings.batch` e as chaves em `credentials`.
  *    Docs: https://docs.grouplinkone.com/br/documents/batch-integration-create
- * 2. MQTT: o SigmaPi assina o broker informado em `settings.mqtt`.
+ * 2. MQTT: o SigmaPi assina o broker informado em `settings.mqtt`
+ *    (mqtts://mqtt.grouplinknetwork.com:8883, tópico message/<organização>, certificado do cliente).
  * 3. Webhook/API: mantidos para contas que tenham esse acesso.
  */
 @Injectable()
@@ -70,5 +72,20 @@ export class GroupLinkAdapter extends HttpProviderAdapter {
       timezone: batch?.timezone || 'UTC',
       vertical: batch?.vertical ?? 'water_gas',
     });
+  }
+
+  /** Mensagens no formato da GroupLink (device_id + channels); outros formatos usam o mapeamento genérico. */
+  parseMqttMessage(ctx: ProviderContext, topic: string, payload: Buffer): WebhookParseResult {
+    let body: unknown;
+    try {
+      body = JSON.parse(payload.toString('utf8'));
+    } catch {
+      return super.parseMqttMessage(ctx, topic, payload);
+    }
+    const first = Array.isArray(body) ? body[0] : body;
+    if (first && typeof first === 'object' && 'device_id' in first && 'channels' in first) {
+      return parseGroupLinkMqtt(body, this.settings(ctx).batch?.timezone || 'UTC');
+    }
+    return super.parseMqttMessage(ctx, topic, payload);
   }
 }

@@ -220,7 +220,14 @@ um CSR e devolve o certificado assinado. A chave privada é gerada e fica só no
    aparece para suporte@grouplinkone.com.
 2. Quando o certificado chegar: `sudo /opt/sigmapi/deploy/mqtt-certificado.sh certificado` e cole-o.
    Se mandarem também a CA do broker: `... mqtt-certificado.sh ca`.
-3. No painel, em Integrações, ligue o MQTT na conexão da GroupLink com o endereço do broker e os tópicos.
+3. No painel, em Integrações, ligue o MQTT na conexão da GroupLink e clique em "Usar o broker da GroupLink"
+   (`mqtts://mqtt.grouplinknetwork.com:8883`). O tópico é o que a GroupLink informar (ex.: `message/v2/hrm`).
+   Com "ID do cliente" preenchido, a sessão fica persistente e o broker guarda as mensagens (QoS 1)
+   enquanto o SigmaPi atualiza.
+
+Cada mensagem é um dispositivo (`device_id`) com a lista `channels`; a leitura de cada canal
+(`last_reading`, `read_at`, `unit`) vira `volume` no mesmo dispositivo dos arquivos Batch
+(canal extra = `<device_id>:<canal>`). Os alertas ativos do canal ficam nos dados do dispositivo.
 
 Os arquivos ficam em `/opt/sigmapi/mqtt` (montada só leitura no container em `MQTT_CERTS_DIR`) com os
 nomes `<provedor>.key`, `<provedor>.crt` e `<provedor>-ca.crt`; para outros nomes use

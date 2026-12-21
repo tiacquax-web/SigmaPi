@@ -126,7 +126,8 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
       key: tls.key ?? c.mqttKey,
       reconnectPeriod: 5000,
       connectTimeout: 15000,
-      clean: true,
+      // Sessão persistente só faz sentido com clientId fixo.
+      clean: cfg.clientId ? (cfg.clean ?? true) : true,
     });
     const adapter = this.registry.get(conn.providerCode);
     const ctx = this.providers.buildContext(conn);
