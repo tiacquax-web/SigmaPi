@@ -306,6 +306,8 @@ export interface ProviderHealth {
   checkedAt: string;
   message?: string | null;
   services?: { name: string; status: ProviderHealthStatus; message?: string | null }[];
+  /** Resumo da última coleta pela API. */
+  collect?: { at: string; requests: number; rows: number; readings: number; units: number; note?: string | null };
 }
 
 export interface SyncResult {
@@ -802,6 +804,7 @@ export interface LiveSource {
   modes: LiveSourceMode[];
   lastSyncAt: string | null;
   lastError: string | null;
+  health?: ProviderHealth | null;
   mqtt: { connected: boolean; messages: number; lastMessageAt: string | null; refusedTopics: string[] } | null;
   lastFileAt: string | null;
   lastFileError: string | null;

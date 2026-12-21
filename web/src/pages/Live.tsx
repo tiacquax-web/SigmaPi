@@ -230,7 +230,15 @@ function SourceCard({ s, canRefresh, busy, onRefresh }: { s: LiveSource; canRefr
         {s.modes.includes('pull') && (
           <div className="col-span-2">
             <dt className="text-xs text-ink-3">Última coleta pela API</dt>
-            <dd className="font-medium">{s.lastSyncAt ? `${ago(s.lastSyncAt)} (${dateTime(s.lastSyncAt)})` : 'Ainda não coletou'}</dd>
+            <dd className="font-medium">
+              {s.lastSyncAt ? `${ago(s.lastSyncAt)} (${dateTime(s.lastSyncAt)})` : 'Ainda não coletou'}
+              {s.health?.collect && (
+                <span className="font-normal text-ink-2">
+                  {' '}
+                  · {num(s.health.collect.rows, 0)} medição(ões) na resposta, {num(s.health.collect.readings, 0)} leitura(s) aproveitada(s)
+                </span>
+              )}
+            </dd>
           </div>
         )}
       </dl>
@@ -240,6 +248,12 @@ function SourceCard({ s, canRefresh, busy, onRefresh }: { s: LiveSource; canRefr
           <span className="break-words">
             {s.lastError ?? s.lastFileError ?? `Tópico recusado pelo broker: ${s.mqtt!.refusedTopics.join(', ')}`}
           </span>
+        </div>
+      )}
+      {!s.lastError && !!s.health?.collect?.note && (
+        <div className="mt-3 flex gap-2 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning">
+          <CircleAlert size={14} className="mt-0.5 shrink-0" />
+          <span className="break-words">{s.health.collect.note}</span>
         </div>
       )}
       {canRefresh && fetchable && s.enabled && (
