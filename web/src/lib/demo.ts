@@ -774,6 +774,90 @@ on('POST', '/admin/connections/:id/sync', (m) => {
   return { devices: devices.filter((d) => d.connectionId === c.id).length, readings: 42, alarms: c.providerCode === 'tim' ? 1 : 0 };
 });
 
+// ---- Painel "Ao vivo" (simulado) ----
+const providerNames: Record<string, string> = { grouplink: 'GroupLink (GL One Utilities)', tim: 'TIM (SPC Manager)', metam: 'Metam' };
+function liveCtx(d: Device) {
+  const m = meters.find((x) => x.deviceId === d.id);
+  const u = m?.unitId ? unitsDemo.find((x) => x.id === m.unitId) : undefined;
+  const c = u ? condos.find((x) => x.id === u.condominiumId) : undefined;
+  const conn = connections.find((x) => x.id === d.connectionId)!;
+  return {
+    deviceId: d.id,
+    deviceName: d.name,
+    externalId: d.externalId,
+    kind: d.kind,
+    connectionId: conn.id,
+    connectionName: conn.name,
+    providerCode: conn.providerCode,
+    meterName: m?.name ?? null,
+    unitLabel: u ? `${u.block} · ${u.number}` : null,
+    condominiumName: c?.name ?? null,
+  };
+}
+function liveFeed(q: URLSearchParams) {
+  const conn = q.get('connectionId');
+  const hours = Number(q.get('hours') ?? 24);
+  const limit = Number(q.get('limit') ?? 100);
+  const out: any[] = [];
+  const now = Date.now();
+  const list = devices.filter((d) => d.status === 'online' && (!conn || d.connectionId === conn));
+  if (!list.length) return out;
+  // Uma rodada de leituras a cada 15 s, alternando dispositivos.
+  for (let k = 0; out.length < limit && k < hours * 240; k++) {
+    const t = now - 5_000 - k * 15_000;
+    const d = list[k % list.length];
+    for (const m of metricsOf(d).slice(0, 2)) out.push({ ...liveCtx(d), time: iso(t - 30_000), receivedAt: iso(t), metric: m, value: valueAt(d, m, t), unit: unitOf(m, d) });
+  }
+  return out.slice(0, limit);
+}
+function liveSources() {
+  return connections.map((c, i) => {
+    const devs = devices.filter((d) => d.connectionId === c.id);
+    const online = devs.filter((d) => d.status === 'online').length;
+    const modes = c.providerCode === 'grouplink' ? ['batch', 'mqtt'] : c.providerCode === 'tim' ? ['pull', 'mqtt'] : ['pull'];
+    const last = iso(Date.now() - (i + 1) * 9_000);
+    return {
+      id: c.id,
+      name: c.name,
+      providerCode: c.providerCode,
+      providerName: providerNames[c.providerCode] ?? c.providerCode,
+      enabled: c.enabled,
+      modes,
+      lastSyncAt: c.lastSyncAt,
+      lastError: c.lastError,
+      health: null,
+      mqtt: modes.includes('mqtt') ? { connected: true, messages: 1840 + i * 311, lastMessageAt: last, refusedTopics: [] } : null,
+      lastFileAt: modes.includes('batch') ? iso(Date.now() - 4 * 60_000) : null,
+      lastFileError: null,
+      devices: devs.length,
+      devicesOnline: online,
+      devicesOffline: devs.length - online,
+      lastReceivedAt: last,
+      lastReadingTime: iso(Date.now() - (i + 1) * 40_000),
+      received1h: online * 120,
+      received24h: online * 2880,
+      state: c.lastError ? 'error' : 'receiving',
+    };
+  });
+}
+function liveLatest(q: URLSearchParams) {
+  const conn = q.get('connectionId');
+  return devices
+    .filter((d) => !conn || d.connectionId === conn)
+    .map((d) => {
+      const t = lastTime(d);
+      const metrics = metricsOf(d).map((m) => ({ metric: m, value: valueAt(d, m, t), unit: unitOf(m, d), time: iso(t), receivedAt: iso(t + 20_000) }));
+      return { ...liveCtx(d), status: d.status, lastSeenAt: d.lastSeenAt, lastReceivedAt: iso(t + 20_000), lastReadingTime: iso(t), metrics };
+    });
+}
+on('GET', '/admin/live/feed', (_m, q) => liveFeed(q));
+on('GET', '/admin/live/sources', () => liveSources());
+on('GET', '/admin/live/latest', (_m, q) => liveLatest(q));
+on('POST', '/admin/live/refresh', (_m, q) =>
+  connections
+    .filter((c) => !q.get('connectionId') || c.id === q.get('connectionId'))
+    .map((c, i) => ({ connectionId: c.id, name: c.name, mode: c.providerCode === 'grouplink' ? 'batch' : 'pull', ok: true, readings: 12 + i * 7, message: `${12 + i * 7} leitura(s) nova(s)` })),
+);
 on('GET', '/admin/mqtt/status', () => [{ connectionId: uid(1), connected: true }, { connectionId: uid(2), connected: true }]);
 on('POST', '/admin/connections/:id/batch/import', (m) => ({ connectionId: m[1], filesFound: 2, filesProcessed: 2, readingsInserted: 1248, alarms: 1, errors: [] }));
 on('GET', '/admin/connections/:id/batch/files', () => [
