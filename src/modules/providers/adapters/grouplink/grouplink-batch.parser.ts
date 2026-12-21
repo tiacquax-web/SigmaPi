@@ -57,7 +57,7 @@ type Row = Record<string, unknown>;
 /** Colunas marcadas "(GMT-03)" nos relatórios em português. */
 const BRT = 'America/Sao_Paulo';
 
-function normalizeUnit(unit: string | undefined): string | undefined {
+export function normalizeUnit(unit: string | undefined): string | undefined {
   if (!unit) return undefined;
   return unit.replace('³', '3').replace('²', '2').trim();
 }
@@ -76,7 +76,7 @@ function pick(row: Row, ...keys: string[]): unknown {
   return undefined;
 }
 
-function num(value: unknown): number | null {
+export function num(value: unknown): number | null {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   let s = String(value).trim();
@@ -87,7 +87,7 @@ function num(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function str(value: unknown): string | undefined {
+export function str(value: unknown): string | undefined {
   return value === undefined || value === null || value === '' ? undefined : String(value);
 }
 

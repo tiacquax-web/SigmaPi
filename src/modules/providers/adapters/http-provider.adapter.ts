@@ -45,6 +45,11 @@ export interface MqttSettings {
   /** O broker exige clientId igual ao usuário (ex.: SPC Manager). */
   clientIdFromUsername?: boolean;
   qos?: 0 | 1 | 2;
+  /**
+   * false = sessão persistente: com clientId fixo, o broker guarda as mensagens (QoS 1)
+   * enquanto o SigmaPi estiver desconectado (ex.: durante uma atualização). Padrão true.
+   */
+  clean?: boolean;
   /** Ajustes do mapeamento só para as mensagens MQTT. */
   fieldMap?: Partial<FieldMap>;
   /** Se o ID do dispositivo vier no tópico (ex.: devices/<id>/data), a posição dele (0 = primeiro nível). */
