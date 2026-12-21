@@ -17,9 +17,17 @@ import { ProvidersService } from '../providers.service.js';
 interface Subscription {
   fingerprint: string;
   client: MqttClient;
+  clientId: string;
+  clean: boolean;
   messages: number;
   lastMessageAt: Date | null;
+  lastTopic: string | null;
+  connectedAt: Date | null;
+  subscribedAt: Date | null;
+  /** Resposta do broker à assinatura (SUBACK): QoS concedido por tópico; 128 = recusado. */
+  suback: { topic: string; qos: number }[];
   refusedTopics: string[];
+  reconnects: number;
 }
 
 /**
@@ -55,9 +63,16 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
     return [...this.subs.entries()].map(([connectionId, s]) => ({
       connectionId,
       connected: s.client.connected,
+      clientId: s.clientId,
+      cleanSession: s.clean,
       messages: s.messages,
       lastMessageAt: s.lastMessageAt?.toISOString() ?? null,
+      lastTopic: s.lastTopic,
+      connectedAt: s.connectedAt?.toISOString() ?? null,
+      subscribedAt: s.subscribedAt?.toISOString() ?? null,
+      suback: s.suback,
       refusedTopics: s.refusedTopics,
+      reconnects: s.reconnects,
     }));
   }
 
@@ -98,7 +113,8 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
   private fingerprint(conn: ProviderConnection, cfg: MqttSettings): string {
     const tls = this.tlsFromFiles(conn, cfg);
     const tlsHash = createHash('sha256').update(JSON.stringify(tls)).digest('hex');
-    return JSON.stringify([cfg, conn.credentials?.mqttUsername, conn.credentials?.mqttPassword, conn.updatedAt, tlsHash]);
+    // Sem updatedAt: ele muda a cada sincronização (markSync), o que derrubava e refazia a conexão a cada minuto.
+    return JSON.stringify([cfg, conn.credentials?.mqttUsername, conn.credentials?.mqttPassword, tlsHash]);
   }
 
   /** Lê o certificado do cliente da pasta MQTT_CERTS_DIR (troca de certificado reconecta sozinho). */
@@ -120,14 +136,16 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
     return out;
   }
 
-  private connect(conn: ProviderConnection, cfg: MqttSettings): void {
+  private connect(conn: ProviderConnection, cfg0: MqttSettings): void {
+    // Tópico exato: sem espaços nem barras sobrando nas pontas.
+    const cfg = { ...cfg0, topics: cfg0.topics.map((t) => t.trim().replace(/^\/+|\/+$/g, '')).filter(Boolean) };
     const c = conn.credentials ?? {};
     const tls = this.tlsFromFiles(conn, cfg);
+    // clientId fixo (o broker guarda a sessão por ele); só uma conexão por clientId fica de pé.
+    const clientId = cfg.clientId || (cfg.clientIdFromUsername && c.mqttUsername ? c.mqttUsername : `sigmapi-${conn.id.slice(0, 8)}`);
+    const clean = mqttCleanSession(conn.providerCode, cfg);
     const client = mqtt.connect(cfg.url, {
-      clientId:
-        cfg.clientId ??
-        (cfg.clientIdFromUsername && c.mqttUsername ? c.mqttUsername : undefined) ??
-        `sigmapi-${conn.id.slice(0, 8)}-${Math.random().toString(16).slice(2, 8)}`,
+      clientId,
       username: c.mqttUsername,
       password: c.mqttPassword,
       ca: tls.ca ?? c.mqttCa,
@@ -135,22 +153,39 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
       key: tls.key ?? c.mqttKey,
       reconnectPeriod: 5000,
       connectTimeout: 15000,
-      // Sessão persistente só faz sentido com clientId fixo.
-      clean: cfg.clientId ? (cfg.clean ?? true) : true,
+      clean,
     });
-    const sub: Subscription = { fingerprint: this.fingerprint(conn, cfg), client, messages: 0, lastMessageAt: null, refusedTopics: [] };
+    const sub: Subscription = {
+      fingerprint: this.fingerprint(conn, cfg0),
+      client,
+      clientId,
+      clean,
+      messages: 0,
+      lastMessageAt: null,
+      lastTopic: null,
+      connectedAt: null,
+      subscribedAt: null,
+      suback: [],
+      refusedTopics: [],
+      reconnects: 0,
+    };
     const adapter = this.registry.get(conn.providerCode);
     const ctx = this.providers.buildContext(conn);
 
-    client.on('connect', () => {
-      this.logger.log(`MQTT conectado: ${conn.name}`);
+    client.on('connect', (connack) => {
+      if (sub.connectedAt) sub.reconnects++;
+      sub.connectedAt = new Date();
+      this.logger.log(`MQTT conectado: ${conn.name} (clientId ${clientId}, clean ${clean}, sessão anterior ${connack?.sessionPresent ? 'sim' : 'não'})`);
       client.subscribe(cfg.topics, { qos: cfg.qos ?? 1 }, (err, granted) => {
         if (err) {
           this.logger.error(`MQTT ${conn.name}: falha ao assinar ${cfg.topics.join(', ')}: ${err.message}`);
           return;
         }
+        sub.subscribedAt = new Date();
+        sub.suback = (granted ?? []).map((g) => ({ topic: g.topic, qos: g.qos }));
+        this.logger.log(`MQTT ${conn.name}: SUBACK ${sub.suback.map((g) => `${g.topic}=${g.qos}`).join(', ')}`);
         // O broker responde 128 para o tópico que o certificado/usuário não pode assinar.
-        const refused = (granted ?? []).filter((g) => g.qos === 128).map((g) => g.topic);
+        const refused = sub.suback.filter((g) => g.qos === 128).map((g) => g.topic);
         sub.refusedTopics = refused;
         if (refused.length) {
           const msg = `MQTT: o broker recusou a assinatura de ${refused.join(', ')} (confira o tópico com o provedor)`;
@@ -168,6 +203,7 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
     client.on('message', (topic, payload) => {
       sub.messages++;
       sub.lastMessageAt = new Date();
+      sub.lastTopic = topic;
       void runWithTenant(conn.tenantId, async () => {
         try {
           const { devices, readings } = adapter.parseMqttMessage!(ctx, topic, payload);
@@ -193,4 +229,9 @@ export function mqttErrorHint(message: string, has: { key: boolean; cert: boolea
   }
   if (/unknown ca|alert number 48/i.test(message)) return `o broker não reconheceu quem assinou o certificado do cliente. (${message})`;
   return message;
+}
+
+/** Sessão persistente (clean = false) por padrão na GroupLink, que pede isso para guardar as mensagens. */
+export function mqttCleanSession(providerCode: string, cfg: Pick<MqttSettings, 'clean'>): boolean {
+  return cfg.clean ?? providerCode !== 'grouplink';
 }

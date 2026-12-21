@@ -17,7 +17,7 @@ export function IntegrationsPage() {
   const [editing, setEditing] = useState<Partial<Connection> | null>(null);
   const [importing, setImporting] = useState<Connection | null>(null);
   const [files, setFiles] = useState<Connection | null>(null);
-  const { data: mqttStatus } = useQuery({ queryKey: ['mqtt-status'], queryFn: () => api.get<{ connectionId: string; connected: boolean; messages?: number; lastMessageAt?: string | null; refusedTopics?: string[] }[]>('/admin/mqtt/status'), refetchInterval: 30_000 });
+  const { data: mqttStatus } = useQuery({ queryKey: ['mqtt-status'], queryFn: () => api.get<MqttStatus[]>('/admin/mqtt/status'), refetchInterval: 30_000 });
   const mqttInfo = new Map((mqttStatus ?? []).map((m) => [m.connectionId, m]));
   const mqttBy = new Map((mqttStatus ?? []).map((m) => [m.connectionId, m.connected]));
   const providerName = new Map((providers ?? []).map((p) => [p.code, p.name]));
@@ -141,6 +141,7 @@ export function IntegrationsPage() {
                   </div>
                 </div>
                 {c.lastError && <div className="mt-3 rounded-lg bg-critical/10 px-3 py-2 text-xs text-critical">{c.lastError}</div>}
+                {!!c.settings?.mqtt && mqttInfo.get(c.id) && <MqttDetails s={mqttInfo.get(c.id)!} />}
                 {c.health && <HealthBox health={c.health} />}
                 {c.nextSyncAt && new Date(c.nextSyncAt).getTime() > Date.now() && (
                   <div className="mt-2 text-xs text-ink-3">
@@ -770,5 +771,54 @@ function ImportReadings({ conn, onClose }: { conn: Connection; onClose: () => vo
         </div>
       )}
     </Modal>
+  );
+}
+
+interface MqttStatus {
+  connectionId: string;
+  connected: boolean;
+  clientId?: string;
+  cleanSession?: boolean;
+  messages?: number;
+  lastMessageAt?: string | null;
+  lastTopic?: string | null;
+  connectedAt?: string | null;
+  subscribedAt?: string | null;
+  suback?: { topic: string; qos: number }[];
+  refusedTopics?: string[];
+  reconnects?: number;
+}
+
+/** Horário com fuso, para informar ao provedor (ex.: "21/12/2026 12:40:05 (UTC-3)"). */
+function withZone(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  const off = -d.getTimezoneOffset() / 60;
+  return `${d.toLocaleString('pt-BR')} (UTC${off >= 0 ? '+' : ''}${off})`;
+}
+
+function MqttDetails({ s }: { s: MqttStatus }) {
+  if (!s.clientId) return null;
+  const rows: [string, string][] = [
+    ['clientId', s.clientId],
+    ['Sessão', s.cleanSession === false ? 'persistente (clean session = false)' : 'limpa (clean session = true)'],
+    ['Conectado em', withZone(s.connectedAt)],
+    ['Assinatura (SUBACK) em', withZone(s.subscribedAt)],
+    ['SUBACK', s.suback?.length ? s.suback.map((g) => `${g.topic} → ${g.qos === 128 ? '128 (recusado)' : `QoS ${g.qos}`}`).join(' · ') : '—'],
+    ['Mensagens recebidas', `${s.messages ?? 0}${s.lastMessageAt ? `, última ${withZone(s.lastMessageAt)}${s.lastTopic ? ` em ${s.lastTopic}` : ''}` : ''}`],
+    ['Reconexões', String(s.reconnects ?? 0)],
+  ];
+  return (
+    <details className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-xs">
+      <summary className="cursor-pointer font-medium text-ink-2">Detalhes do MQTT (para o suporte do provedor)</summary>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        {rows.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-ink-3">{k}</dt>
+            <dd className="break-all font-mono text-ink">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }
