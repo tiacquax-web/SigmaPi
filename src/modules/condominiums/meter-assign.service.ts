@@ -176,6 +176,12 @@ export class MeterAssignService {
           m.unitId = null;
         }
 
+        // Condomínio com tipo fixo (ex.: gás): o medidor segue o condomínio, mesmo que a planilha diga outro.
+        // O banco também garante isso (gatilho trg_meters_condo_utility); aqui só deixa a resposta coerente.
+        const fixed = m.unitId ? condoById.get(unitById.get(m.unitId)?.condominiumId ?? '')?.meterUtility : null;
+        if (fixed) m.utility = fixed;
+        m.unit = m.utility === MeterUtility.ENERGY ? 'kWh' : 'm3';
+
         const after = JSON.stringify([m.name, m.utility, m.deviceId, m.unitId, m.groupName, m.consumerUnit, m.settings?.mainMeter ?? false]);
         const status = isNew ? 'create' : before === after ? 'unchanged' : 'update';
         if (!dry && status !== 'unchanged') {

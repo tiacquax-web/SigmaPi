@@ -395,6 +395,8 @@ export interface Condominium {
   active: boolean;
   createdAt: string;
   settings?: CondoSettings;
+  /** Tipo fixo dos medidores do condomínio (null = cada medidor tem o seu). */
+  meterUtility?: 'water' | 'gas' | 'energy' | null;
   unitCount?: number;
   meterCount?: number;
   reservoirCount?: number;
