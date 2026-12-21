@@ -5,6 +5,8 @@ import { ReadingsModule } from '../readings/readings.module.js';
 import { GroupLinkAdapter } from './adapters/grouplink.adapter.js';
 import { MetamAdapter } from './adapters/metam.adapter.js';
 import { TimAdapter } from './adapters/tim.adapter.js';
+import { AcquaxAdapter } from './adapters/acquax.adapter.js';
+import { AcquaxExportService } from './acquax/acquax-export.service.js';
 import { ProviderConnection } from './entities/provider-connection.entity.js';
 import { IngestedFile } from './entities/ingested-file.entity.js';
 import { BatchImportService } from './batch/batch-import.service.js';
@@ -24,7 +26,7 @@ import { LiveController } from './live.controller.js';
 import { LiveService } from './live.service.js';
 
 /** Para adicionar um provedor: crie o adaptador em ./adapters e inclua-o aqui. */
-const ADAPTERS = [GroupLinkAdapter, TimAdapter, MetamAdapter];
+const ADAPTERS = [GroupLinkAdapter, TimAdapter, MetamAdapter, AcquaxAdapter];
 
 @Module({
   imports: [TypeOrmModule.forFeature([ProviderConnection, IngestedFile]), DevicesModule, ReadingsModule, AlertsModule, ReservoirsModule],
@@ -44,6 +46,7 @@ const ADAPTERS = [GroupLinkAdapter, TimAdapter, MetamAdapter];
     BatchImportService,
     MqttIngestService,
     LiveService,
+    AcquaxExportService,
   ],
   exports: [ProvidersService, ProviderRegistry],
 })
