@@ -1,4 +1,5 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import { MeterUtility } from '../../../common/enums.js';
 
 /** Condomínio (ou cliente/empreendimento) que agrupa unidades, medidores e reservatórios. */
 @Entity('condominiums')
@@ -48,6 +49,13 @@ export class Condominium {
   /** Ajustes do condomínio sobre os padrões: o que entra no resumo e a sensibilidade dos insights. */
   @Column({ type: 'jsonb', default: () => "'{}'" })
   settings: CondoSettings;
+
+  /**
+   * Tipo fixo dos medidores do condomínio (ex.: 'gas' no East Side Méier). Preenchido, todo medidor
+   * ligado a uma unidade daqui fica com esse tipo (gatilho no banco); nulo = cada medidor tem o seu.
+   */
+  @Column({ name: 'meter_utility', type: 'varchar', length: 20, nullable: true })
+  meterUtility: MeterUtility | null;
 
   @Column({ default: true })
   active: boolean;

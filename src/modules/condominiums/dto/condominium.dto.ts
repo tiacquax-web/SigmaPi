@@ -265,7 +265,10 @@ export class ManualReadingsDto {
 }
 
 export class MetersUtilityDto {
-  @ApiProperty({ enum: ['water', 'gas', 'energy'], description: 'Tipo de medição para todos os medidores das unidades do condomínio.' })
-  @IsIn(['water', 'gas', 'energy'])
-  utility: 'water' | 'gas' | 'energy';
+  @ApiProperty({
+    enum: ['water', 'gas', 'energy', 'mixed'],
+    description: 'Tipo de medição fixo para todos os medidores do condomínio (inclusive os que entrarem depois). mixed = sem tipo fixo.',
+  })
+  @IsIn(['water', 'gas', 'energy', 'mixed'])
+  utility: 'water' | 'gas' | 'energy' | 'mixed';
 }

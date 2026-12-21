@@ -382,13 +382,18 @@ function UnitsTab({ condo, units, loading }: { condo: Condominium; units?: Unit[
   const toast = useToast();
   const qc = useQueryClient();
   const utility = useMutation({
-    mutationFn: (u: string) => api.post<{ updated: number }>(`/admin/condominiums/${condo.id}/meters/utility`, { utility: u }),
+    mutationFn: (u: string) => api.post<{ updated: number; fixed: string | null }>(`/admin/condominiums/${condo.id}/meters/utility`, { utility: u }),
     onSuccess: (r, u) => {
-      toast(`${r.updated} medidores agora são de ${(utilityLabel as Record<string, string>)[u]?.toLowerCase() ?? u}`);
+      toast(
+        r.fixed
+          ? `Todos os medidores deste condomínio são de ${(utilityLabel as Record<string, string>)[u]?.toLowerCase() ?? u} (${r.updated} agora e os que entrarem depois)`
+          : 'Tipo livre: cada medidor mantém o seu',
+      );
       void qc.invalidateQueries();
     },
     onError: (e) => toast((e as Error).message, 'error'),
   });
+  const fixedLabel = condo.meterUtility ? (utilityLabel as Record<string, string>)[condo.meterUtility] : null;
   return (
     <Card
       title="Unidades"
@@ -399,14 +404,27 @@ function UnitsTab({ condo, units, loading }: { condo: Condominium; units?: Unit[
             <select
               className="input w-auto"
               value=""
-              disabled={utility.isPending || !units?.length}
-              title="Muda o tipo de todos os medidores deste condomínio"
-              onChange={(e) => e.target.value && confirm(`Marcar todos os medidores deste condomínio como ${(utilityLabel as Record<string, string>)[e.target.value]?.toLowerCase()}?`) && utility.mutate(e.target.value)}
+              disabled={utility.isPending}
+              title={
+                fixedLabel
+                  ? `Todos os medidores deste condomínio são de ${fixedLabel.toLowerCase()}, inclusive os que entrarem depois por planilha ou integração`
+                  : 'Define o tipo de todos os medidores deste condomínio, inclusive os que entrarem depois'
+              }
+              onChange={(e) => {
+                const v = e.target.value;
+                if (!v) return;
+                const msg =
+                  v === 'mixed'
+                    ? 'Deixar cada medidor com o próprio tipo (sem tipo fixo no condomínio)?'
+                    : `Marcar todos os medidores deste condomínio como ${(utilityLabel as Record<string, string>)[v]?.toLowerCase()}? Os que entrarem depois também ficam assim.`;
+                if (confirm(msg)) utility.mutate(v);
+              }}
             >
-              <option value="">Tipo dos medidores…</option>
+              <option value="">{fixedLabel ? `Medidores: ${fixedLabel.toLowerCase()} (fixo)` : 'Tipo dos medidores…'}</option>
               <option value="water">Todos de água</option>
               <option value="gas">Todos de gás</option>
               <option value="energy">Todos de energia</option>
+              {condo.meterUtility && <option value="mixed">Cada medidor com o seu tipo</option>}
             </select>
             <button className="btn" onClick={() => setAdding(true)}>
               <ListPlus size={15} /> Adicionar medidores

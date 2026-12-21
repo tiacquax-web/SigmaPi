@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { TenantsService } from '../tenants/tenants.service.js';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, IsNull, Repository } from 'typeorm';
-import { Metrics } from '../../common/enums.js';
+import { MeterUtility, Metrics } from '../../common/enums.js';
 import { APP_TIMEZONE } from '../../common/utils/timezone.js';
 import { cycleStart } from '../../common/utils/zoned.js';
 import { Meter } from '../meters/entities/meter.entity.js';
@@ -330,13 +330,20 @@ export class CondominiumsService {
   }
 
   /** Relatório do condomínio: uma linha por medidor de cada unidade (base para o rateio). */
-  /** Troca o tipo (água, gás, energia) de todos os medidores das unidades do condomínio. */
-  async setMetersUtility(condominiumId: string, actor: Actor | undefined, utility: 'water' | 'gas' | 'energy') {
+  /**
+   * Troca o tipo (água, gás, energia) de todos os medidores das unidades do condomínio e deixa
+   * esse tipo fixo: medidores que entrarem depois (planilha, "Adicionar dispositivos") já ficam
+   * assim. 'mixed' tira a trava e mantém o tipo atual de cada medidor.
+   */
+  async setMetersUtility(condominiumId: string, actor: Actor | undefined, utility: 'water' | 'gas' | 'energy' | 'mixed') {
+    const condo = await this.get(condominiumId, actor);
+    const fixed = utility === 'mixed' ? null : (utility as MeterUtility);
+    await this.condos.update(condo.id, { meterUtility: fixed });
+    if (!fixed) return { updated: 0, fixed: null };
     const units = await this.listUnits(condominiumId, actor);
     const ids = units.flatMap((u) => u.meters.map((m) => m.id));
-    if (!ids.length) return { updated: 0 };
-    await this.meters.update({ id: In(ids) }, { utility: utility as Meter['utility'], unit: utility === 'energy' ? 'kWh' : 'm3' });
-    return { updated: ids.length };
+    if (ids.length) await this.meters.update({ id: In(ids) }, { utility: fixed, unit: fixed === MeterUtility.ENERGY ? 'kWh' : 'm3' });
+    return { updated: ids.length, fixed };
   }
 
   /**
