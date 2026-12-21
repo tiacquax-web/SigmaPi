@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import {
+  Activity,
   Bell,
   Building2,
   Briefcase,
@@ -109,6 +110,7 @@ export function Layout() {
       title: 'Monitoramento',
       items: [
         { to: '/', label: 'Visão geral', icon: <LayoutDashboard size={17} /> },
+        { to: '/ao-vivo', label: 'Ao vivo', icon: <Activity size={17} /> },
         { to: '/mapa', label: 'Mapa', icon: <MapIcon size={17} /> },
         { to: '/medidores', label: 'Medidores', icon: <Gauge size={17} /> },
         { to: '/reservatorios', label: 'Reservatórios', icon: <Waves size={17} /> },

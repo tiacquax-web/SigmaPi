@@ -21,6 +21,7 @@ import { DeviceDetailPage } from './pages/DeviceDetail';
 import { DevicesPage } from './pages/Devices';
 import { AnalysesPage } from './pages/Analyses';
 import { IntegrationsPage } from './pages/Integrations';
+import { LivePage } from './pages/Live';
 import { LoginPage } from './pages/Login';
 import { MapPage } from './pages/MapPage';
 import { MetersPage } from './pages/Meters';
@@ -73,6 +74,7 @@ function Shell() {
           <Route path="condominios" element={<CondominiumsPage />} />
           <Route path="condominios/:id" element={<CondoDetailPage />} />
           <Route path="unidades/:id" element={<UnitDetailPage />} />
+          <Route path="ao-vivo" element={<LivePage />} />
           <Route path="mapa" element={<MapPage />} />
           <Route path="medidores" element={<MetersPage />} />
           <Route path="reservatorios" element={<ReservoirsPage />} />

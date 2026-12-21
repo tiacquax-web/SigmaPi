@@ -770,3 +770,74 @@ export interface CompareResult {
   items: (CompareItemRef & { totals: (number | null)[]; sameTime: (number | null)[]; variationPercent: number | null })[];
   available: CompareItemRef[];
 }
+
+// ---- Painel "Ao vivo" ----
+export interface LiveFeedItem {
+  time: string;
+  receivedAt: string;
+  deviceId: string;
+  deviceName: string;
+  externalId: string;
+  kind: DeviceKind;
+  metric: string;
+  value: number;
+  unit: string | null;
+  connectionId: string;
+  connectionName: string;
+  providerCode: string;
+  meterName: string | null;
+  unitLabel: string | null;
+  condominiumName: string | null;
+}
+
+export type LiveSourceMode = 'pull' | 'batch' | 'mqtt' | 'webhook';
+export type LiveSourceState = 'receiving' | 'stale' | 'error' | 'disabled' | 'waiting';
+
+export interface LiveSource {
+  id: string;
+  name: string;
+  providerCode: string;
+  providerName: string;
+  enabled: boolean;
+  modes: LiveSourceMode[];
+  lastSyncAt: string | null;
+  lastError: string | null;
+  mqtt: { connected: boolean; messages: number; lastMessageAt: string | null; refusedTopics: string[] } | null;
+  lastFileAt: string | null;
+  lastFileError: string | null;
+  devices: number;
+  devicesOnline: number;
+  devicesOffline: number;
+  lastReceivedAt: string | null;
+  lastReadingTime: string | null;
+  received1h: number;
+  received24h: number;
+  state: LiveSourceState;
+}
+
+export interface LiveDeviceLatest {
+  deviceId: string;
+  deviceName: string;
+  externalId: string;
+  kind: DeviceKind;
+  status: DeviceStatus;
+  lastSeenAt: string | null;
+  connectionId: string;
+  connectionName: string;
+  providerCode: string;
+  meterName: string | null;
+  unitLabel: string | null;
+  condominiumName: string | null;
+  lastReceivedAt: string | null;
+  lastReadingTime: string | null;
+  metrics: { metric: string; value: number; unit: string | null; time: string; receivedAt: string }[];
+}
+
+export interface LiveRefreshResult {
+  connectionId: string;
+  name: string;
+  mode: LiveSourceMode;
+  ok: boolean;
+  readings: number;
+  message: string;
+}
