@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ILike, In, LessThan, Repository } from 'typeorm';
+import { ILike, In, LessThan, MoreThan, Repository } from 'typeorm';
 import { DeviceKind, DeviceStatus } from '../../common/enums.js';
 import { DeviceStatusEvent, Events } from '../../common/events.js';
 import { NormalizedDevice } from '../providers/provider-adapter.interface.js';
@@ -124,6 +124,32 @@ export class DevicesService {
       const silence = Date.now() - (device.lastSeenAt?.getTime() ?? 0);
       if (silence <= offlineAfterMs(device.connection?.settings, maxSilenceMs)) continue;
       device.status = DeviceStatus.OFFLINE;
+      delete device.connection;
+      await this.repo.save(device);
+      this.emitStatus(device);
+      changed++;
+    }
+    changed += await this.reviveRecent(maxSilenceMs);
+    return changed;
+  }
+
+  /**
+   * Volta para online o dispositivo de conexão Batch que está offline mas teve leitura dentro
+   * do prazo da conexão (ex.: ficou offline por um prazo menor e o prazo foi aumentado depois).
+   */
+  private async reviveRecent(defaultMs: number): Promise<number> {
+    const widest = new Date(Date.now() - Math.max(defaultMs, BATCH_OFFLINE_AFTER_MIN * 60_000, 24 * 3600_000));
+    const candidates = await this.repo.find({
+      where: { status: DeviceStatus.OFFLINE, lastSeenAt: MoreThan(widest) },
+      relations: { connection: true },
+    });
+    let changed = 0;
+    for (const device of candidates) {
+      const settings = device.connection?.settings as Record<string, unknown> | undefined;
+      if (!(settings?.batch as { driver?: string } | undefined)?.driver) continue;
+      const silence = Date.now() - (device.lastSeenAt?.getTime() ?? 0);
+      if (silence > offlineAfterMs(settings, defaultMs)) continue;
+      device.status = DeviceStatus.ONLINE;
       delete device.connection;
       await this.repo.save(device);
       this.emitStatus(device);
