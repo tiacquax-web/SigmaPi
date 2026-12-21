@@ -858,7 +858,10 @@ on('POST', '/admin/live/refresh', (_m, q) =>
     .filter((c) => !q.get('connectionId') || c.id === q.get('connectionId'))
     .map((c, i) => ({ connectionId: c.id, name: c.name, mode: c.providerCode === 'grouplink' ? 'batch' : 'pull', ok: true, readings: 12 + i * 7, message: `${12 + i * 7} leitura(s) nova(s)` })),
 );
-on('GET', '/admin/mqtt/status', () => [{ connectionId: uid(1), connected: true }, { connectionId: uid(2), connected: true }]);
+on('GET', '/admin/mqtt/status', () => [
+  { connectionId: uid(1), connected: true, clientId: 'sigmapi-hrm', cleanSession: false, messages: 42, lastMessageAt: new Date(Date.now() - 4 * 60_000).toISOString(), lastTopic: 'message/v2/hrm', connectedAt: new Date(Date.now() - 3600_000).toISOString(), subscribedAt: new Date(Date.now() - 3599_000).toISOString(), suback: [{ topic: 'message/v2/hrm', qos: 1 }], refusedTopics: [], reconnects: 0 },
+  { connectionId: uid(2), connected: true },
+]);
 on('POST', '/admin/connections/:id/batch/import', (m) => ({ connectionId: m[1], filesFound: 2, filesProcessed: 2, readingsInserted: 1248, alarms: 1, errors: [] }));
 on('GET', '/admin/connections/:id/batch/files', () => [
   { id: uid(950), fileKey: 'grouplink/leituras/2026-12-09T13-00.parquet', kind: 'readings', rows: 1248, readingsInserted: 1248, alarms: 1, error: null, processedAt: iso(Date.now() - 50 * 60_000) },
