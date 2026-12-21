@@ -141,7 +141,8 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
     });
     client.on('error', (err) => {
       this.logger.warn(`MQTT ${conn.name}: ${err.message}`);
-      void runWithTenant(conn.tenantId, () => this.providers.markSync(conn.id, { lastError: `MQTT: ${err.message}`.slice(0, 2000) }));
+      const msg = mqttErrorHint(err.message, { key: !!(tls.key ?? c.mqttKey), cert: !!(tls.cert ?? c.mqttCert) }, conn.providerCode);
+      void runWithTenant(conn.tenantId, () => this.providers.markSync(conn.id, { lastError: `MQTT: ${msg}`.slice(0, 2000) }));
     });
     client.on('message', (topic, payload) => {
       void runWithTenant(conn.tenantId, async () => {
@@ -157,4 +158,16 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
 
     this.subs.set(conn.id, { fingerprint: this.fingerprint(conn, cfg), client });
   }
+}
+
+/** Traduz os erros de TLS mais comuns para o que precisa ser feito no servidor. */
+export function mqttErrorHint(message: string, has: { key: boolean; cert: boolean }, providerCode: string): string {
+  if (/certificate required|alert number 116/i.test(message)) {
+    const missing = [!has.cert && `${providerCode}.crt`, !has.key && `${providerCode}.key`].filter(Boolean).join(' e ');
+    return missing
+      ? `o broker exige o certificado do cliente e falta ${missing} em /opt/sigmapi/mqtt. Rode deploy/mqtt-certificado.sh certificado no servidor. (${message})`
+      : `o broker exige o certificado do cliente e recusou o que foi enviado. Confira se é o certificado assinado pelo provedor. (${message})`;
+  }
+  if (/unknown ca|alert number 48/i.test(message)) return `o broker não reconheceu quem assinou o certificado do cliente. (${message})`;
+  return message;
 }
