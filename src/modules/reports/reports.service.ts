@@ -5,6 +5,7 @@ import { Metrics } from '../../common/enums.js';
 import { APP_TIMEZONE } from '../../common/utils/timezone.js';
 import { Meter } from '../meters/entities/meter.entity.js';
 import { Reservoir } from '../reservoirs/entities/reservoir.entity.js';
+import { levelParams, levelPercentSql } from '../reservoirs/level-sql.js';
 import { ConsumptionService } from './consumption.service.js';
 import { ReportQueryDto } from './dto/report.dto.js';
 
@@ -56,13 +57,13 @@ export class ReportsService {
     const list = await this.reservoirs.find({ where: q.group ? { groupName: q.group, active: true } : { active: true } });
     const withDevice = list.filter((r): r is Reservoir & { deviceId: string } => !!r.deviceId);
     if (!withDevice.length) return { period: { from, to, bucket }, rows: [] };
+    const [ids, heights, offsets] = levelParams(withDevice);
     const data = await this.db.query(
       `SELECT device_id, time_bucket($1::interval, time, $6) AS bucket,
               min(value) AS min, avg(value) AS avg, max(value) AS max
-         FROM readings
-        WHERE metric = $2 AND device_id = ANY($3::uuid[]) AND time >= $4 AND time < $5
+         FROM ${levelPercentSql({ ids: '$2', heights: '$3', offsets: '$7', time: 'r.time >= $4 AND r.time < $5' })} lv
         GROUP BY 1, 2 ORDER BY 1, 2`,
-      [bucket, Metrics.LEVEL_PERCENT, withDevice.map((r) => r.deviceId), from, to, APP_TIMEZONE],
+      [bucket, ids, heights, from, to, APP_TIMEZONE, offsets],
     );
     const byDevice = new Map(withDevice.map((r) => [r.deviceId, r]));
     const rows = data.map((d: Record<string, unknown>) => {

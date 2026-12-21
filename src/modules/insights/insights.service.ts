@@ -5,6 +5,7 @@ import { Metrics } from '../../common/enums.js';
 import { APP_TIMEZONE } from '../../common/utils/timezone.js';
 import { Meter } from '../meters/entities/meter.entity.js';
 import { Reservoir } from '../reservoirs/entities/reservoir.entity.js';
+import { levelParams, levelPercentSql } from '../reservoirs/level-sql.js';
 import { ConsumptionService } from '../reports/consumption.service.js';
 
 const TZ = APP_TIMEZONE;
@@ -148,14 +149,16 @@ export class InsightsService {
   async reservoirForecast(hours = 6) {
     const list = (await this.reservoirs.find({ where: { active: true } })).filter((r) => r.deviceId);
     if (!list.length) return [];
+    // Nível em % (sensores em cm/mca, como os da Metam, são convertidos pela altura). A tendência
+    // usa as últimas `hours` horas; o nível atual é a última leitura das últimas 48 h.
+    const [ids, heights, offsets] = levelParams(list);
     const rows: { device_id: string; slope: number | null; last: number | null }[] = await this.db.query(
       `SELECT device_id,
-              regr_slope(value, EXTRACT(EPOCH FROM time)) * 3600 AS slope,
+              regr_slope(value, EXTRACT(EPOCH FROM time)) FILTER (WHERE time > now() - ($4 || ' hours')::interval) * 3600 AS slope,
               last(value, time) AS last
-         FROM readings
-        WHERE metric = $1 AND device_id = ANY($2::uuid[]) AND time > now() - ($3 || ' hours')::interval
+         FROM ${levelPercentSql({ ids: '$1', heights: '$2', offsets: '$3', time: "r.time > now() - interval '48 hours'" })} lv
         GROUP BY device_id`,
-      [Metrics.LEVEL_PERCENT, list.map((r) => r.deviceId), String(hours)],
+      [ids, heights, offsets, String(hours)],
     );
     const byDevice = new Map(rows.map((r) => [r.device_id, r]));
     return list.map((r) => {
@@ -172,7 +175,7 @@ export class InsightsService {
         hoursToMinimum:
           falling && level !== null && level > r.minLevelPercent ? round((level - r.minLevelPercent) / -slope!, 1) : null,
         hoursToEmpty: falling && level !== null ? round(level / -slope!, 1) : null,
-        status: slope === null ? 'sem_dados' : falling ? 'esvaziando' : slope > 0.05 ? 'enchendo' : 'estavel',
+        status: level === null ? 'sem_dados' : slope === null ? 'estavel' : falling ? 'esvaziando' : slope > 0.05 ? 'enchendo' : 'estavel',
       };
     });
   }
