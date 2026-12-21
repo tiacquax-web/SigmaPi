@@ -17,7 +17,8 @@ export function IntegrationsPage() {
   const [editing, setEditing] = useState<Partial<Connection> | null>(null);
   const [importing, setImporting] = useState<Connection | null>(null);
   const [files, setFiles] = useState<Connection | null>(null);
-  const { data: mqttStatus } = useQuery({ queryKey: ['mqtt-status'], queryFn: () => api.get<{ connectionId: string; connected: boolean }[]>('/admin/mqtt/status'), refetchInterval: 30_000 });
+  const { data: mqttStatus } = useQuery({ queryKey: ['mqtt-status'], queryFn: () => api.get<{ connectionId: string; connected: boolean; messages?: number; lastMessageAt?: string | null; refusedTopics?: string[] }[]>('/admin/mqtt/status'), refetchInterval: 30_000 });
+  const mqttInfo = new Map((mqttStatus ?? []).map((m) => [m.connectionId, m]));
   const mqttBy = new Map((mqttStatus ?? []).map((m) => [m.connectionId, m.connected]));
   const providerName = new Map((providers ?? []).map((p) => [p.code, p.name]));
 
@@ -96,7 +97,24 @@ export function IntegrationsPage() {
                     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
                       {providerName.get(c.providerCode) ?? c.providerCode}
                       {!!c.settings?.batch && <Tag tone="accent">Batch</Tag>}
-                      {!!c.settings?.mqtt && <Tag tone={mqttBy.get(c.id) ? 'good' : 'muted'}>MQTT {mqttBy.get(c.id) ? 'conectado' : 'desconectado'}</Tag>}
+                      {!!c.settings?.mqtt && (
+                        <span
+                          title={
+                            mqttInfo.get(c.id)?.lastMessageAt
+                              ? `${mqttInfo.get(c.id)?.messages ?? 0} mensagens desde a conexão; última ${ago(mqttInfo.get(c.id)!.lastMessageAt!)}`
+                              : 'Nenhuma mensagem recebida desde a conexão'
+                          }
+                        >
+                          <Tag tone={mqttInfo.get(c.id)?.refusedTopics?.length ? 'warning' : mqttBy.get(c.id) ? 'good' : 'muted'}>
+                            MQTT {mqttInfo.get(c.id)?.refusedTopics?.length ? 'tópico recusado' : mqttBy.get(c.id) ? 'conectado' : 'desconectado'}
+                            {mqttBy.get(c.id) && !mqttInfo.get(c.id)?.refusedTopics?.length
+                              ? mqttInfo.get(c.id)?.lastMessageAt
+                                ? ` · última mensagem ${ago(mqttInfo.get(c.id)!.lastMessageAt!)}`
+                                : ' · sem mensagens ainda'
+                              : ''}
+                          </Tag>
+                        </span>
+                      )}
                     </div>
                   </div>
                   <button className="btn btn-ghost p-1.5" onClick={() => setEditing(c)}>

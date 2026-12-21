@@ -98,12 +98,13 @@ export function AlertStatusBadge({ status }: { status: AlertStatus }) {
   );
 }
 
-export function Tag({ children, tone }: { children: ReactNode; tone?: 'accent' | 'good' | 'muted' }) {
+export function Tag({ children, tone }: { children: ReactNode; tone?: 'accent' | 'good' | 'muted' | 'warning' }) {
   return (
     <span
       className={clsx(
         'inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium',
         tone === 'accent' && 'bg-accent-soft text-accent',
+        tone === 'warning' && 'bg-warning/15 text-warning',
         tone === 'good' && 'bg-good/10 text-good-ink',
         (!tone || tone === 'muted') && 'bg-surface-3 text-ink-2',
       )}

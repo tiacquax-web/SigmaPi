@@ -13,6 +13,6 @@ describe('offlineAfterMs', () => {
     expect(offlineAfterMs({ batch: { driver: 's3', offlineAfterMinutes: 900 } }, MIN30)).toBe(900 * 60_000);
   });
   it('com MQTT ligado volta ao padrão (tempo real)', () => {
-    expect(offlineAfterMs({ batch: { driver: 's3' }, mqtt: { url: 'mqtts://x' } }, MIN30)).toBe(MIN30);
+    expect(offlineAfterMs({ batch: { driver: 's3' }, mqtt: { url: 'mqtts://x' } }, MIN30)).toBe(BATCH_OFFLINE_AFTER_MIN * 60_000);
   });
 });

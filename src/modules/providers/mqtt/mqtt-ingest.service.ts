@@ -17,6 +17,9 @@ import { ProvidersService } from '../providers.service.js';
 interface Subscription {
   fingerprint: string;
   client: MqttClient;
+  messages: number;
+  lastMessageAt: Date | null;
+  refusedTopics: string[];
 }
 
 /**
@@ -49,7 +52,13 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
   }
 
   status() {
-    return [...this.subs.entries()].map(([connectionId, s]) => ({ connectionId, connected: s.client.connected }));
+    return [...this.subs.entries()].map(([connectionId, s]) => ({
+      connectionId,
+      connected: s.client.connected,
+      messages: s.messages,
+      lastMessageAt: s.lastMessageAt?.toISOString() ?? null,
+      refusedTopics: s.refusedTopics,
+    }));
   }
 
   @OnEvent(Events.CONNECTION_CHANGED, { async: true })
@@ -129,13 +138,25 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
       // Sessão persistente só faz sentido com clientId fixo.
       clean: cfg.clientId ? (cfg.clean ?? true) : true,
     });
+    const sub: Subscription = { fingerprint: this.fingerprint(conn, cfg), client, messages: 0, lastMessageAt: null, refusedTopics: [] };
     const adapter = this.registry.get(conn.providerCode);
     const ctx = this.providers.buildContext(conn);
 
     client.on('connect', () => {
       this.logger.log(`MQTT conectado: ${conn.name}`);
-      client.subscribe(cfg.topics, { qos: cfg.qos ?? 1 }, (err) => {
-        if (err) this.logger.error(`MQTT ${conn.name}: falha ao assinar ${cfg.topics.join(', ')}: ${err.message}`);
+      client.subscribe(cfg.topics, { qos: cfg.qos ?? 1 }, (err, granted) => {
+        if (err) {
+          this.logger.error(`MQTT ${conn.name}: falha ao assinar ${cfg.topics.join(', ')}: ${err.message}`);
+          return;
+        }
+        // O broker responde 128 para o tópico que o certificado/usuário não pode assinar.
+        const refused = (granted ?? []).filter((g) => g.qos === 128).map((g) => g.topic);
+        sub.refusedTopics = refused;
+        if (refused.length) {
+          const msg = `MQTT: o broker recusou a assinatura de ${refused.join(', ')} (confira o tópico com o provedor)`;
+          this.logger.warn(`${conn.name}: ${msg}`);
+          void runWithTenant(conn.tenantId, () => this.providers.markSync(conn.id, { lastError: msg }));
+        }
       });
       void runWithTenant(conn.tenantId, () => this.providers.markSync(conn.id, { lastError: null }));
     });
@@ -145,6 +166,8 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
       void runWithTenant(conn.tenantId, () => this.providers.markSync(conn.id, { lastError: `MQTT: ${msg}`.slice(0, 2000) }));
     });
     client.on('message', (topic, payload) => {
+      sub.messages++;
+      sub.lastMessageAt = new Date();
       void runWithTenant(conn.tenantId, async () => {
         try {
           const { devices, readings } = adapter.parseMqttMessage!(ctx, topic, payload);
@@ -156,7 +179,7 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
       });
     });
 
-    this.subs.set(conn.id, { fingerprint: this.fingerprint(conn, cfg), client });
+    this.subs.set(conn.id, sub);
   }
 }
 
