@@ -147,7 +147,8 @@ export const BATCH_OFFLINE_AFTER_MIN = 240;
 /** Tempo sem leitura até ficar offline, conforme o tipo da conexão. */
 export function offlineAfterMs(settings: Record<string, unknown> | null | undefined, defaultMs: number): number {
   const batch = settings?.batch as { driver?: string; offlineAfterMinutes?: number } | undefined;
-  if (!batch?.driver || settings?.mqtt) return defaultMs;
+  // Também com MQTT: os medidores da GroupLink só transmitem algumas vezes por dia.
+  if (!batch?.driver) return defaultMs;
   const min = Number(batch.offlineAfterMinutes);
   return Math.max(defaultMs, (Number.isFinite(min) && min > 0 ? min : BATCH_OFFLINE_AFTER_MIN) * 60_000);
 }
