@@ -99,8 +99,9 @@ export async function downloadCsv(path: string, query: Query, filename: string) 
       type: 'text/csv;charset=utf-8',
     });
   } else {
+    const acting = actingTenant.get();
     const res = await fetch(`/api${path}${qs({ ...query, format: 'csv' })}`, {
-      headers: session.token ? { Authorization: `Bearer ${session.token}` } : {},
+      headers: session.token ? { Authorization: `Bearer ${session.token}`, ...(acting && { 'x-tenant': acting }) } : {},
     });
     if (!res.ok) throw new ApiError(res.status, 'Não foi possível gerar o CSV');
     blob = await res.blob();

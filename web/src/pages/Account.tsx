@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Card, Field, PageHeader, useToast } from '../components/ui';
-import { api } from '../lib/api';
+import { api, session } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { roleLabel } from '../lib/format';
 
@@ -11,9 +11,11 @@ export function AccountPage() {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const change = useMutation({
-    mutationFn: () => api.post('/auth/password', { currentPassword: current, newPassword: next }),
-    onSuccess: () => {
-      toast('Senha alterada');
+    mutationFn: () => api.post<{ token?: string }>('/auth/password', { currentPassword: current, newPassword: next }),
+    onSuccess: (r) => {
+      // As outras sessões são encerradas; esta segue com um código novo.
+      if (r.token) session.set(r.token);
+      toast('Senha alterada. Os outros aparelhos precisam entrar de novo.');
       setCurrent('');
       setNext('');
     },

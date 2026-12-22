@@ -46,6 +46,18 @@ export function textVersion(title: string, lines: string[]) {
   return [title, '', ...lines, '', '— %%BRAND_NAME%%'].join('\n');
 }
 
+/** Botão na cor da empresa, com o endereço escrito embaixo para quem não consegue clicar. */
+export function button(label: string, url: string) {
+  return `<p style="margin:0 0 14px"><a href="${esc(url)}" style="display:inline-block;background:%%BRAND_COLOR%%;color:%%BRAND_INK%%;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:8px">${esc(label)}</a></p>
+<p style="color:#8a8f98;font-size:12px;word-break:break-all;margin:0 0 16px">Se o botão não abrir, copie este endereço: ${esc(url)}</p>`;
+}
+
+/** Texto legível sobre a cor da marca: branco nas escuras, quase preto nas claras. */
+function inkOn(color: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 165 ? '#111111' : '#ffffff';
+}
+
 /** Marca da empresa aplicada aos e-mails (cabeçalho, rodapé e remetente). */
 export interface MailBrand {
   productName: string;
@@ -74,8 +86,11 @@ function brandFooter(b: MailBrand) {
 
 /** Troca as marcações de marca (%%BRAND_*%%) pelos dados da empresa. */
 export function applyBrand(content: string, b: MailBrand, html: boolean) {
+  const color = b.primaryColor || '#257de0';
   return content
     .replace('%%BRAND_HEADER%%', html ? brandHeader(b) : '')
     .replace('%%BRAND_FOOTER%%', html ? brandFooter(b) : '')
+    .replaceAll('%%BRAND_COLOR%%', esc(color))
+    .replaceAll('%%BRAND_INK%%', inkOn(color))
     .replaceAll('%%BRAND_NAME%%', html ? esc(b.productName) : b.productName);
 }

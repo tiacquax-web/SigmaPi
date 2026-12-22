@@ -10,6 +10,7 @@ import {
   Cpu,
   FileBarChart,
   Gauge,
+  History,
   KeyRound,
   LayoutDashboard,
   Lightbulb,
@@ -100,7 +101,11 @@ export function Layout() {
   );
 
   const groups: { title: string; items: NavItem[] }[] = scoped
-    ? [{ title: 'Condomínio', items: [{ to: '/', label: 'Meu condomínio', icon: <Building2 size={17} /> }] }]
+    ? [
+        user?.condominiumIds?.length === 1
+          ? { title: 'Condomínio', items: [{ to: '/', label: 'Meu condomínio', icon: <Building2 size={17} /> }] }
+          : { title: 'Condomínios', items: [{ to: '/', label: 'Meus condomínios', icon: <Building2 size={17} /> }] },
+      ]
     : [
     {
       title: 'Gestão',
@@ -132,6 +137,7 @@ export function Layout() {
         { to: '/integracoes', label: 'Integrações', icon: <Plug size={17} />, role: 'admin' },
         { to: '/api-e-webhooks', label: 'API e webhooks', icon: <KeyRound size={17} />, role: 'admin' },
         { to: '/usuarios', label: 'Usuários', icon: <Users size={17} />, role: 'admin' },
+        { to: '/alteracoes', label: 'Histórico de alterações', icon: <History size={17} />, role: 'admin' },
         { to: '/empresa', label: 'Empresa e marca', icon: <Palette size={17} />, role: 'admin' },
       ],
     },

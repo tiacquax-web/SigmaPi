@@ -16,6 +16,7 @@ import { AlertEvent, DeviceStatusEvent, Events, ReadingsIngestedEvent } from '..
 import { currentTenantId, runWithTenant } from '../../common/tenancy/tenant-context.js';
 import { ApiKeysService } from '../api-keys/api-keys.service.js';
 import { AuthService } from '../auth/auth.service.js';
+import { AccessScope, allowedCondos } from '../auth/access.js';
 import { UserRole } from '../auth/roles.js';
 import { TenantsService } from '../tenants/tenants.service.js';
 import { CondominiumsService } from '../condominiums/condominiums.service.js';
@@ -62,17 +63,23 @@ export class RealtimeGateway implements OnGatewayConnection {
       }
       let tenantId = user.tenantId;
       const ref = client.handshake.auth?.tenant as string | undefined;
-      if (ref && home.isPlatform && user.role === UserRole.ADMIN && !user.condominiumId) {
+      if (ref && home.isPlatform && user.role === UserRole.ADMIN && user.accessScope === AccessScope.COMPANY) {
         const acting = await this.tenants.findBySlugOrId(ref);
         if (acting) tenantId = acting.id;
       }
       client.data.tenantId = tenantId;
-      if (user.condominiumId) {
-        // Acesso de síndico: só os dispositivos do próprio condomínio.
-        const ids = await runWithTenant(tenantId, () => this.condos.deviceIds(user.condominiumId!));
+      if (user.accessScope === AccessScope.UNIT) {
+        // Morador: ainda sem tempo real (as salas são por condomínio e dispositivo).
+        client.disconnect(true);
+        return;
+      }
+      const condoIds = allowedCondos(user);
+      if (condoIds) {
+        // Síndico ou administradora: só os dispositivos dos próprios condomínios.
+        const ids = await runWithTenant(tenantId, () => this.condos.deviceIdsOf(condoIds));
         client.data.allowed = new Set(ids);
         ids.forEach((id) => client.join(`device:${id}`));
-        client.join(`condo:${user.condominiumId}`);
+        condoIds.forEach((id) => client.join(`condo:${id}`));
         return;
       }
       client.join(this.room(tenantId));

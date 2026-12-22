@@ -53,7 +53,8 @@ Escuro por padrão, pensado para ficar aberto 24h numa TV ou monitor da central.
 | Regras de alerta | Modelos prontos, condição, alcance, severidade, e-mails e webhooks |
 | Integrações | Conexões GroupLink/TIM/Metam, URL de webhook, testar, sincronizar, importar planilha CSV |
 | API e webhooks | Chaves de API com escopos, webhooks de saída e exemplos |
-| Usuários | Perfis Leitura, Operador e Administrador |
+| Usuários | Perfis Leitura, Operador e Administrador; acesso à empresa inteira ou só a alguns condomínios; link para criar nova senha |
+| Histórico de alterações | Quem criou, alterou, excluiu ou enviou o quê, com o antes e o depois; filtros e planilha |
 
 **Primeiro acesso:** sem usuários cadastrados, o painel pede para criar o administrador. Também dá para criar
 na inicialização com `ADMIN_EMAIL` e `ADMIN_PASSWORD`.
@@ -444,6 +445,21 @@ condomínios, medidores, integrações, chaves de API, webhooks e marca, e **os 
   (cabeçalho `x-tenant`). Automação: `POST /api/platform/tenants` com `x-admin-key`.
 - O e-mail de login é único no sistema todo: é ele que diz a qual empresa o usuário pertence.
 - `./scripts/smoke-tenants.sh` (roda no CI) confere o isolamento de ponta a ponta.
+
+## Acessos, senha e registro de alterações
+
+- **Perfil e alcance são separados.** O perfil diz o que a pessoa pode fazer; o alcance (`access_scope`), onde:
+  `company` (empresa inteira), `condominiums` (os de `user_access`: um para o síndico, vários para a
+  administradora) ou `unit` (reservado para a área do morador). Quem é restrito só entra em rotas marcadas com
+  `@CondoScoped()` ou `@UnitScoped()`, e o handler confere o recurso com as funções de `src/modules/auth/access.ts`.
+- **Senha esquecida:** link de uso único por e-mail (1 hora), com a marca da empresa. Sem `SMTP_URL`, o administrador
+  gera o link em *Usuários* (24 horas). O endereço do link vem de `PANEL_URL` (ou `SIGMAPI_PANEL_URL`/`SIGMAPI_DOMAIN`)
+  ou do domínio próprio da empresa, quando a pessoa está nele. Redefinir a senha encerra as sessões abertas.
+- **Registro de alterações** (`GET /api/admin/audit`): gatilhos no banco gravam o antes e o depois de cada cadastro
+  quando a operação tem autor; rotinas automáticas não entram. Senhas e credenciais aparecem só como "alterada".
+  Tabela nova de cadastro: chame `SELECT audit_attach('tabela', 'entidade', ARRAY['colunas ignoradas'])` na migration.
+  Ação que não é cadastro (enviar, comandar): `@Audit('Descrição', { entity })` no handler.
+- `scripts/smoke-access.mjs` (roda no CI) confere tudo isso de ponta a ponta, inclusive o e-mail.
 
 ## Operação 24/7
 

@@ -9,6 +9,7 @@ import { APP_TIMEZONE } from '../../common/utils/timezone.js';
 import { matches } from '../alerts/alert-condition.js';
 import { AlertsService } from '../alerts/alerts.service.js';
 import { AlertRule } from '../alerts/entities/alert-rule.entity.js';
+import { allowedCondos } from '../auth/access.js';
 import { Actor, CondominiumsService } from '../condominiums/condominiums.service.js';
 import { DevicePattern } from './device-pattern.entity.js';
 import { describeReason, DevicePatternProfile, evaluatePattern, HourValue, learnPattern, PATTERN_DEFAULTS, PatternEvaluation } from './pattern-math.js';
@@ -295,8 +296,9 @@ export class PatternsService implements OnApplicationBootstrap {
 
   /** Padrão do dispositivo, a avaliação mais recente e o consumo de hoje por hora (para o gráfico). */
   async forDevice(deviceId: string, actor?: Actor) {
-    if (actor?.condominiumId && !(await this.condos.deviceIds(actor.condominiumId)).includes(deviceId)) {
-      throw new ForbiddenException('Acesso restrito ao seu condomínio');
+    const allowed = allowedCondos(actor);
+    if (allowed && !(await this.condos.deviceIdsOf(allowed)).includes(deviceId)) {
+      throw new ForbiddenException('Seu acesso não inclui este dispositivo');
     }
     const [target] = await this.targets([deviceId]);
     if (!target) throw new NotFoundException('Dispositivo sem medidor ou caixa d’água ativa');

@@ -4,7 +4,7 @@ import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
 import { TenantsService } from '../tenants/tenants.service.js';
 import { AuthService, SessionUser } from './auth.service.js';
 import { ChangePasswordDto, CreateUserDto, LoginDto, SetupDto, UpdateUserDto } from './dto/auth.dto.js';
-import { CondoScoped, MinRole, UserRole } from './roles.js';
+import { MinRole, UnitScoped, UserRole } from './roles.js';
 
 type AuthedRequest = { user: SessionUser & { id: string | null; homeTenantId: string; isPlatformAdmin: boolean } };
 
@@ -34,7 +34,7 @@ export class AuthController {
 
   @ApiBearerAuth()
   @UseGuards(AdminKeyGuard)
-  @CondoScoped()
+  @UnitScoped()
   @Get('me')
   async me(@Req() req: AuthedRequest) {
     const tenant = await this.tenants.get(req.user.tenantId);
@@ -49,7 +49,7 @@ export class AuthController {
   @ApiBearerAuth()
   @UseGuards(AdminKeyGuard)
   @MinRole(UserRole.VIEWER)
-  @CondoScoped()
+  @UnitScoped()
   @Post('password')
   changePassword(@Req() req: AuthedRequest, @Body() dto: ChangePasswordDto) {
     return this.auth.changePassword(req.user.id ?? '', dto);

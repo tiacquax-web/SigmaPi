@@ -192,6 +192,8 @@ export const periodStatusHelp = {
 } as const;
 
 export const notificationKindLabel: Record<string, string> = {
+  'account.password_reset': 'Link para criar nova senha',
+  'account.password_changed': 'Aviso de senha alterada',
   'alert.opened': 'Alerta',
   'alert.updated': 'Alerta atualizado',
   'condominium.digest': 'Resumo diário',

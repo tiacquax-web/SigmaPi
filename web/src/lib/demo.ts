@@ -3,7 +3,7 @@
  * (consumo com picos de manhã e à noite, reservatórios enchendo e esvaziando) para
  * mostrar o painel funcionando sem servidor. Nada aqui é usado em produção.
  */
-import type {
+import type { AuditItem,
   Alert,
   AlertRule,
   ApiKey,
@@ -337,6 +337,7 @@ const webhooks: WebhookSub[] = [
 const users: User[] = [
   { id: uid(900), name: 'Giulia', email: 'giulia@sigmapi.com.br', role: 'admin', active: true, lastLoginAt: iso(Date.now()), createdAt: iso(Date.now() - 40 * 24 * H) },
   { id: uid(901), name: 'Central de Operações', email: 'operacao@sigmapi.com.br', role: 'operator', active: true, lastLoginAt: iso(Date.now() - 3 * H), createdAt: iso(Date.now() - 30 * 24 * H) },
+  { id: uid(903), name: 'Lar Administradora', email: 'contato@laradm.com.br', role: 'viewer', active: true, get condominiumIds() { return [condos[0].id, condos[1].id]; }, lastLoginAt: iso(Date.now() - 5 * H), createdAt: iso(Date.now() - 12 * 24 * H) },
   { id: uid(902), name: 'Diretoria', email: 'diretoria@sigmapi.com.br', role: 'viewer', active: true, lastLoginAt: iso(Date.now() - 2 * 24 * H), createdAt: iso(Date.now() - 30 * 24 * H) },
 ];
 // ---------------------------------------------------------------- empresas (multiempresa)
@@ -605,6 +606,9 @@ on('POST', '/auth/login', () => ({ token: 'demo', expiresIn: 43200, user: demoUs
 on('POST', '/auth/setup', () => ({ token: 'demo', expiresIn: 43200, user: demoUser }));
 on('GET', '/auth/me', () => demoUser);
 on('POST', '/auth/password', () => ({ ok: true }));
+on('POST', '/auth/forgot', () => ({ ok: true, emailConfigured: true }));
+on('POST', '/auth/reset/check', () => ({ valid: true }));
+on('POST', '/auth/reset', () => ({ ok: true }));
 
 on('GET', '/admin/insights/overview', overview);
 on('GET', '/admin/insights/leaks', leaks);
@@ -966,10 +970,36 @@ on('GET', '/platform/orcamentos', () => leads);
 on('PATCH', '/platform/orcamentos/:id', (m, _q, b) => Object.assign(leads.find((x) => x.id === m[1]) ?? notFound(), b));
 
 on('GET', '/admin/users', () => users);
-on('POST', '/admin/users', (_m, _q, b) => add(users, { id: uid(Date.now() % 1e9), name: b.name, email: b.email, role: b.role ?? 'viewer', active: true, lastLoginAt: null, createdAt: iso(Date.now()) }));
+on('POST', '/admin/users', (_m, _q, b) => add(users, { id: uid(Date.now() % 1e9), name: b.name, email: b.email, role: b.role ?? 'viewer', active: true, condominiumIds: b.condominiumIds ?? null, lastLoginAt: null, createdAt: iso(Date.now()) }));
 on('PATCH', '/admin/users/:id', (m, _q, b) => {
   const { password: _p, ...rest } = b;
   return Object.assign(users.find((x) => x.id === m[1]) ?? notFound(), rest);
+});
+on('POST', '/admin/users/:id/reset-link', () => ({ url: 'https://painel.exemplo.com.br/redefinir-senha#demonstracao', email: null }));
+
+const auditDemo: AuditItem[] = (
+  [
+    [0.4, 0, 'update', 'condominium', condos[0].name, condos[0].id, null, [{ field: 'billing_day', from: 1, to: 5 }, { field: 'settings.waterTariff', from: 11.9, to: 12.75 }], 1],
+    [3, 1, 'action', 'alert', null, null, 'Reconheceu um alerta: Caixa superior com nível baixo', [], 1],
+    [26, 0, 'create', 'unit', '101', condos[1].id, null, [{ field: 'number', from: null, to: '101' }], 24],
+    [49, 0, 'update', 'user', 'Lar Administradora', null, null, [{ field: 'condominium_ids', from: condos[0].name, to: `${condos[0].name}, ${condos[1].name}` }], 1],
+    [75, 0, 'update', 'connection', 'GroupLink', null, null, [{ field: 'credentials', secret: true }], 1],
+    [98, 0, 'action', 'condominium', condos[0].name, condos[0].id, 'Enviou o relatório de consumo', [], 1],
+  ] as [number, number, AuditItem['action'], string, string | null, string | null, string | null, AuditItem['changes'], number][]
+).map(([h, who, action, entity, entityName, condominiumId, label, changes, count], i) => ({
+  id: String(100 - i), at: iso(Date.now() - h * H), requestId: `demo-${i}`, actorId: users[who].id, actorName: users[who].name, actorEmail: users[who].email, actorSupport: false, ip: null, action, entity, entityId: null, entityName, condominiumId, label, changes, count,
+}));
+on('GET', '/admin/audit', (_m, q) => {
+  const s = (q.get('search') ?? '').toLowerCase();
+  const eq = (k: string, v: string | null) => !q.get(k) || q.get(k) === v;
+  const items = auditDemo.filter((a) => eq('condominiumId', a.condominiumId) && eq('actorId', a.actorId) && eq('entity', a.entity) && `${a.entityName} ${a.actorName} ${a.label}`.toLowerCase().includes(s));
+  if (q.get('format') === 'csv') return ['data;quem;acao;registro', ...items.map((a) => [a.at, a.actorName, a.label ?? a.action, a.entityName ?? ''].join(';'))].join('\n');
+  return { items, next: null };
+});
+on('GET', '/admin/audit/actors', () => users.slice(0, 2).map((u) => ({ id: u.id, name: u.name })));
+on('GET', '/admin/audit/requests/:id/:entity/:action', (m) => {
+  const a = auditDemo.find((x) => x.requestId === m[1]) ?? notFound();
+  return Array.from({ length: a.count }, (_, i) => ({ ...a, id: `${a.id}-${i}`, entityName: String(101 + i), changes: [{ field: 'number', from: null, to: String(101 + i) }], count: 1 }));
 });
 on('DELETE', '/admin/users/:id', (m) => void remove(users, m[1]));
 

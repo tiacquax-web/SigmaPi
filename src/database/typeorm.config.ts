@@ -31,6 +31,9 @@ import { DevicePattern } from '../modules/patterns/device-pattern.entity.js';
 import { ReadingsReceivedAt1766400000000 } from './migrations/1766400000000-ReadingsReceivedAt.js';
 import { CondoMeterUtility1766500000000 } from './migrations/1766500000000-CondoMeterUtility.js';
 import { EastSideGas1766600000000 } from './migrations/1766600000000-EastSideGas.js';
+import { UserAccess } from '../modules/auth/entities/user-access.entity.js';
+import { UserAccess1766755000000 } from './migrations/1766755000000-UserAccess.js';
+import { AuditLog1766755100000 } from './migrations/1766755100000-AuditLog.js';
 import { IngestedFile } from '../modules/providers/entities/ingested-file.entity.js';
 
 export interface DbEnv {
@@ -56,6 +59,7 @@ export const ENTITIES = [
   WebhookSubscription,
   IngestedFile,
   User,
+  UserAccess,
   Condominium,
   CondoContact,
   Unit,
@@ -64,7 +68,7 @@ export const ENTITIES = [
   Lead,
   DevicePattern,
 ];
-export const MIGRATIONS = [InitialSchema1765280000000, BatchAndProviderAlarms1765290000000, Users1765400000000, Condominiums1765500000000, CondoCustomization1765600000000, Tenants1765700000000, ProviderPolling1765800000000, ReservoirSettings1765950000000, ContactAlertTopics1766000000000, Leads1766100000000, LeadOperation1766200000000, DevicePatterns1766300000000, ReadingsReceivedAt1766400000000, CondoMeterUtility1766500000000, EastSideGas1766600000000];
+export const MIGRATIONS = [InitialSchema1765280000000, BatchAndProviderAlarms1765290000000, Users1765400000000, Condominiums1765500000000, CondoCustomization1765600000000, Tenants1765700000000, ProviderPolling1765800000000, ReservoirSettings1765950000000, ContactAlertTopics1766000000000, Leads1766100000000, LeadOperation1766200000000, DevicePatterns1766300000000, ReadingsReceivedAt1766400000000, CondoMeterUtility1766500000000, EastSideGas1766600000000, UserAccess1766755000000, AuditLog1766755100000];
 
 export function buildDataSourceOptions(db: DbEnv): DataSourceOptions {
   return {

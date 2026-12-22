@@ -19,6 +19,7 @@ import {
   UpdateContactDto,
   UpdateUnitDto,
 } from './dto/condominium.dto.js';
+import { Audit } from '../audit/audit.decorator.js';
 
 type Req = { user?: Actor & { name?: string } };
 
@@ -134,6 +135,7 @@ export class CondominiumsController {
   }
 
   @MinRole(UserRole.ADMIN)
+  @Audit('Informou leituras à mão', { entity: 'condominium', condominium: true, detail: (req) => `${(req.body?.readings as unknown[]).length} leituras` })
   @Post('condominiums/:id/manual-readings')
   manualReadings(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ManualReadingsDto, @Req() req: Req) {
     return this.svc.setManualReadings(id, req.user, dto.readings);

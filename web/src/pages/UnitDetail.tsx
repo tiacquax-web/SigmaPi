@@ -35,7 +35,7 @@ export function UnitDetailPage() {
   if (unit.isLoading) return <Spinner />;
   if (unit.error || !unit.data) return <ErrorBox error={unit.error} />;
   const u = unit.data;
-  const condoLink = user?.condominiumId ? '/' : `/condominios/${u.condominiumId}`;
+  const condoLink = user?.condominiumIds?.length === 1 ? '/' : `/condominios/${u.condominiumId}`;
 
   return (
     <>

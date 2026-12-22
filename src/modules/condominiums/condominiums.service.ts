@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { TenantsService } from '../tenants/tenants.service.js';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, IsNull, Repository } from 'typeorm';
+import { AccessActor, assertCondoAccess, assertUnitAccess, scopeCondos } from '../auth/access.js';
 import { MeterUtility, Metrics } from '../../common/enums.js';
 import { APP_TIMEZONE } from '../../common/utils/timezone.js';
 import { cycleStart } from '../../common/utils/zoned.js';
@@ -24,10 +25,8 @@ import { splitUnit } from './unit-label.js';
 
 export { splitUnit };
 
-/** Usuário da requisição: quem tem condominiumId só enxerga o próprio condomínio. */
-export interface Actor {
-  condominiumId?: string | null;
-}
+/** Usuário da requisição; o alcance dele (empresa, condomínios ou unidade) está em auth/access.ts. */
+export type Actor = AccessActor;
 
 @Injectable()
 export class CondominiumsService {
@@ -43,14 +42,13 @@ export class CondominiumsService {
   ) {}
 
   assertAccess(actor: Actor | undefined, condominiumId: string) {
-    if (actor?.condominiumId && actor.condominiumId !== condominiumId) {
-      throw new ForbiddenException('Acesso restrito ao seu condomínio');
-    }
+    assertCondoAccess(actor, condominiumId);
   }
 
   // ------------------------------------------------------------ condomínios
   async list(actor?: Actor) {
-    const where = actor?.condominiumId ? { id: actor.condominiumId } : {};
+    const allowed = scopeCondos(actor);
+    const where = allowed ? { id: In(allowed) } : {};
     const list = await this.condos.find({ where, order: { name: 'ASC' } });
     if (!list.length) return [];
     const ids = list.map((c) => c.id);
@@ -128,10 +126,14 @@ export class CondominiumsService {
 
   /** Dispositivos do condomínio (medidores das unidades e reservatórios). */
   async deviceIds(condominiumId: string): Promise<string[]> {
+    return this.deviceIdsOf([condominiumId]);
+  }
+
+  async deviceIdsOf(condominiumIds: string[]): Promise<string[]> {
     const rows: { device_id: string }[] = await this.db.query(
-      `SELECT m.device_id FROM meters m JOIN units u ON u.id = m.unit_id WHERE u.condominium_id = $1
-       UNION SELECT r.device_id FROM reservoirs r WHERE r.condominium_id = $1`,
-      [condominiumId],
+      `SELECT m.device_id FROM meters m JOIN units u ON u.id = m.unit_id WHERE u.condominium_id = ANY($1::uuid[])
+       UNION SELECT r.device_id FROM reservoirs r WHERE r.condominium_id = ANY($1::uuid[])`,
+      [condominiumIds],
     );
     return rows.map((r) => r.device_id).filter(Boolean);
   }
@@ -170,7 +172,7 @@ export class CondominiumsService {
   async getUnit(id: string, actor?: Actor) {
     const u = await this.units.findOne({ where: { id } });
     if (!u) throw new NotFoundException('Unidade não encontrada');
-    this.assertAccess(actor, u.condominiumId);
+    assertUnitAccess(actor, u);
     const meters = await this.meters.find({ where: { unitId: id } });
     const condominium = await this.condos.findOne({ where: { id: u.condominiumId } });
     return { ...u, label: unitLabel(u), meters, condominium };
