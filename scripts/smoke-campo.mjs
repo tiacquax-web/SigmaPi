@@ -79,6 +79,40 @@ near((await packed()).previous.value, 4, 'leitura atrasada não vira a anterior'
 near((await consumption()).consumo, 17, 'consumo com leitura atrasada do aparelho antigo');
 assert.equal((await send(reading(a.meter, 111, 5.5))).issues[0], 'lower');
 
+// Autoleitura: o link vale só para a própria unidade e só com o período aberto.
+const pub = (method, token, body, expected) => call({}, method, `/public/autoleitura/${token}`, body, expected);
+const s = await makeCondo('Cond Morador', 'M-101');
+const self = `/admin/field/condominiums/${s.condo.id}/self-reading`;
+await call(reader, 'GET', self, undefined, 403);
+const tomorrow = at(-1).slice(0, 10);
+await call(admin, 'POST', self, { closesOn: at(3).slice(0, 10) }, 400);
+const opened = await call(admin, 'POST', self, { closesOn: tomorrow });
+const { token } = opened.units[0];
+const page = await pub('GET', token);
+assert.deepEqual([page.open, page.unitLabel, page.meters.length], [true, '101', 1]);
+assert.ok(!JSON.stringify(page).includes('responsibleName'), 'a página não mostra dados do morador');
+const mine = (value) => ({ id: randomUUID(), meterId: s.meter.id, value, photo });
+await pub('POST', token, { ...mine(50), meterId: a.meter.id }, 404); // medidor de outra unidade
+await pub('POST', token, { ...mine(50), photo: undefined }, 400);
+await pub('GET', 'link-que-nao-existe-aqui', undefined, 404);
+const sentSelf = mine(50);
+await pub('POST', token, sentSelf);
+await pub('POST', token, sentSelf); // reenvio
+const inbox = (await call(admin, 'GET', `/admin/field/readings?meterId=${s.meter.id}`)).items;
+assert.deepEqual([inbox.length, inbox[0].source, inbox[0].status, inbox[0].issues], [1, 'resident', 'review', ['self_reading']]);
+assert.equal((await call(admin, 'GET', self)).units[0].done, 1);
+await call(admin, 'PATCH', '/admin/field/settings', { reviewSelf: false });
+await pub('POST', token, mine(50.2));
+assert.equal((await call(admin, 'GET', `/admin/field/readings?meterId=${s.meter.id}&status=accepted`)).total, 1);
+await call(admin, 'PATCH', '/admin/field/settings', { reviewSelf: true });
+for (const v of [50.3, 50.4, 50.5]) await pub('POST', token, mine(v));
+await pub('POST', token, mine(50.6), 429);
+const { token: fresh } = await call(admin, 'POST', `/admin/field/units/${opened.units[0].id}/self-reading-link`);
+await pub('GET', token, undefined, 404); // link trocado
+await call(admin, 'DELETE', self);
+assert.equal((await pub('GET', fresh)).open, false);
+await pub('POST', fresh, mine(51), 403);
+
 // Leitura da foto por IA, com um serviço falso no lugar do Claude. A API precisa estar com
 // ANTHROPIC_API_KEY (qualquer valor) e ANTHROPIC_BASE_URL=http://localhost:3999.
 if (process.env.FIELD_AI_SMOKE) {
@@ -111,7 +145,7 @@ if (process.env.FIELD_AI_SMOKE) {
     assert.fail('a IA não processou a leitura');
   };
   assert.equal((await shoot(100, 20)).aiStatus, null); // sem cota liberada, nada vai para a IA
-  await call(platform, 'PATCH', `/platform/tenants/${tenant.id}`, { limits: { aiPhotosPerMonth: 4 } });
+  await call(platform, 'PATCH', `/platform/tenants/${tenant.id}`, { limits: { aiPhotosPerMonth: 5 } });
 
   // Uma por vez: a resposta falsa segue a ordem dos pedidos.
   const cases = [
@@ -128,10 +162,18 @@ if (process.env.FIELD_AI_SMOKE) {
     const f = await settled(sent.id);
     assert.deepEqual([f.status, f.issues, f.aiStatus, f.applied], [status, issues, ai, status === 'accepted']);
   }
-  assert.equal((await shoot(102.1, day)).aiStatus, null); // cota do mês acabou
-  assert.equal(seen.length, 4);
+  // Morador: a IA que lê o mesmo número libera a leitura sem ninguém conferir.
+  const ownUnit = (await call(admin, 'POST', `/admin/field/condominiums/${c.condo.id}/self-reading`, { closesOn: tomorrow })).units[0];
+  answers.push({ digits: '00102,300', confidence: 'high' });
+  const own = { id: randomUUID(), meterId: c.meter.id, value: 102.3, photo };
+  await pub('POST', ownUnit.token, own);
+  const checked = await settled(own.id);
+  assert.deepEqual([checked.status, checked.issues, checked.applied], ['accepted', [], true]);
+
+  assert.equal((await shoot(102.4, 0)).aiStatus, null); // cota do mês acabou
+  assert.equal(seen.length, 5);
   assert.ok(!JSON.stringify(seen[1].messages).includes('101.5'), 'a IA não pode saber o valor digitado');
-  assert.deepEqual((await call(admin, 'GET', '/admin/field/settings')).ai, { limit: 4, used: 4 });
+  assert.deepEqual((await call(admin, 'GET', '/admin/field/settings')).ai, { limit: 5, used: 5 });
   fake.close();
 }
 

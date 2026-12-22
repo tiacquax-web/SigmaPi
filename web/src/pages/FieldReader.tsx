@@ -9,21 +9,13 @@ import { BrandScope } from '../lib/branding';
 import { checkReading } from '../lib/checkReading';
 import { discardReading, downloadPackage, flush, loadCondos, onFieldChange, OutboxItem, pendingItems, queueReading, savedPackage, savedPackageIds } from '../lib/fieldStore';
 import { date, dateTime, fieldIssueLabel, fieldOccurrenceLabel, num, unitText, utilityLabel } from '../lib/format';
+import { newId } from '../lib/id';
 import { parseReadingValue } from '../lib/manualReadings';
 import { shrinkPhoto } from '../lib/photo';
 import { useTheme } from '../lib/theme';
 import type { FieldCondo, FieldMeter, FieldOccurrence, FieldPackage } from '../lib/types';
 
 const UTILITY_ICON = { water: <Droplets size={15} />, gas: <Flame size={15} />, energy: <Zap size={15} /> } as const;
-
-/** crypto.randomUUID só existe em HTTPS; getRandomValues funciona também no teste por IP. */
-function newId(): string {
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-}
 
 /** Fila deste usuário nesta empresa: outro login no mesmo celular não envia as leituras dele. */
 function useOwner() {

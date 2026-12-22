@@ -386,6 +386,10 @@ Para medidores sem telemetria (e para conferir o visor dos que têm).
 - **Conferência:** em *Leituras em campo* (`/leituras`) o operador vê a foto, corrige, aceita ou descarta. Só as
   aceitas entram no consumo.
 - **Medidor com telemetria:** a leitura do visor fica só como conferência, sem misturar com o totalizador da integração.
+- **Autoleitura:** em *Leituras em campo › Pedir aos moradores* o gestor abre um período e manda a cada unidade o
+  link dela (WhatsApp, copiar ou lista em CSV). O morador fotografa o medidor em `/autoleitura/<link>`, sem senha e com
+  a marca do condomínio. O link é o mesmo todo mês, só recebe leitura dentro do prazo e pode ser trocado por unidade.
+  Medidor com telemetria e medidor geral ficam de fora.
 - Fotos ficam no banco (`field_photos`), com cerca de 150 KB cada.
 - **IA (opcional):** com `ANTHROPIC_API_KEY` no servidor, a plataforma libera uma cota de fotos por mês em
   *Plataforma › Empresas* e a empresa liga em *Leituras em campo › Ajustes*. O Claude lê a foto sem saber o valor

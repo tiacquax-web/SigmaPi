@@ -1,7 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Camera, Check, ImageOff, Settings2, Smartphone, Undo2, X } from 'lucide-react';
+import { Camera, Check, ImageOff, Send, Settings2, Smartphone, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { SelfReadingModal } from '../components/SelfReadingModal';
 import { FieldPhoto } from '../components/FieldPhoto';
 import { Empty, ErrorBox, Modal, PageHeader, Segmented, Spinner, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
@@ -25,6 +26,7 @@ export function FieldReadingsPage() {
   const condominiumId = params.get('condominio') ?? '';
   const [limit, setLimit] = useState(PAGE);
   const [settings, setSettings] = useState(false);
+  const [self, setSelf] = useState(false);
   const condos = useCondos();
   const set = (k: string, v: string) => {
     setLimit(PAGE);
@@ -51,6 +53,11 @@ export function FieldReadingsPage() {
             {can('admin') && !user?.condominiumId && (
               <button className="btn" onClick={() => setSettings(true)}>
                 <Settings2 size={15} /> Ajustes
+              </button>
+            )}
+            {can('operator') && (
+              <button className="btn" onClick={() => setSelf(true)}>
+                <Send size={15} /> Pedir aos moradores
               </button>
             )}
             {can('operator') && (
@@ -106,6 +113,7 @@ export function FieldReadingsPage() {
           )}
         </>
       )}
+      {self && <SelfReadingModal condos={condos.data ?? []} initial={condominiumId} onClose={() => setSelf(false)} />}
       {settings && <SettingsModal onClose={() => setSettings(false)} />}
     </>
   );
@@ -295,6 +303,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
       {error && <ErrorBox error={error} />}
       {row('requirePhoto', 'Exigir foto', 'Desligado, a foto fica opcional, menos nas leituras travadas.')}
       {row('saveLocation', 'Guardar a localização', 'Registra onde o celular estava em cada leitura. O leiturista precisa autorizar no aparelho.')}
+      {row('reviewSelf', 'Conferir toda leitura do morador', 'Ligado, a leitura enviada pelo morador só vale depois que alguém confere a foto (ou a IA, se estiver ligada). Desligado, só as duvidosas vão para conferência.')}
       {!!data?.ai.limit && (
         <>
           {row('aiReading', 'Conferir a foto com IA', 'A IA lê a foto sem saber o valor digitado. Se não bater ou a foto estiver ruim, a leitura vai para conferência. Só a foto é enviada ao serviço de IA (Claude, da Anthropic), sem nome nem unidade.')}

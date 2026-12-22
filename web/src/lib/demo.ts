@@ -1023,7 +1023,7 @@ on('PATCH', '/admin/users/:id', (m, _q, b) => {
 on('DELETE', '/admin/users/:id', (m) => void remove(users, m[1]));
 
 // ---- leitura em campo
-const fieldSettings = { requirePhoto: true, saveLocation: false, aiReading: true, ai: { limit: 500, used: 37 } };
+const fieldSettings = { requirePhoto: true, saveLocation: false, aiReading: true, reviewSelf: true, ai: { limit: 500, used: 37 } };
 /** Visor desenhado: a demonstração não usa foto de ninguém. */
 const demoVisor = (text: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#5b6672"/><circle cx="200" cy="200" r="160" fill="#e9ecef" stroke="#2b3440" stroke-width="16"/><rect x="85" y="150" width="230" height="60" rx="6" fill="#15191f"/><text x="200" y="195" font-family="monospace" font-size="42" fill="#fff" text-anchor="middle" letter-spacing="4">${text}</text><text x="200" y="260" font-family="sans-serif" font-size="26" fill="#2b3440" text-anchor="middle">m³</text></svg>`)}`;
@@ -1079,6 +1079,47 @@ on('POST', '/admin/field/readings/:id/review', (m, _q, b) => {
   const f = fieldList.find((x) => x.id === m[1]) ?? notFound();
   const corrected = b.action === 'accept' && b.value !== undefined && b.value !== f.value;
   return Object.assign(f, { status: b.action === 'accept' ? 'accepted' : 'rejected', originalValue: corrected ? f.value : f.originalValue, value: corrected ? b.value : f.value, reviewedBy: 'Ana Souza', reviewedAt: iso(Date.now()) });
+});
+// ---- autoleitura
+let selfPeriod: { openedAt: string; closesAt: string } | null = { openedAt: iso(Date.now() - 2 * DAY), closesAt: iso(Date.now() + 3 * DAY) };
+const selfSent = new Map<string, { value: number; readAt: string }>();
+const selfToken = (unitId: string) => `exemplo-${unitId}`;
+const selfOpen = () => !!selfPeriod && Date.parse(selfPeriod.closesAt) > Date.now();
+const selfStatus = (condoId: string) => ({
+  period: selfPeriod && { ...selfPeriod, open: selfOpen() },
+  units: unitsDemo
+    .filter((u) => u.condominiumId === condoId && metersOfUnit(u).length)
+    .map((u, i) => {
+      const ms = metersOfUnit(u);
+      return { id: u.id, label: u.block ? `${u.block} · ${u.number}` : u.number, responsibleName: u.responsibleName, phone: u.phone, token: selfToken(u.id), meters: ms.length, done: i % 3 === 0 ? ms.length : ms.filter((m) => selfSent.has(m.id)).length };
+    }),
+});
+on('GET', '/admin/field/condominiums/:id/self-reading', (m) => selfStatus(m[1]));
+on('POST', '/admin/field/condominiums/:id/self-reading', (m, _q, b) => {
+  selfPeriod = { openedAt: selfOpen() ? selfPeriod!.openedAt : iso(Date.now()), closesAt: new Date(`${b.closesOn}T23:59:59`).toISOString() };
+  return selfStatus(m[1]);
+});
+on('DELETE', '/admin/field/condominiums/:id/self-reading', (m) => {
+  selfPeriod = selfPeriod && { ...selfPeriod, closesAt: iso(Date.now()) };
+  return selfStatus(m[1]);
+});
+on('POST', '/admin/field/units/:id/self-reading-link', (m) => ({ token: selfToken(m[1]) }));
+on('GET', '/public/autoleitura/:token', (m) => {
+  const u = unitsDemo.find((x) => selfToken(x.id) === m[1]) ?? notFound();
+  const b = brandOf(tenants[0]);
+  return {
+    brand: { productName: b.productName, logoUrl: b.logoUrl, primaryColor: b.primaryColor },
+    condominiumName: condos.find((c) => c.id === u.condominiumId)!.name,
+    unitLabel: u.block ? `${u.block} · ${u.number}` : u.number,
+    open: selfOpen(),
+    closesAt: selfPeriod?.closesAt ?? null,
+    meters: metersOfUnit(u).map((x) => ({ id: x.id, code: x.code, utility: x.utility, unit: x.unit, previous: { value: Math.round(fieldPrevious(x) * 1000) / 1000, time: iso(Date.now() - 30 * DAY) }, dailyAverage: 0.4, sent: selfSent.get(x.id) ?? null })),
+  };
+});
+on('POST', '/public/autoleitura/:token', (_m, _q, b) => {
+  const sent = { value: b.value, readAt: iso(Date.now()) };
+  selfSent.set(b.meterId, sent);
+  return sent;
 });
 on('GET', '/admin/field/settings', () => fieldSettings);
 on('PATCH', '/admin/field/settings', (_m, _q, b) => Object.assign(fieldSettings, b));
