@@ -1,15 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
-import { Download, FileBarChart, Printer } from 'lucide-react';
+import { FileBarChart, Printer } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { BarsChart, RankBars } from '../components/charts';
-import { Card, Empty, ErrorBox, PageHeader, Segmented, Spinner, useToast } from '../components/ui';
-import { api, downloadCsv } from '../lib/api';
+import { ExportButtons } from '../components/ExportButtons';
+import { PrintHeader } from '../components/PrintHeader';
+import { Card, Empty, ErrorBox, PageHeader, Segmented, Spinner } from '../components/ui';
+import { api } from '../lib/api';
 import { dateTime, num } from '../lib/format';
 import { useMeters, useReservoirs } from '../lib/queries';
 import type { Bucket, ConsumptionReport, TableReport } from '../lib/types';
 
 type Kind = 'consumption' | 'reservoirs' | 'alerts';
 type Preset = 'today' | '7d' | '30d' | 'month' | 'custom';
+
+const FILE: Record<Kind, string> = { consumption: 'consumo', reservoirs: 'reservatorios', alerts: 'alertas' };
 
 const BUCKETS: { value: Bucket; label: string }[] = [
   { value: '15 minutes', label: '15 minutos' },
@@ -58,7 +62,6 @@ export function ReportsPage() {
   const [to, setTo] = useState('');
   const [bucket, setBucket] = useState<Bucket>('1 day');
   const [group, setGroup] = useState('');
-  const toast = useToast();
   const { data: meters } = useMeters();
   const { data: reservoirs } = useReservoirs();
   const groups = [...new Set([...(meters ?? []), ...(reservoirs ?? [])].map((x) => x.groupName).filter(Boolean))] as string[];
@@ -86,31 +89,22 @@ export function ReportsPage() {
   const totals = kind === 'consumption' ? ((data as ConsumptionReport | undefined)?.totals ?? []) : [];
   const waterTotal = totals.filter((t) => t.unit === 'm3').reduce((s, t) => s + t.total, 0);
 
-  const exportCsv = async () => {
-    try {
-      await downloadCsv(path, query, `sigmapi-${kind}-${new Date().toISOString().slice(0, 10)}.csv`);
-    } catch (e) {
-      toast((e as Error).message, 'error');
-    }
-  };
-
   return (
     <>
+      <PrintHeader />
       <PageHeader
         title="Relatórios"
-        subtitle="Escolha o relatório e o período. O CSV abre direto no Excel."
+        subtitle="Escolha o relatório e o período. O Excel e o PDF saem com a sua marca."
         actions={
           <>
             <button className="btn" onClick={() => window.print()}>
-              <Printer size={15} /> Imprimir / PDF
+              <Printer size={15} /> Imprimir
             </button>
-            <button className="btn btn-primary" onClick={exportCsv} disabled={!rows.length}>
-              <Download size={15} /> Exportar CSV
-            </button>
+            <ExportButtons path={path} query={query} filename={`${FILE[kind]}-${new Date().toISOString().slice(0, 10)}`} disabled={!rows.length} />
           </>
         }
       />
-      <div className="card mb-4 flex flex-wrap items-end gap-4 p-4">
+      <div className="card mb-4 flex flex-wrap items-end gap-4 p-4 print:hidden">
         <div>
           <span className="label">Relatório</span>
           <Segmented
@@ -201,7 +195,7 @@ export function ReportsPage() {
             </div>
           )}
           <Card title={`${rows.length} linhas · ${dateTime(r.from)} a ${dateTime(r.to)}`} bodyClass="p-0">
-            <div className="scroll-thin max-h-[560px] overflow-auto">
+            <div className="scroll-thin max-h-[560px] overflow-auto print:max-h-none print:overflow-visible">
               <table className="table">
                 <thead className="sticky top-0 bg-surface">
                   <tr>
@@ -226,7 +220,7 @@ export function ReportsPage() {
                 </tbody>
               </table>
             </div>
-            {rows.length > 1000 && <div className="border-t border-line px-5 py-2 text-xs text-ink-3">Mostrando 1.000 de {rows.length} linhas. Exporte o CSV para ver tudo.</div>}
+            {rows.length > 1000 && <div className="border-t border-line px-5 py-2 text-xs text-ink-3">Mostrando 1.000 de {rows.length} linhas. Baixe o Excel para ver tudo.</div>}
           </Card>
         </>
       )}

@@ -280,3 +280,39 @@ body {
     animation: none;
   }
 }
+
+/* Impressão: só o conteúdo, em fundo claro e com as cores da marca. */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  :root,
+  [data-theme='dark'] {
+    color-scheme: light;
+    --page: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #f3f4f6;
+    --surface-3: #e9ebef;
+    --border: rgba(11, 11, 11, 0.12);
+    --ink: #191919;
+    --ink-2: #5f6368;
+    --ink-3: #8a8f98;
+    --grid: #e7e7e7;
+    --axis: #c2c2c2;
+  }
+  html,
+  body,
+  #root {
+    height: auto;
+  }
+  body {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .table thead {
+    position: static;
+  }
+  .table tr {
+    break-inside: avoid;
+  }
+}

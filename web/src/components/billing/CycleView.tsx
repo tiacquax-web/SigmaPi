@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { ArrowLeft, Building2, FileSpreadsheet, FileText, Lock, LockOpen, Mail, Pencil, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
-import { api, downloadFile } from '../../lib/api';
+import { api, fetchDocument } from '../../lib/api';
 import { BillingCycleDetail, BillingLine, BillingLineMeter, brl, dayLabel, modalityLabel, refLabel, situationLabel, sourceLabel } from '../../lib/billing';
 import { date, dateTime, num, utilityLabel } from '../../lib/format';
 import type { CondoContact, Condominium } from '../../lib/types';
@@ -73,7 +73,7 @@ export function CycleView({ id, condo, admin, onBack }: { id: string; condo: Con
   const shown = filter === 'pending' ? pending : filter === 'warning' ? warned : c.lines;
   const line = c.lines.find((l) => l.id === lineId);
   const ended = Date.parse(c.to) <= Date.now();
-  const get = (path: string, openTab = false) => downloadFile(`/admin/billing/cycles/${id}/${path}`, { open: openTab }).catch((e) => toast((e as Error).message, 'error'));
+  const get = (path: string, openTab = false) => fetchDocument(`/admin/billing/cycles/${id}/${path}`, { open: openTab }).catch((e) => toast((e as Error).message, 'error'));
 
   return (
     <div className="space-y-4">

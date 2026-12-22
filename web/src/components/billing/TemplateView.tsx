@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Eye, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { api, downloadFile } from '../../lib/api';
+import { api, fetchDocument } from '../../lib/api';
 import { BillingTemplate, EXPORT_COLUMNS, ExportColumn } from '../../lib/billing';
 import type { Condominium } from '../../lib/types';
 import { Card, ErrorBox, Field, Segmented, Spinner, Tag, useToast } from '../ui';
@@ -52,7 +52,7 @@ function TemplateForm({ base, condo, scope, data }: { base: string; condo: Condo
   });
   const save = useMutation({ mutationFn: () => api.put(base, t), ...done('Modelo salvo') });
   const reset = useMutation({ mutationFn: () => api.del(base), ...done('Voltou ao padrão da empresa') });
-  const preview = useMutation({ mutationFn: () => downloadFile(`/admin/condominiums/${condo.id}/billing/template/preview`, { body: t, open: true }), onError: (e) => toast((e as Error).message, 'error') });
+  const preview = useMutation({ mutationFn: () => fetchDocument(`/admin/condominiums/${condo.id}/billing/template/preview`, { body: t, open: true }), onError: (e) => toast((e as Error).message, 'error') });
   const cols = t.exportColumns;
   const setCols = (exportColumns: BillingTemplate['exportColumns']) => set({ exportColumns });
   const move = (i: number, by: number) => {

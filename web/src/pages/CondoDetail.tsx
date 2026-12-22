@@ -3,6 +3,8 @@ import clsx from 'clsx';
 import { ArrowLeft, BellPlus, ListPlus, Droplets, Download, Home, Link2, Mail, Pencil, Plus, Send, Settings, Trash2, TriangleAlert, Unlink, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { CondoBrandTab } from '../components/CondoBrandTab';
+import { ExportButtons } from '../components/ExportButtons';
 import { RankBars } from '../components/charts';
 import { Tank } from '../components/Tank';
 import { AddDevicesModal } from '../components/MeterBulk';
@@ -10,7 +12,7 @@ import { ManualReadingsModal } from '../components/ManualReadings';
 import { initialPeriod, PeriodPicker, PeriodState, resolvePeriod } from '../components/PeriodPicker';
 import { BillingTab } from '../components/billing/BillingTab';
 import { AlertStatusBadge, Card, Empty, ErrorBox, Field, Modal, PageHeader, Segmented, SeverityBadge, Spinner, StatTile, Tag, Toggle, useToast } from '../components/ui';
-import { api, downloadCsv } from '../lib/api';
+import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { ago, alertTopicsLabel, contactRoleLabel, dateTime, liters, pct, notificationKindLabel, num, periodStatusHelp, periodStatusLabel, utilityLabel } from '../lib/format';
 import { DEFAULT_CONDO_SETTINGS } from '../lib/types';
@@ -23,7 +25,7 @@ import { PATTERN_TEMPLATE, RESERVOIR_TEMPLATES, RuleForm, ruleText, scopeText } 
 import { BandPill, ReservoirForm } from './Reservoirs';
 import { CondoForm, UNIT_NOTIF } from './Condominiums';
 
-type Tab = 'consumo' | 'cobranca' | 'unidades' | 'reservatorios' | 'responsaveis' | 'alertas' | 'personalizar' | 'envios';
+type Tab = 'consumo' | 'cobranca' | 'unidades' | 'reservatorios' | 'responsaveis' | 'alertas' | 'personalizar' | 'marca' | 'envios';
 
 const unitOf = (u: string) => (u === 'm3' ? 'm³' : u);
 
@@ -104,6 +106,7 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
             { value: 'responsaveis', label: 'Responsáveis' },
             { value: 'alertas', label: `Alertas${openAlerts.length ? ` (${openAlerts.length})` : ''}` },
             { value: 'personalizar', label: 'Ajustes e alertas' },
+            ...(can('admin') ? [{ value: 'marca' as const, label: 'Marca e dados' }] : []),
             { value: 'envios', label: 'Histórico de envios' },
           ]}
         />
@@ -115,6 +118,7 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
       {tab === 'responsaveis' && <ContactsTab condoId={id} />}
       {tab === 'alertas' && <AlertsTab alerts={alerts.data} loading={alerts.isLoading} />}
       {tab === 'personalizar' && <CustomizeTab condo={condo} units={units.data ?? []} reservoirs={reservoirs.data ?? []} />}
+      {tab === 'marca' && can('admin') && <CondoBrandTab condo={condo} />}
       {tab === 'envios' && <LogTab condoId={id} />}
       {editing && <CondoForm c={condo} onClose={() => setEditing(false)} />}
     </>
@@ -151,20 +155,15 @@ function ConsumptionTab({ condo }: { condo: Condominium }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PeriodPicker value={period} onChange={setPeriod} billingDay={condo.billingDay} />
-        <div className="flex gap-2">
-          <button
-            className="btn"
-            onClick={() => downloadCsv(`/admin/condominiums/${condo.id}/consumption`, q, `consumo-${condo.name}.csv`).catch((e) => toast((e as Error).message, 'error'))}
-          >
-            <Download size={15} /> Planilha (CSV)
-          </button>
+        <div className="flex flex-wrap gap-2">
+          <ExportButtons path={`/admin/condominiums/${condo.id}/consumption`} query={q} filename={`consumo-${condo.name}`} disabled={!rows.length} />
           {canAdjust && rows.length > 0 && (
             <button className="btn" onClick={() => setAdjusting(true)} title="Informar leituras à mão ou por planilha (só administração)">
               <Pencil size={15} /> Ajustar leituras
             </button>
           )}
           {can('admin') && (
-            <button className="btn btn-primary" disabled={send.isPending} onClick={() => send.mutate()} title="Envia a planilha aos responsáveis por e-mail e ao seu sistema por webhook">
+            <button className="btn btn-primary" disabled={send.isPending} onClick={() => send.mutate()} title="Envia o relatório em PDF e Excel aos responsáveis por e-mail e ao seu sistema por webhook">
               <Mail size={15} /> Enviar aos responsáveis
             </button>
           )}
@@ -276,7 +275,7 @@ function ConsumptionTab({ condo }: { condo: Condominium }) {
             </Card>
           </div>
           <p className="text-xs text-ink-3">
-            Leitura inicial é a última leitura até o início do período; leitura final é a última até o fim. O consumo é a diferença, já com o multiplicador do medidor; se o medidor foi trocado no período, soma o antigo e o novo. A planilha abre direto no Excel.
+            Leitura inicial é a última leitura até o início do período; leitura final é a última até o fim. O consumo é a diferença, já com o multiplicador do medidor; se o medidor foi trocado no período, soma o antigo e o novo. O Excel e o PDF saem com a marca do condomínio.
           </p>
         </>
       )}

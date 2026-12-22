@@ -350,7 +350,7 @@ const tenants: any[] = [
   { id: 'tnt-2', slug: 'aquaplan', name: 'AquaPlan Administradora', isPlatform: false, active: true, branding: { productName: 'AquaPlan Monitor', primaryColor: '#7b3fe4' }, domains: [], limits: { maxMeters: 400, maxCondominiums: 10, maxUsers: 10 }, notes: null, createdAt: iso(Date.now() - 21 * DAY), usage: { meters: 388, devices: 388, condominiums: 9, users: 6, readings24h: 111_744 } },
   { id: 'tnt-3', slug: 'condoluz', name: 'CondoLuz', isPlatform: false, active: false, branding: { productName: 'CondoLuz', primaryColor: '#f2a600' }, domains: [], limits: { maxMeters: 200 }, notes: 'Suspensa: aguardando renovação.', createdAt: iso(Date.now() - 200 * DAY), usage: { meters: 120, devices: 120, condominiums: 4, users: 3, readings24h: 0 } },
 ];
-const brandOf = (t: any) => ({ tenantId: t.id, slug: t.slug, name: t.name, productName: t.branding.productName || t.name, logoUrl: t.branding.logoUrl ?? null, primaryColor: t.branding.primaryColor ?? null, supportEmail: t.branding.supportEmail ?? null, isPlatform: t.isPlatform, showPoweredBy: !t.isPlatform && !!t.branding.showPoweredBy });
+const brandOf = (t: any) => ({ tenantId: t.id, slug: t.slug, name: t.name, productName: t.branding.productName || t.name, logoUrl: t.branding.logoUrl ?? null, primaryColor: t.branding.primaryColor ?? null, supportEmail: t.branding.supportEmail || t.profile?.email || null, supportPhone: t.profile?.phone || null, isPlatform: t.isPlatform, showPoweredBy: !t.isPlatform && !!t.branding.showPoweredBy });
 const demoUser = { id: users[0].id, name: users[0].name, email: users[0].email, role: 'admin' as const, tenantId: 'tnt-0', isPlatformAdmin: true, actingAsTenant: false, get tenant() { return brandOf(tenants[0]); } };
 const mergeBrand = (saved: any, patch: any = {}) => {
   const out = { ...saved, ...patch };
@@ -961,9 +961,31 @@ on('DELETE', '/admin/units/:id', (m) => {
 });
 on('GET', '/admin/units/:id/consumption', (m, q) => unitConsumption(m[1], q));
 
+// Marca por condomínio (mesma regra do servidor, simplificada)
+const condoBrands: Record<string, any> = {};
+const demoOrg = (o: any, p: any = {}, logoUrl?: string) => ({ legalName: null, document: null, email: null, phone: null, whatsapp: null, website: null, address: null, city: null, state: null, zipCode: null, ...p, id: o.id, name: o.name, logoUrl: logoUrl ?? null, addressLine: [p.address, p.city].filter(Boolean).join(' · ') || null });
+const demoResolve = (c?: any) => {
+  const t = tenants[0];
+  const b = (c && condoBrands[c.id]?.branding) || {};
+  const own = !!(b.logoUrl || b.displayName);
+  const name = b.displayName || (b.logoUrl ? c.name : t.branding.productName || t.name);
+  const primaryColor = b.primaryColor || t.branding.primaryColor || '#257de0';
+  return { source: own ? 'condominium' : 'tenant', displayName: name, logoUrl: b.logoUrl || (b.displayName ? null : t.branding.logoUrl) || null, primaryColor, secondaryColor: b.secondaryColor || t.branding.secondaryColor || primaryColor, supportEmail: t.branding.supportEmail || t.profile?.email || null, supportPhone: t.profile?.phone || null, footerText: b.footerText || t.branding.footerText || null, emailFromName: b.emailFromName || name, emailFrom: null, showPoweredBy: false, company: demoOrg(t, t.profile, t.branding.logoUrl), condominium: c ? demoOrg(c, demoCondoProfile(c), b.logoUrl) : null };
+};
+const demoCondoProfile = (c: any) => mergeBrand({ ...condoBrands[c.id]?.profile, document: c.document, address: c.address, city: c.city });
+const demoCondoBrand = (c: any) => ({ branding: condoBrands[c.id]?.branding ?? {}, profile: demoCondoProfile(c), resolved: demoResolve(c), inherited: demoResolve() });
+on('GET', '/admin/condominiums/:id/branding', (m) => demoCondoBrand(condos.find((c) => c.id === m[1]) ?? notFound()));
+on('PATCH', '/admin/condominiums/:id/branding', (m, _q, b) => {
+  const c = condos.find((x) => x.id === m[1]) ?? notFound();
+  const { document = null, address = null, city = null, ...profile } = mergeBrand(demoCondoProfile(c), b.profile);
+  Object.assign(c, { document, address, city });
+  condoBrands[c.id] = { branding: mergeBrand(condoBrands[c.id]?.branding, b.branding), profile };
+  return demoCondoBrand(c);
+});
+
 on('GET', '/public/branding', (_m, q) => brandOf(tenants.find((t) => t.slug === q.get('tenant') && t.active) ?? tenants[0]));
 on('GET', '/admin/tenant', () => ({ ...tenants[0], usage: platformUsage() }));
-on('PATCH', '/admin/tenant', (_m, _q, b) => Object.assign(tenants[0], { name: b.name ?? tenants[0].name, branding: mergeBrand(tenants[0].branding, b.branding) }));
+on('PATCH', '/admin/tenant', (_m, _q, b) => Object.assign(tenants[0], { name: b.name ?? tenants[0].name, branding: mergeBrand(tenants[0].branding, b.branding), profile: mergeBrand(tenants[0].profile, b.profile) }));
 on('GET', '/platform/tenants', () => tenants.map((t) => (t.isPlatform ? { ...t, usage: platformUsage() } : t)));
 on('POST', '/platform/tenants', (_m, _q, b) => {
   if (tenants.some((t) => t.slug === b.slug)) throw Object.assign(new Error('Já existe uma empresa com esse identificador'), { status: 409 });
