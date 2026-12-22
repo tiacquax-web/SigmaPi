@@ -118,7 +118,9 @@ export class AlertEvaluatorService {
     for (const rule of rules) {
       const rows: { id: string; last_seen_at: Date | null }[] = await this.db.query(
         `SELECT id, last_seen_at FROM devices
-          WHERE ($1::uuid IS NULL OR id = $1) AND ($2::text IS NULL OR kind = $2)`,
+          WHERE ($1::uuid IS NULL OR id = $1) AND ($2::text IS NULL OR kind = $2)
+            -- Medidor lido em campo não transmite: ficar sem leitura é normal.
+            AND connection_id NOT IN (SELECT id FROM provider_connections WHERE provider_code = 'field')`,
         [rule.deviceId, rule.deviceId ? null : rule.deviceKind],
       );
       const now = Date.now();

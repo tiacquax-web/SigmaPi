@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import {
   Activity,
   Bell,
+  Camera,
   Building2,
   Briefcase,
   Inbox,
@@ -100,11 +101,14 @@ export function Layout() {
   );
 
   const groups: { title: string; items: NavItem[] }[] = scoped
-    ? [{ title: 'Condomínio', items: [{ to: '/', label: 'Meu condomínio', icon: <Building2 size={17} /> }] }]
+    ? [{ title: 'Condomínio', items: [{ to: '/', label: 'Meu condomínio', icon: <Building2 size={17} /> }, { to: '/leituras', label: 'Leituras em campo', icon: <Camera size={17} /> }] }]
     : [
     {
       title: 'Gestão',
-      items: [{ to: '/condominios', label: 'Condomínios', icon: <Building2 size={17} /> }],
+      items: [
+        { to: '/condominios', label: 'Condomínios', icon: <Building2 size={17} /> },
+        { to: '/leituras', label: 'Leituras em campo', icon: <Camera size={17} /> },
+      ],
     },
     {
       title: 'Monitoramento',

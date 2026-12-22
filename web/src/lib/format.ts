@@ -1,4 +1,4 @@
-import type { AlertCondition, DeviceKind, DeviceStatus, Role, Severity } from './types';
+import type { FieldOccurrence, AlertCondition, DeviceKind, DeviceStatus, Role, Severity } from './types';
 
 const nf = (digits: number) =>
   new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: digits });
@@ -78,6 +78,7 @@ export const severityLabel: Record<Severity, string> = {
 export const alertStatusLabel = { open: 'Aberto', acknowledged: 'Reconhecido', resolved: 'Resolvido' } as const;
 
 export const roleLabel: Record<Role, string> = {
+  reader: 'Leiturista',
   viewer: 'Leitura',
   operator: 'Operador',
   admin: 'Administrador',
@@ -210,3 +211,23 @@ export function inputDate(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
+
+export const fieldOccurrenceLabel: Record<FieldOccurrence, string> = {
+  no_access: 'Sem acesso ao medidor',
+  unreadable: 'Visor ilegível ou embaçado',
+  broken: 'Medidor quebrado ou parado',
+  not_found: 'Medidor não encontrado',
+  leak: 'Vazamento no local',
+  other: 'Outro motivo',
+};
+
+export const fieldIssueLabel: Record<string, string> = {
+  lower: 'Menor que a leitura anterior',
+  above_next: 'Maior que uma leitura posterior',
+  too_high: 'Consumo muito acima do normal',
+  no_change: 'Sem consumo desde a última leitura',
+  no_photo: 'Sem foto',
+};
+
+/** m3 → m³. */
+export const unitText = (u: string) => (u === 'm3' ? 'm³' : u);
