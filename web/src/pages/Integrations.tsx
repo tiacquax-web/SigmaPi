@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { parseReadingsCsv } from '../lib/csv';
 import { ago, dateTime } from '../lib/format';
 import { useConnections, useDevices } from '../lib/queries';
+import { useCondos } from './Condominiums';
 import type { Connection, ProviderHealth, ProviderHealthStatus, ProviderInfo, SyncResult } from '../lib/types';
 
 export function IntegrationsPage() {
@@ -227,8 +228,34 @@ interface AcquaxExportResult {
 }
 
 /** Cartão de uma integração de saída (AcquaX Control): o SigmaPi envia, não coleta. */
+interface MetersLast {
+  at: string;
+  meters: number;
+  sent: number;
+  created: number;
+  duplicates: number;
+  refused: number;
+  errors: string[];
+  error?: string;
+}
+
 function OutboundCard({ c, name, onEdit, onTest, onSend, busy }: { c: Connection; name: string; onEdit: () => void; onTest: () => void; onSend: () => void; busy: boolean }) {
-  const s = (c.settings ?? {}) as { reservoirs?: { enabled?: boolean }; meters?: { enabled?: boolean } };
+  const s = (c.settings ?? {}) as { reservoirs?: { enabled?: boolean }; meters?: { condominiumIds?: string[] }; metersLast?: MetersLast };
+  const qc = useQueryClient();
+  const toast = useToast();
+  const condoCount = s.meters?.condominiumIds?.length ?? 0;
+  const last = s.metersLast;
+  const sendMeters = useMutation({
+    mutationFn: () => api.post<MetersLast>(`/admin/connections/${c.id}/acquax/meters`),
+    onSuccess: (r) => {
+      toast(
+        r.sent ? `Medidores enviados: ${r.sent} leituras de ${r.meters} medidores, ${r.created} gravadas, ${r.refused} recusadas${r.errors[0] ? `. ${r.errors[0]}` : ''}` : 'Nenhuma leitura nova de medidor para enviar',
+        r.refused ? 'error' : 'good',
+      );
+      void qc.invalidateQueries({ queryKey: ['connections'] });
+    },
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
   return (
     <div className="card p-5">
       <div className="flex items-start justify-between gap-3">
@@ -240,7 +267,7 @@ function OutboundCard({ c, name, onEdit, onTest, onSend, busy }: { c: Connection
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
             {name}
             <Tag tone={s.reservoirs?.enabled === false ? 'muted' : 'accent'}>Reservatórios a cada 5 min{s.reservoirs?.enabled === false ? ': desligado' : ''}</Tag>
-            <Tag tone="muted">Medidores: ainda não</Tag>
+            <Tag tone={condoCount ? 'accent' : 'muted'}>{condoCount ? `Medidores 7h e 19h: ${condoCount} condomínio${condoCount > 1 ? 's' : ''}` : 'Medidores: desligado'}</Tag>
           </div>
         </div>
         <button className="btn btn-ghost p-1.5" onClick={onEdit}>
@@ -261,14 +288,26 @@ function OutboundCard({ c, name, onEdit, onTest, onSend, busy }: { c: Connection
         </div>
       </div>
       {c.lastError && <div className="mt-3 rounded-lg bg-critical/10 px-3 py-2 text-xs text-critical">{c.lastError}</div>}
-      {!c.lastError && c.health?.message && <div className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">{c.health.message}</div>}
+      {!c.lastError && c.health?.message && <div className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">Reservatórios: {c.health.message}</div>}
+      {last && (
+        <div className={`mt-2 rounded-lg px-3 py-2 text-xs ${last.error || last.refused ? 'bg-critical/10 text-critical' : 'bg-surface-2 text-ink-2'}`}>
+          Medidores, envio {ago(last.at)}:{' '}
+          {last.error ?? `${last.sent} leituras de ${last.meters} medidores, ${last.created} gravadas, ${last.duplicates} já existiam, ${last.refused} recusadas.`}
+          {!last.error && last.errors.length > 0 && ` ${last.errors.join('; ')}`}
+        </div>
+      )}
       <div className="mt-4 flex flex-wrap gap-2">
         <button className="btn" disabled={busy} onClick={onTest}>
           <Zap size={14} /> Testar chave
         </button>
         <button className="btn" disabled={busy} onClick={onSend}>
-          <RefreshCw size={14} /> Enviar agora
+          <RefreshCw size={14} /> Enviar reservatórios agora
         </button>
+        {condoCount > 0 && (
+          <button className="btn" disabled={busy || sendMeters.isPending} onClick={() => sendMeters.mutate()}>
+            <RefreshCw size={14} className={sendMeters.isPending ? 'animate-spin' : ''} /> Enviar medidores agora
+          </button>
+        )}
       </div>
     </div>
   );
@@ -345,6 +384,8 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
   const isMetam = (conn.providerCode ?? providerCode) === 'metam';
   const isAcquax = (conn.providerCode ?? providerCode) === 'acquax';
   const [acquaxReservoirs, setAcquaxReservoirs] = useState(settings0.reservoirs?.enabled !== false);
+  const [acquaxCondos, setAcquaxCondos] = useState<string[]>(settings0.meters?.condominiumIds ?? []);
+  const { data: condos } = useCondos();
   const [metam, setMetam] = useState({
     locations: ((settings0.filters?.locations ?? []) as number[]).join(', '),
     clients: ((settings0.filters?.clients ?? []) as number[]).join(', '),
@@ -434,7 +475,7 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
     }
     if (isAcquax) {
       settings.reservoirs = { enabled: acquaxReservoirs };
-      settings.meters = { enabled: false };
+      settings.meters = { condominiumIds: acquaxCondos };
       delete settings.batch;
       delete settings.mqtt;
     }
@@ -622,7 +663,7 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
       {isAcquax && (
         <Section title="AcquaX Control: envio dos dados" on>
           <p className="mb-3 text-xs text-ink-2">
-            Aqui o SigmaPi envia, não coleta. Crie a chave no AcquaX em API (Gerenciador de API) com as permissões Reservatórios → Criação e Leituras → Criação e cole abaixo. O nível de cada reservatório vai em metros a cada 5 minutos, com temperatura, bateria e sinal quando o sensor informa. O reservatório é encontrado no AcquaX pelo nome, então os nomes precisam ser iguais nos dois sistemas. Os medidores ainda não são enviados.
+            Aqui o SigmaPi envia, não coleta. Crie a chave no AcquaX em API (Gerenciador de API) com as permissões Reservatórios → Criação e Leituras → Criação e cole abaixo. O nível de cada reservatório vai em metros a cada 5 minutos, com temperatura, bateria e sinal quando o sensor informa. O reservatório é encontrado no AcquaX pelo nome, então os nomes precisam ser iguais nos dois sistemas.
           </p>
           <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
             {secret('apiKey', 'Chave da API do AcquaX (ak_...)')}
@@ -632,6 +673,21 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
             <Field label="Enviar o nível dos reservatórios" hint="A cada 5 minutos, só o que chegou desde o último envio.">
               <Toggle checked={acquaxReservoirs} onChange={setAcquaxReservoirs} />
             </Field>
+          </div>
+          <div className="mt-2 mb-1 text-xs font-semibold uppercase tracking-wide text-ink-3">Medidores (7h e 19h)</div>
+          <p className="mb-3 text-xs text-ink-2">
+            O AcquaX recebe a leitura acumulada (totalizador) de cada hora, e os alertas vão na hora, junto com a última leitura. Ligue um condomínio só depois de conferir que as leituras dele batem com as dos moradores. O medidor é encontrado no AcquaX pelo número de série (GL Id ou Registro/Chassi). Medidores de energia não vão.
+          </p>
+          <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+            {(condos ?? []).map((c) => (
+              <Field key={c.id} label={c.name}>
+                <Toggle
+                  checked={acquaxCondos.includes(c.id)}
+                  onChange={(v) => setAcquaxCondos((list) => (v ? [...list.filter((x) => x !== c.id), c.id] : list.filter((x) => x !== c.id)))}
+                />
+              </Field>
+            ))}
+            {!condos?.length && <div className="text-xs text-ink-3">Nenhum condomínio cadastrado.</div>}
           </div>
         </Section>
       )}

@@ -84,6 +84,17 @@ export class ProvidersController {
     }
   }
 
+  /** AcquaX Control: envia agora os medidores dos condomínios ligados (fora das 7h e 19h). */
+  @Post('connections/:id/acquax/meters')
+  async acquaxMeters(@Param('id', ParseUUIDPipe) id: string) {
+    try {
+      return await this.acquax.runMetersById(id);
+    } catch (err) {
+      if (err instanceof HttpException) throw err;
+      throw new BadGatewayException(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   /** Consulta agora o status de saúde do serviço do provedor (quando a API dele informa). */
   @Post('connections/:id/health')
   checkHealth(@Param('id', ParseUUIDPipe) id: string) {

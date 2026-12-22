@@ -95,3 +95,50 @@ export function chunk<T>(list: T[], size = ACQUAX_MAX_ITEMS): T[][] {
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
   return out;
 }
+
+export interface AcquaxMeterReading {
+  serialNumber: string;
+  /** Totalizador em m³ (leitura acumulada, não consumo). */
+  reading: number;
+  readAt: string;
+  alerts?: string[];
+}
+
+export interface MeterForExport {
+  deviceId: string;
+  serialNumber: string;
+  multiplier: number;
+}
+
+/**
+ * Uma leitura por medidor e por hora (a última de cada hora) do totalizador `volume`, já com o
+ * multiplicador do medidor, para o AcquaX ter a curva sem receber cada pulso.
+ */
+export function buildMeterReadings(meters: MeterForExport[], rows: ReadingRow[]): AcquaxMeterReading[] {
+  const byDevice = new Map(meters.map((m) => [m.deviceId, m]));
+  const last = new Map<string, { m: MeterForExport; row: ReadingRow }>();
+  for (const row of rows) {
+    const m = byDevice.get(row.deviceId);
+    if (!m || row.metric !== 'volume' || !Number.isFinite(row.value)) continue;
+    const key = `${row.deviceId}|${Math.floor(row.time.getTime() / 3600_000)}`;
+    const prev = last.get(key);
+    if (!prev || row.time > prev.row.time) last.set(key, { m, row });
+  }
+  return [...last.values()]
+    .map(({ m, row }) => ({ serialNumber: m.serialNumber, reading: round(row.value * (m.multiplier || 1)), readAt: toBrasiliaIso(row.time) }))
+    .sort((a, b) => a.readAt.localeCompare(b.readAt) || a.serialNumber.localeCompare(b.serialNumber));
+}
+
+/** Converte um alerta do SigmaPi no código de alarme que o AcquaX entende. */
+export function acquaxAlertCode(alert: { code: string | null; message: string; ruleMetric?: string | null; ruleCondition?: string | null }): string {
+  const text = `${alert.code ?? ''} ${alert.message}`.toLowerCase();
+  if (/revers|refluxo|backflow/.test(text)) return 'REVERSE_FLOW';
+  if (/vazament|leak/.test(text)) return 'LEAK';
+  if (/fraud|magn|tamper|viola/.test(text)) return 'TAMPER';
+  if (/bateria|battery/.test(text)) return 'LOW_BATTERY';
+  if (alert.ruleCondition === 'no_data') return 'NO_DATA';
+  if (alert.ruleMetric === 'pattern_score') return 'ABNORMAL_CONSUMPTION';
+  if (alert.ruleMetric === 'consumption_today') return 'HIGH_CONSUMPTION';
+  if (alert.code) return alert.code.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 50) || 'ALERT';
+  return 'ALERT';
+}

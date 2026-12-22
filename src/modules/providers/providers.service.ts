@@ -92,6 +92,11 @@ export class ProvidersService {
     return { connection: conn, credentials: conn.credentials ?? {}, settings: conn.settings ?? {} };
   }
 
+  /** Mescla chaves em `settings` sem tocar no resto (estado gravado pelas rotinas de envio). */
+  async patchSettings(id: string, patch: Record<string, unknown>) {
+    await this.repo.query(`UPDATE provider_connections SET settings = settings || $2::jsonb WHERE id = $1`, [id, JSON.stringify(patch)]);
+  }
+
   async markSync(
     id: string,
     patch: Partial<Pick<ProviderConnection, 'lastSyncAt' | 'syncCursor' | 'lastError' | 'nextSyncAt' | 'failureCount' | 'health'>>,
