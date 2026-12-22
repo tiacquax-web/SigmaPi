@@ -1,6 +1,7 @@
 import { BadGatewayException, BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
+import { Audit } from '../audit/audit.decorator.js';
 import { DevicesService } from '../devices/devices.service.js';
 import { IngestionService } from '../readings/ingestion.service.js';
 import { GENERIC_CODE, GenericAdapter } from './adapters/generic.adapter.js';
@@ -88,6 +89,7 @@ export class ConnectorsController {
   /** Importa linhas de uma planilha com o mapeamento informado (ou o da conexão). */
   @Post(':id/rows')
   @HttpCode(200)
+  @Audit('Importou uma planilha de leituras', { entity: 'connection', detail: (_req, r) => `${(r as { inserted: number }).inserted} leituras novas` })
   async rows(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ConnectorRowsDto) {
     const conn = await this.providers.findOne(id);
     if (conn.providerCode !== GENERIC_CODE) throw new BadRequestException('Esta conexão não usa o conector configurável');
