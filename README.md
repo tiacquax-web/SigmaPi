@@ -589,19 +589,20 @@ condomínios, medidores, integrações, chaves de API, webhooks e marca, e **os 
 - Leituras repetidas são ignoradas (chave `time + device + metric`), então reenvios dos provedores não duplicam dados.
 - A mesma leitura que chega por MQTT e por Batch com o horário um pouco diferente (mesmo valor, mesma hora, menos de
   1 minuto) é gravada uma vez só (`src/modules/readings/dedupe.ts`; totalizador e bateria).
-- GroupLink com MQTT e Batch ligados: o MQTT é a fonte principal. Do arquivo de hora em hora entram só as leituras sem nenhuma
-  do MQTT a até 30 minutos (MQTT fora do ar, medidor que não chegou por ele). Bateria, alarmes e inventário do arquivo entram sempre.
+- GroupLink com MQTT e Batch ligados: o arquivo de hora em hora é o histórico oficial e o MQTT serve para alarme e tempo real.
+  A leitura do arquivo que o MQTT já tinha trazido não se repete, passa a valer como do arquivo.
 - A falha de um provedor não afeta os outros; o erro fica em `lastError` da conexão.
 
 ### Espaço e prazo das leituras
 
 - As leituras são compactadas com 3 dias (cerca de 18 vezes menores) e o resumo por hora (`readings_hourly`), com 7. Nada é apagado.
-- **Plataforma › Armazenamento** mostra o espaço usado e o prazo de cada integração. A limpeza nasce **desligada**; só a
-  administração da plataforma liga, com prazo mínimo de 60 dias (o padrão de consumo aprende com 56).
+- **Plataforma › Armazenamento** mostra o espaço usado e o prazo de cada integração. A limpeza nasce **desligada**
+  e só a administração da plataforma liga, com prazo mínimo de 30 dias. A GroupLink já vem ligada com 30 dias (conexões existentes em 22/12/2026).
 - Ligada, roda às 4h30, depois da cópia de segurança das 3h. O que passou do prazo não some: na própria tabela `readings` fica
   a última leitura de cada hora do totalizador (e a da hora exata), um nível a cada 15 minutos e uma bateria e um sinal por dia,
-  sem a mensagem original do provedor. Assim todas as consultas de consumo continuam iguais.
-- Nunca saem: leituras à mão e em campo, a primeira de cada dispositivo, as da hora de uma troca de medidor, o que chegou há
+  sem a mensagem original do provedor. O padrão de consumo (56 dias) usa justamente a última leitura de cada hora, então aprende
+  os mesmos números com o resumo.
+- Nunca saem: leituras à mão e em campo, as do arquivo da GroupLink, a primeira de cada dispositivo, as da hora de uma troca de medidor, o que chegou há
   menos de 7 dias e as métricas que não estão em `KEEP_EVERY` (`src/modules/storage/thinning.ts`), como o estado dos relés.
 
 ## Próximos passos sugeridos

@@ -18,8 +18,8 @@ describe('daysToClean', () => {
     expect(daysToClean({ ...base, oldest: null })).toEqual([]);
   });
 
-  it('nunca limpa o que o padrão de consumo usa, mesmo com prazo inválido', () => {
-    expect(iso(daysToClean({ ...base, rawDays: 1 })).at(-1)).toBe('2026-10-22');
+  it('nunca usa prazo menor que 30 dias', () => {
+    expect(iso(daysToClean({ ...base, rawDays: 1 })).at(-1)).toBe('2026-11-21');
   });
 
   it('continua de onde parou, voltando 3 dias, e respeita o máximo por rodada', () => {

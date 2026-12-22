@@ -160,8 +160,8 @@ export class BatchImportService implements OnApplicationBootstrap {
         record.kind = parsed.kind;
         record.rows = rows.length;
         await this.devices.upsertFromProvider(conn.id, parsed.devices);
-        // O MQTT é a fonte principal: do arquivo entram só as leituras que ele não trouxe.
-        const missing = await this.ingestion.missingFromMqtt(conn.id, parsed.readings);
+        // O arquivo é o histórico oficial: a leitura que o MQTT já trouxe passa a valer como dele, sem repetir.
+        const missing = await this.ingestion.adoptFromMqtt(conn.id, parsed.readings);
         record.readingsCovered = parsed.readings.length - missing.length;
         record.readingsInserted = await this.ingestion.ingest(conn.id, missing);
         record.alarms = await this.alarms.ingest(conn.id, parsed.alarms);

@@ -138,13 +138,13 @@ function RetentionModal({ conn, min, onClose }: { conn: StorageConnection; min: 
         <span className="text-sm font-medium">Limpar as leituras antigas</span>
         <Toggle checked={enabled} onChange={setEnabled} />
       </div>
-      <Field label="Guardar todas as leituras por (dias)" hint={`Mínimo de ${min} dias, porque o padrão de consumo aprende com esse período.`}>
+      <Field label="Guardar todas as leituras por (dias)" hint={`Mínimo de ${min} dias.`}>
         <input className="input" type="number" min={min} max={3650} value={days} onChange={(e) => setDays(e.target.value)} disabled={!enabled} />
       </Field>
       <div className="rounded-lg border border-line bg-surface-2 p-3 text-sm text-ink-2">
         <div className="mb-1 font-medium text-ink">O que fica depois do prazo</div>
         <ul className="list-disc space-y-1 pl-5">
-          <li>Medidores: a última leitura de cada hora, então o consumo por hora, dia e ciclo não muda.</li>
+          <li>Medidores: a última leitura de cada hora e todas as do arquivo da GroupLink. É desse resumo que saem o consumo por hora, dia e ciclo e o padrão da unidade, então os alertas não mudam.</li>
           <li>Reservatórios: um nível a cada 15 minutos.</li>
           <li>Bateria e sinal: um valor por dia.</li>
           <li>Leituras feitas por pessoas, fotos, trocas de medidor e fechamentos não são apagados.</li>
