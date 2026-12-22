@@ -1,4 +1,5 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import type { CondoBranding, OrgProfile } from '../../branding/brand.js';
 import { MeterUtility } from '../../../common/enums.js';
 
 /** Condomínio (ou cliente/empreendimento) que agrupa unidades, medidores e reservatórios. */
@@ -56,6 +57,14 @@ export class Condominium {
    */
   @Column({ name: 'meter_utility', type: 'varchar', length: 20, nullable: true })
   meterUtility: MeterUtility | null;
+
+  /** Marca própria (logo pode ter centenas de KB: fora das consultas; use o BrandingService). */
+  @Column({ type: 'jsonb', default: () => "'{}'", select: false })
+  branding?: CondoBranding;
+
+  /** Demais dados cadastrais e contatos (CNPJ, endereço e cidade ficam nas colunas próprias). */
+  @Column({ type: 'jsonb', default: () => "'{}'", select: false })
+  profile?: OrgProfile;
 
   @Column({ default: true })
   active: boolean;
