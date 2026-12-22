@@ -72,6 +72,11 @@ export class BillingController {
     return this.svc.saveTemplate(null, dto);
   }
 
+  @Get('billing/export-formats')
+  exportFormats() {
+    return this.svc.exportFormats();
+  }
+
   // ---- regras do condomínio
   @Get('condominiums/:id/billing/setup')
   setup(@Param('id', ParseUUIDPipe) id: string) {
@@ -108,6 +113,13 @@ export class BillingController {
   @HttpCode(200)
   async preview(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TemplateDto, @Res() res: Response) {
     sendFile(res, await this.docs.preview(id, dto));
+  }
+
+  /** Primeiras linhas do arquivo da administradora com o modelo enviado, sem salvar. */
+  @Post('condominiums/:id/billing/template/preview-export')
+  @HttpCode(200)
+  previewExport(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TemplateDto) {
+    return this.docs.previewExport(id, dto);
   }
 
   // ---- ciclos
