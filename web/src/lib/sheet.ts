@@ -11,17 +11,25 @@ export async function readSheet(file: File): Promise<string[][]> {
   return parseCsv(decodeText(buf));
 }
 
-function decodeText(buf: Uint8Array): string {
+export function decodeText(buf: Uint8Array): string {
   const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(buf);
   // Excel no Windows salva CSV em Latin-1: o UTF-8 inválido vira "�"
   return utf8.includes('\uFFFD') ? new TextDecoder('windows-1252').decode(buf) : utf8;
 }
 
+/** Separador pela primeira linha que tem algum (antes do cabeçalho pode haver um título). */
+export function separatorOf(text: string): ';' | ',' | '\t' | '|' {
+  const line = text.split(/\r?\n/).find((l) => /[;,\t|]/.test(l)) ?? '';
+  const count = (c: string) => line.split(c).length - 1;
+  if (count(';') && count(';') >= count(',')) return ';';
+  if (count(',')) return ',';
+  return count('\t') ? '\t' : count('|') ? '|' : ',';
+}
+
 /** CSV com aspas, separador ; ou , (o que aparecer mais na primeira linha) e quebras de linha dentro de aspas. */
 export function parseCsv(text: string): string[][] {
   const t = text.replace(/^\uFEFF/, '');
-  const firstLine = t.split(/\r?\n/, 1)[0] ?? '';
-  const sep = (firstLine.match(/;/g)?.length ?? 0) >= (firstLine.match(/,/g)?.length ?? 0) && firstLine.includes(';') ? ';' : firstLine.includes('\t') && !firstLine.includes(',') ? '\t' : ',';
+  const sep = separatorOf(t);
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';

@@ -31,11 +31,12 @@ export class ProvidersService {
     if (!this.registry.has(dto.providerCode)) {
       throw new BadRequestException(`Provedor desconhecido: ${dto.providerCode}`);
     }
+    const settings = await this.prepareSettings(dto.providerCode, dto.settings ?? {});
     const saved = await this.repo.save(
       this.repo.create({
         ...dto,
         credentials: dto.credentials ?? {},
-        settings: dto.settings ?? {},
+        settings,
         webhookSecret: dto.webhookSecret ?? null,
       }),
     );
@@ -46,6 +47,7 @@ export class ProvidersService {
   async update(id: string, dto: UpdateProviderConnectionDto) {
     const conn = await this.loadWithSecrets(id);
     const { credentials, ...rest } = dto;
+    if (rest.settings) rest.settings = await this.prepareSettings(rest.providerCode ?? conn.providerCode, rest.settings);
     Object.assign(conn, rest);
     // Credenciais são mescladas: o painel envia só as que mudaram (valor vazio apaga a chave).
     if (credentials) {
@@ -59,6 +61,16 @@ export class ProvidersService {
     await this.repo.save(conn);
     this.events.emit(Events.CONNECTION_CHANGED, { connectionId: id });
     return this.findOne(id);
+  }
+
+  private async prepareSettings(providerCode: string, settings: Record<string, unknown>) {
+    const adapter = this.registry.get(providerCode);
+    if (!adapter.prepareSettings) return settings;
+    try {
+      return await adapter.prepareSettings(settings);
+    } catch (err) {
+      throw new BadRequestException(err instanceof Error ? err.message : String(err));
+    }
   }
 
   async remove(id: string) {

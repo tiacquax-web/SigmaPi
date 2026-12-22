@@ -14,6 +14,16 @@ const brand = resolveBrand({ id: 't', name: 'Hidro', branding: { productName: 'H
 const doc = (t = {}) => sampleDoc({ ...DEFAULT_TEMPLATE, ...t }, brand, 'Condomínio São João');
 const pages = (b: Buffer) => b.toString('latin1').match(/\/Type \/Page\b/g)?.length;
 
+const unzip = (b: Buffer) => {
+  const files: Record<string, string> = {};
+  for (let p = 0; b.readUInt32LE(p) === 0x04034b50; ) {
+    const [size, n] = [b.readUInt32LE(p + 18), b.readUInt16LE(p + 26)];
+    files[b.toString('utf8', p + 30, p + 30 + n)] = inflateRawSync(b.subarray(p + 30 + n, p + 30 + n + size)).toString('utf8');
+    p += 30 + n + size;
+  }
+  return files;
+};
+
 describe('documentos da cobrança', () => {
   it('filipeta: cabe 3 por folha e separa quando não cabe', async () => {
     const d = doc({ slipsPerPage: 3, message: 'Recado para todos os moradores.' });
@@ -38,14 +48,26 @@ describe('documentos da cobrança', () => {
     d.lines[0].unit.responsibleName = '=1+1';
     expect(exportFile(d).content.toString('utf8')).toBe("\ufeff'=1+1\r\n");
   });
+  it('arquivo no formato da administradora: nomes, mês e ano, texto fixo e codificação', () => {
+    const cols = [{ key: 'unidade' as const, width: 6, title: 'UNIDADE' }, { key: 'mes' as const, width: 3, title: 'MÊS' }, { key: 'ano' as const, width: 4, title: 'ANO' }, { key: 'texto' as const, width: 5, title: 'CONTA', text: '-1.2' }, { key: 'texto' as const, width: 5, title: 'VAZIA' }, { key: 'consumo' as const, width: 8, title: 'CONSUMO' }];
+    const t = { exportColumns: cols, exportFormat: 'txt', exportSeparator: ',', exportDecimal: '.', exportVolumeDigits: 2, exportIntro: [['Composição, água']] };
+    expect(exportFile(doc(t)).content.toString('latin1')).toBe('"Composição, água"\r\nUNIDADE,MÊS,ANO,CONTA,VAZIA,CONSUMO\r\n101,11,2026,-1.2,,12.48\r\n');
+    expect(exportFile(doc({ ...t, exportEncoding: 'utf8' })).content.toString('utf8')).toContain('MÊS');
+    expect(exportFile(doc({ ...t, exportFormat: 'fixo', exportDecimal: 'centavos' })).content.toString('latin1')).toBe('101   0112026-1.2      00001248\r\n');
+  });
+  it('arquivo da administradora em Excel guarda números como números', () => {
+    const d = doc({ exportFormat: 'xlsx', exportColumns: [{ key: 'responsavel', width: 9, title: 'Nome' }, { key: 'valor', width: 9, title: 'Valor' }] });
+    d.lines[0].unit.responsibleName = '=1+1';
+    const f = exportFile(d);
+    expect(f.extension).toBe('xlsx');
+    const xml = unzip(f.content)['xl/worksheets/sheet1.xml'];
+    expect(xml).toContain('<v>146.15</v>');
+    expect(xml).toContain('>=1+1</t>');
+    expect(xml).not.toContain('<f>');
+  });
   it('planilha com as três abas e a soma em fórmula', () => {
     const b = billingSpreadsheet(doc(), null);
-    const files: Record<string, string> = {};
-    for (let p = 0; b.readUInt32LE(p) === 0x04034b50; ) {
-      const [size, n] = [b.readUInt32LE(p + 18), b.readUInt16LE(p + 26)];
-      files[b.toString('utf8', p + 30, p + 30 + n)] = inflateRawSync(b.subarray(p + 30 + n, p + 30 + n + size)).toString('utf8');
-      p += 30 + n + size;
-    }
+    const files = unzip(b);
     expect(files['xl/workbook.xml']).toMatch(/Resumo.*Cálculo.*Leituras/);
     expect(files['xl/worksheets/sheet2.xml']).toContain('<f>SUM(F7:I7)</f><v>146.15</v>');
     expect(colName(27)).toBe('AB');

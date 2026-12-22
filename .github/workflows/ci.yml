@@ -88,6 +88,8 @@ jobs:
           node scripts/smoke-access.mjs
           # Troca de medidor no meio do ciclo: consumo, leituras e reaproveitamento do rádio.
           node scripts/smoke-troca.mjs
+          # Conector configurável: webhook, planilha, bloqueio da rede interna e isolamento.
+          node scripts/smoke-conector.mjs
           # Cobrança individual: cálculo do ciclo, trava, documentos e isolamento.
           node scripts/smoke-cobranca.mjs
           # Área do morador: convite, só a própria unidade, mudança, consumo, meta, contas e fotos.

@@ -293,6 +293,7 @@ export class LiveService {
   private isPull(c: { providerCode: string; settings: Record<string, unknown> }): boolean {
     const adapter = this.registry.has(c.providerCode) ? this.registry.get(c.providerCode) : null;
     if (!adapter?.capabilities.pull) return false;
+    if (adapter.shouldPull) return adapter.shouldPull({ connection: c as never, credentials: {}, settings: c.settings });
     if (adapter.collect) return true;
     const defaults = (adapter as { defaultSettings?: Partial<HttpProviderSettings> }).defaultSettings ?? {};
     return !!((c.settings as Partial<HttpProviderSettings>)?.readingsPath ?? defaults.readingsPath);

@@ -11,6 +11,9 @@ import { DevicesService } from '../../devices/devices.service.js';
 import { IngestionService } from '../../readings/ingestion.service.js';
 import { HttpProviderSettings, MqttSettings } from '../adapters/http-provider.adapter.js';
 import { ProviderConnection } from '../entities/provider-connection.entity.js';
+import { decodeMessage } from '../adapters/generic.adapter.js';
+import { InboxService } from '../inbox.service.js';
+import { ProviderAlarmsService } from '../provider-alarms.service.js';
 import { ProviderRegistry } from '../provider-registry.service.js';
 import { ProvidersService } from '../providers.service.js';
 
@@ -48,6 +51,8 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
     private readonly registry: ProviderRegistry,
     private readonly devices: DevicesService,
     private readonly ingestion: IngestionService,
+    private readonly alarms: ProviderAlarmsService,
+    private readonly inbox: InboxService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -114,7 +119,7 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
     const tls = this.tlsFromFiles(conn, cfg);
     const tlsHash = createHash('sha256').update(JSON.stringify(tls)).digest('hex');
     // Sem updatedAt: ele muda a cada sincronização (markSync), o que derrubava e refazia a conexão a cada minuto.
-    return JSON.stringify([cfg, conn.credentials?.mqttUsername, conn.credentials?.mqttPassword, tlsHash]);
+    return JSON.stringify([cfg, conn.credentials?.mqttUsername, conn.credentials?.mqttPassword, tlsHash, (conn.settings as { generic?: unknown }).generic]);
   }
 
   /** Lê o certificado do cliente da pasta MQTT_CERTS_DIR (troca de certificado reconecta sozinho). */
@@ -206,9 +211,11 @@ export class MqttIngestService implements OnApplicationBootstrap, OnApplicationS
       sub.lastTopic = topic;
       void runWithTenant(conn.tenantId, async () => {
         try {
-          const { devices, readings } = adapter.parseMqttMessage!(ctx, topic, payload);
+          const { devices, readings, alarms, warnings } = adapter.parseMqttMessage!(ctx, topic, payload);
+          this.inbox.record(conn.id, { source: 'mqtt', topic, payload: decodeMessage(payload), readings: readings.length, warnings: warnings ?? [] });
           await this.devices.upsertFromProvider(conn.id, devices);
           await this.ingestion.ingest(conn.id, readings);
+          if (alarms?.length) await this.alarms.ingest(conn.id, alarms);
         } catch (err) {
           this.logger.warn(`MQTT ${conn.name}: mensagem não processada (${topic}): ${err}`);
         }

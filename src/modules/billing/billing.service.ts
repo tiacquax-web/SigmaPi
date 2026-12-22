@@ -197,6 +197,24 @@ export class BillingService {
     return this.template(condominiumId);
   }
 
+  /** Formatos de arquivo com nome já montados nesta empresa, para usar em outro condomínio. */
+  async exportFormats() {
+    const all = await this.templates.find({ order: { condominiumId: 'ASC' } });
+    const company = { ...DEFAULT_TEMPLATE, ...defined(all.find((t) => !t.condominiumId)?.settings) } as BillingTemplateSettings;
+    const formats = new Map<string, Record<string, unknown>>();
+    for (const t of all) {
+      const full = { ...(t.condominiumId ? company : DEFAULT_TEMPLATE), ...defined(t.settings) } as BillingTemplateSettings;
+      const name = full.exportName.trim();
+      const settings = Object.fromEntries(Object.entries(full).filter(([k]) => k.startsWith('export')));
+      if (name && ![...formats.values()].some((f) => JSON.stringify(f) === JSON.stringify(settings))) {
+        let key = name;
+        for (let n = 2; formats.has(key); n++) key = `${name} (${n})`;
+        formats.set(key, settings);
+      }
+    }
+    return [...formats].map(([name, settings]) => ({ name, settings })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }
+
   /** Condomínio volta a usar o modelo da empresa. */
   async resetTemplate(condominiumId: string) {
     await this.condos.get(condominiumId);

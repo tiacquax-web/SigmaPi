@@ -7,7 +7,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { esc, kpis, layout, textVersion } from '../notifications/templates.js';
 import { Actor, BillingService } from './billing.service.js';
 import { baseName, BillingDoc, brl, chargedUnit, dayBr, fileSlug, fillText, measuredUnit, num, periodBr, refBr, SERVICE } from './documents/doc-model.js';
-import { exportFile } from './documents/export-file.js';
+import { exportFile, exportRows } from './documents/export-file.js';
 import { slipsPdf } from './documents/slip-pdf.js';
 import { billingSpreadsheet } from './documents/spreadsheet.js';
 import type { TemplateDto } from './dto/billing.dto.js';
@@ -82,6 +82,23 @@ export class BillingDocumentsService {
       return { name: `administradora-${baseName(d)}.${f.extension}`, contentType: f.contentType, content: f.content };
     } catch (e) {
       if (e instanceof RangeError) throw new BadRequestException(e.message);
+      throw e;
+    }
+  }
+
+  /** Prévia do arquivo da administradora: último fechamento do condomínio ou, sem nenhum, dados de exemplo. */
+  async previewExport(condominiumId: string, dto: TemplateDto) {
+    const [brand, condo, { resolved }, cycles] = await Promise.all([this.branding.forCondominium(condominiumId), this.condos.get(condominiumId), this.billing.template(condominiumId), this.billing.list(condominiumId)]);
+    const template = { ...resolved, ...Object.fromEntries(Object.entries(dto).filter(([, v]) => v !== undefined)) } as BillingDoc['template'];
+    const last = cycles.find((c) => c.status === 'fechado');
+    const d = last ? { ...(await this.load(last.id)), template } : { ...sampleDoc({ ...template, slipsPerPage: 3 }, brand, condo.name), template };
+    if (!last) d.condominium.externalCode = condo.externalCode;
+    try {
+      const rows = exportRows(d);
+      const show = (template.exportHeader && template.exportFormat !== 'fixo' ? 1 : 0) + (template.exportFormat === 'fixo' ? 0 : template.exportIntro.length) + 5;
+      return { sample: !last, reference: d.cycle.reference, total: d.lines.filter((l) => !l.unit.common).length, rows: rows.slice(0, show).map((r) => r.map((c) => (c === null ? '' : String(c)))), error: null };
+    } catch (e) {
+      if (e instanceof RangeError) return { sample: !last, reference: d.cycle.reference, total: 0, rows: [], error: e.message };
       throw e;
     }
   }

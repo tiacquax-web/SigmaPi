@@ -69,8 +69,9 @@ export class SyncService implements OnApplicationBootstrap {
     if (this.running.has(conn.id)) return empty;
     const adapter = this.registry.get(conn.providerCode);
     if (!adapter.capabilities.pull) return empty;
-    this.running.add(conn.id);
     const ctx = this.providers.buildContext(conn);
+    if (adapter.shouldPull && !adapter.shouldPull(ctx)) return empty;
+    this.running.add(conn.id);
     const interval = adapter.pollIntervalMinutes?.(ctx);
     try {
       let summary: SyncSummary;
