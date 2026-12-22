@@ -14,6 +14,13 @@ export function compact(v: number | null | undefined): string {
   return new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(v);
 }
 
+/** Tamanho em disco: 1,2 GB. */
+export function bytes(v: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = v < 1 ? 0 : Math.min(Math.floor(Math.log10(v) / 3), units.length - 1);
+  return `${num(v / 1000 ** i, i < 3 ? 0 : 1)} ${units[i]}`;
+}
+
 export function pct(v: number | null | undefined, digits = 0): string {
   return v === null || v === undefined ? '—' : `${num(v, digits)}%`;
 }

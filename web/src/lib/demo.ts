@@ -1028,6 +1028,28 @@ const leads = [
 on('GET', '/platform/orcamentos', () => leads);
 on('PATCH', '/platform/orcamentos/:id', (m, _q, b) => Object.assign(leads.find((x) => x.id === m[1]) ?? notFound(), b));
 
+const storage = {
+  databaseBytes: 412_000_000,
+  readingsBytes: 318_000_000,
+  hotBytes: 96_000_000,
+  compressedBytes: 222_000_000,
+  minRawDays: 60,
+  connections: connections.map((c, i) => {
+    const devs = devices.filter((d) => d.connectionId === c.id).length;
+    const oldest = Date.now() - (i ? 45 : 130) * 24 * H;
+    return {
+      id: c.id, name: c.name, tenant: 'SigmaPi', provider: c.name.split(' - ')[0], devices: devs, readings: devs * 144 * (i ? 45 : 130), readingsLastDay: devs * 144,
+      oldest: iso(oldest), enabled: i === 0, rawDays: 90, startsAt: iso(oldest + 90 * 24 * H), cleanedUntil: i ? null : iso(Date.now() - 90 * 24 * H),
+      lastRunAt: i ? null : iso(Date.now() - 9 * H), removedTotal: i ? 0 : devs * 120 * 40, lastError: null as string | null,
+    };
+  }),
+};
+on('GET', '/platform/storage', () => storage);
+on('PUT', '/platform/storage/connections/:id', (m, _q, b) => {
+  Object.assign(storage.connections.find((c) => c.id === m[1]) ?? notFound(), { enabled: b.enabled, rawDays: b.rawDays });
+  return { ok: true };
+});
+
 on('GET', '/admin/users', () => users);
 on('POST', '/admin/users', (_m, _q, b) => add(users, { id: uid(Date.now() % 1e9), name: b.name, email: b.email, role: b.role ?? 'viewer', active: true, condominiumIds: b.condominiumIds ?? null, lastLoginAt: null, createdAt: iso(Date.now()) }));
 on('PATCH', '/admin/users/:id', (m, _q, b) => {

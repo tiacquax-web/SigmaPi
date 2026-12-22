@@ -571,7 +571,20 @@ condomínios, medidores, integrações, chaves de API, webhooks e marca, e **os 
 - Várias réplicas da API podem rodar juntas: as tarefas agendadas (coleta e verificação de "sem dados")
   usam advisory lock do Postgres, então só uma instância executa cada rodada.
 - Leituras repetidas são ignoradas (chave `time + device + metric`), então reenvios dos provedores não duplicam dados.
+- A mesma leitura que chega por MQTT e por Batch com o horário um pouco diferente (mesmo valor, mesma hora, menos de
+  1 minuto) é gravada uma vez só (`src/modules/readings/dedupe.ts`; totalizador e bateria).
 - A falha de um provedor não afeta os outros; o erro fica em `lastError` da conexão.
+
+### Espaço e prazo das leituras
+
+- As leituras são compactadas com 3 dias (cerca de 18 vezes menores) e o resumo por hora (`readings_hourly`), com 7. Nada é apagado.
+- **Plataforma › Armazenamento** mostra o espaço usado e o prazo de cada integração. A limpeza nasce **desligada**; só a
+  administração da plataforma liga, com prazo mínimo de 60 dias (o padrão de consumo aprende com 56).
+- Ligada, roda às 4h30, depois da cópia de segurança das 3h. O que passou do prazo não some: na própria tabela `readings` fica
+  a última leitura de cada hora do totalizador (e a da hora exata), um nível a cada 15 minutos e uma bateria e um sinal por dia,
+  sem a mensagem original do provedor. Assim todas as consultas de consumo continuam iguais.
+- Nunca saem: leituras à mão e em campo, a primeira de cada dispositivo, as da hora de uma troca de medidor, o que chegou há
+  menos de 7 dias e as métricas que não estão em `KEEP_EVERY` (`src/modules/storage/thinning.ts`), como o estado dos relés.
 
 ## Próximos passos sugeridos
 

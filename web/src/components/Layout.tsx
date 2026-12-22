@@ -8,6 +8,7 @@ import {
   Inbox,
   Palette,
   BellRing,
+  Database,
   Cpu,
   FileBarChart,
   Gauge,
@@ -172,6 +173,7 @@ export function Layout() {
             items: [
               { to: '/plataforma/empresas', label: 'Empresas clientes', icon: <Briefcase size={17} /> },
               { to: '/plataforma/orcamentos', label: 'Pedidos de orçamento', icon: <Inbox size={17} /> },
+              { to: '/plataforma/armazenamento', label: 'Armazenamento', icon: <Database size={17} /> },
             ],
           },
         ]

@@ -1130,3 +1130,30 @@ export interface MailSettings {
   lastError: string | null;
   lastErrorAt: string | null;
 }
+
+export interface StorageConnection {
+  id: string;
+  name: string;
+  tenant: string;
+  provider: string;
+  devices: number;
+  readings: number;
+  readingsLastDay: number;
+  oldest: string | null;
+  enabled: boolean;
+  rawDays: number;
+  startsAt: string | null;
+  cleanedUntil: string | null;
+  lastRunAt: string | null;
+  removedTotal: number;
+  lastError: string | null;
+}
+
+export interface StorageOverview {
+  databaseBytes: number;
+  readingsBytes: number;
+  hotBytes: number | null;
+  compressedBytes: number | null;
+  minRawDays: number;
+  connections: StorageConnection[];
+}
