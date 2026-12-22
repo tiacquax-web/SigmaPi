@@ -81,3 +81,5 @@ jobs:
           curl -sf http://localhost:3000/api/platform/orcamentos -H "Authorization: Bearer $TOKEN" | grep -q 'Teste CI'
           # Isolamento entre empresas (row-level security), inclusive gravando leituras na hypertable.
           ./scripts/smoke-tenants.sh
+          # Troca de medidor no meio do ciclo: consumo, leituras e reaproveitamento do rádio.
+          node scripts/smoke-troca.mjs

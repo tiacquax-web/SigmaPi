@@ -7,6 +7,7 @@ import { cycleStart, startOfLocalDay, zonedMidnight } from '../../common/utils/z
 import { Condominium, resolveCondoSettings } from '../condominiums/entities/condominium.entity.js';
 import { Unit, unitLabel } from '../condominiums/entities/unit.entity.js';
 import { Meter } from '../meters/entities/meter.entity.js';
+import { loadSegments, seriesSql } from '../meters/meter-series.js';
 import { ConsumptionService } from '../reports/consumption.service.js';
 import { Reservoir } from '../reservoirs/entities/reservoir.entity.js';
 import { levelParams, levelPercentSql } from '../reservoirs/level-sql.js';
@@ -240,13 +241,13 @@ export class AnalysisService {
     if (!list.length) return empty;
     const ids = list.map((s) => s.deviceId);
     const ks = list.map((s) => s.k);
+    const segments = await loadSegments(this.db, ids, Metrics.VOLUME);
+    const source = seriesSql({ segments: '$7', metric: '$3', time: (c) => `${c} >= $4::timestamptz - interval '1 hour' AND ${c} < $6` });
     const cte = `
       WITH f AS (SELECT * FROM unnest($1::uuid[], $2::float8[]) AS f(device_id, k)),
       b AS (
         SELECT r.device_id, time_bucket('1 hour'::interval, r.time, $5) AS bucket, last(r.value, r.time) AS v
-          FROM readings r
-         WHERE r.device_id IN (SELECT id FROM devices) AND r.metric = $3 AND r.device_id = ANY($1::uuid[])
-           AND r.time >= $4::timestamptz - interval '1 hour' AND r.time < $6
+          FROM ${source} r
          GROUP BY 1, 2
       ), h AS (
         SELECT b.device_id, b.bucket, (b.bucket AT TIME ZONE $5) AS local,
@@ -257,7 +258,7 @@ export class AnalysisService {
       ), hh AS (
         SELECT * FROM h WHERE c IS NOT NULL AND gap = interval '1 hour' AND bucket >= $4::timestamptz
       )`;
-    const args = [ids, ks, Metrics.VOLUME, from, TZ, to];
+    const args = [ids, ks, Metrics.VOLUME, from, TZ, to, JSON.stringify(segments)];
     const [byHour, night, nightDevice] = await Promise.all([
       this.db.query(
         `${cte}, tot AS (SELECT bucket, min(local) AS local, sum(c) AS c FROM hh GROUP BY bucket)

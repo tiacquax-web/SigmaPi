@@ -148,6 +148,28 @@ export interface Meter {
   latest?: { time: string; value: number; unit: string } | null;
 }
 
+/** Troca do aparelho de um medidor (leituras do visor). */
+export interface MeterReplacement {
+  id: string;
+  meterId: string;
+  replacedAt: string;
+  oldCode: string;
+  newCode: string;
+  oldFinalReading: number | null;
+  newInitialReading: number;
+  reason: string | null;
+  createdBy: string | null;
+}
+
+/** Troca dentro do período de um relatório de consumo. */
+export interface MeterSwap {
+  data: string;
+  medidor_retirado: string;
+  leitura_retirada: number | null;
+  medidor_instalado: string;
+  leitura_instalacao: number;
+}
+
 export interface ReservoirState {
   levelPercent: number | null;
   volumeLiters: number | null;
@@ -466,6 +488,8 @@ export interface CondoConsumptionRow {
   participacao_pct: number | null;
   /** Medidor geral do condomínio: fora da soma e da participação das unidades. */
   medidor_geral: boolean;
+  /** Trocas de medidor no período; o consumo já soma os aparelhos. */
+  trocas?: MeterSwap[];
 }
 
 export interface CondoConsumption {
@@ -486,6 +510,7 @@ export interface UnitMeterPeriod {
   final: { time: string; value: number } | null;
   consumption: number | null;
   status: PeriodStatus;
+  replacements?: MeterSwap[];
   series: { time: string; consumption: number }[];
 }
 
