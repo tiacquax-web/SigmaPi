@@ -23,8 +23,8 @@ export class NotificationsController {
 
   /** Se o servidor de e-mail está configurado e quando sai o resumo diário. */
   @Get('notifications/status')
-  status() {
-    return { emailConfigured: this.svc.emailConfigured, digestCron: this.svc.digestCron };
+  async status() {
+    return { emailConfigured: await this.svc.emailReady(), digestCron: this.svc.digestCron };
   }
 
   @Post('notifications/test-email')

@@ -87,7 +87,7 @@ export class LeadsService {
   /** Avisa a equipe por e-mail (LEADS_EMAIL_TO, ou ADMIN_EMAIL). Sem SMTP, fica só no painel. */
   private async notify(lead: Lead) {
     const to = this.config.get<string>('leads.emailTo');
-    if (!to || !this.mailer.configured) return;
+    if (!to) return;
     const rows: [string, string | null][] = [
       ['Nome', lead.name],
       ['E-mail', lead.email],

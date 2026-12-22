@@ -102,6 +102,20 @@ export class PortalController {
     return this.portal.setGoal(id, dto.utility, dto.value, req.user);
   }
 
+  @Get(':id/contas')
+  bills(@Param('id', ParseUUIDPipe) id: string, @Req() req: Authed<PortalActor>) {
+    return this.portal.billList(id, req.user);
+  }
+
+  @Get(':id/contas/:billId/filipeta.pdf')
+  async slip(@Param('id', ParseUUIDPipe) id: string, @Param('billId', ParseUUIDPipe) billId: string, @Req() req: Authed<PortalActor>, @Res() res: Response) {
+    const f = await this.portal.slip(id, billId, req.user);
+    res.setHeader('Content-Type', f.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${f.name}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(f.content);
+  }
+
   @Get(':id/leituras')
   readings(@Param('id', ParseUUIDPipe) id: string, @Req() req: Authed<PortalActor>) {
     return this.portal.readings(id, req.user);

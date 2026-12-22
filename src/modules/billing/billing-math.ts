@@ -269,6 +269,27 @@ export function calculate(units: CalcUnit[], cfg: CalcConfig, bill: { total: num
   };
 }
 
+/** O que se sabe antes de a conta chegar: a regra atual e o preço e o rateio do último fechamento. */
+export interface EstimateBase {
+  cfg: CalcConfig;
+  tariff: TariffDefinition | null;
+  last: { averagePrice: number | null; differenceShared: number; unitsVolume: number; units: number } | null;
+}
+
+/**
+ * Valor aproximado de uma unidade para um consumo ainda não fechado. `consumption` é só o consumo;
+ * `total` soma a taxa e, quando dá para prever, a parte da unidade na diferença da conta.
+ */
+export function estimateCharge(volume: number, { cfg, tariff, last }: EstimateBase): { consumption: number; total: number } | null {
+  const v = roundVolume(volume * (cfg.conversionFactor > 0 ? cfg.conversionFactor : 1), cfg.rounding);
+  const base = cfg.modality === 'm3_medio' ? (last?.averagePrice != null ? reais(cents(v * last.averagePrice)) : null) : tariff ? tariffCharge(v, tariff).amount : null;
+  if (base === null) return null;
+  let share = 0;
+  if (last && cfg.differenceMode === 'igual' && last.units) share = last.differenceShared / last.units;
+  if (last && cfg.differenceMode === 'consumo' && last.unitsVolume > 0) share = (last.differenceShared * v) / last.unitsVolume;
+  return { consumption: base, total: reais(cents(base + (cfg.serviceFee || 0) + share)) };
+}
+
 // ------------------------------------------------------------ consumo do medidor no ciclo
 export type MeterSituation = 'ok' | 'parcial' | 'sem_leituras' | 'virada' | 'desatualizada' | 'compensando';
 /** Situações que travam o fechamento até alguém decidir o consumo. */

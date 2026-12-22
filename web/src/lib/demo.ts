@@ -906,7 +906,18 @@ on('DELETE', '/admin/webhooks/:id', (m) => void remove(webhooks, m[1]));
 
 
 on('GET', '/admin/notifications/status', () => ({ emailConfigured: true, digestCron: '0 7 * * *' }));
-on('POST', '/admin/notifications/test-email', () => ({ status: 'sent' }));
+on('POST', '/admin/notifications/test-email', () => ({ status: 'sent', detail: null }));
+const demoRecords = (status: string) => [
+  { type: 'MX', name: 'send', value: 'feedback-smtp.sa-east-1.amazonses.com', priority: 10, status },
+  { type: 'TXT', name: 'send', value: 'v=spf1 include:amazonses.com ~all', status },
+  { type: 'TXT', name: 'resend._domainkey', value: 'p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDexemplo', status },
+];
+const demoMail: any = { isPlatform: false, mode: 'platform', platform: { ready: true, address: 'avisos@sigmapi.com.br' }, domainAvailable: true, smtp: null, domain: null, lastError: null, lastErrorAt: null };
+on('GET', '/admin/mail', () => demoMail);
+on('PUT', '/admin/mail', (_m, _q, b) => Object.assign(demoMail, { mode: b.mode }, b.smtp && { smtp: { host: b.smtp.host, port: b.smtp.port, user: b.smtp.user, from: b.smtp.from, hasPassword: true } }));
+on('PUT', '/admin/mail/domain', (_m, _q, b) => Object.assign(demoMail, { domain: { from: b.from, name: b.from.split('@')[1], status: 'not_started', verified: false, records: demoRecords('not_started') } }));
+on('POST', '/admin/mail/domain/check', () => Object.assign(demoMail, { domain: { ...demoMail.domain, status: 'verified', verified: true, records: demoRecords('verified') } }));
+on('DELETE', '/admin/mail/domain', () => Object.assign(demoMail, { domain: null }));
 on('GET', '/admin/condominiums', () =>
   condos.map((c) => {
     const ids = condoDeviceIds(c.id);
@@ -974,7 +985,7 @@ const demoResolve = (c?: any) => {
   const own = !!(b.logoUrl || b.displayName);
   const name = b.displayName || (b.logoUrl ? c.name : t.branding.productName || t.name);
   const primaryColor = b.primaryColor || t.branding.primaryColor || '#257de0';
-  return { source: own ? 'condominium' : 'tenant', displayName: name, logoUrl: b.logoUrl || (b.displayName ? null : t.branding.logoUrl) || null, primaryColor, secondaryColor: b.secondaryColor || t.branding.secondaryColor || primaryColor, supportEmail: t.branding.supportEmail || t.profile?.email || null, supportPhone: t.profile?.phone || null, footerText: b.footerText || t.branding.footerText || null, emailFromName: b.emailFromName || name, emailFrom: null, showPoweredBy: false, company: demoOrg(t, t.profile, t.branding.logoUrl), condominium: c ? demoOrg(c, demoCondoProfile(c), b.logoUrl) : null };
+  return { source: own ? 'condominium' : 'tenant', displayName: name, logoUrl: b.logoUrl || (b.displayName ? null : t.branding.logoUrl) || null, primaryColor, secondaryColor: b.secondaryColor || t.branding.secondaryColor || primaryColor, supportEmail: t.branding.supportEmail || t.profile?.email || null, supportPhone: t.profile?.phone || null, footerText: b.footerText || t.branding.footerText || null, emailFromName: b.emailFromName || name, showPoweredBy: false, company: demoOrg(t, t.profile, t.branding.logoUrl), condominium: c ? demoOrg(c, demoCondoProfile(c), b.logoUrl) : null };
 };
 const demoCondoProfile = (c: any) => mergeBrand({ ...condoBrands[c.id]?.profile, document: c.document, address: c.address, city: c.city });
 const demoCondoBrand = (c: any) => ({ branding: condoBrands[c.id]?.branding ?? {}, profile: demoCondoProfile(c), resolved: demoResolve(c), inherited: demoResolve() });

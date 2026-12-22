@@ -57,7 +57,7 @@ export class ResidentsService {
     const now = new Date();
     return {
       defaultSince: cycleStart(now, APP_TIMEZONE, condo.billingDay ?? 1),
-      emailConfigured: this.notifications.emailConfigured,
+      emailConfigured: await this.notifications.emailReady(),
       units: units.map((u) => ({
         id: u.id,
         label: u.label,

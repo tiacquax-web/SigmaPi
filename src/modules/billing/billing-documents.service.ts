@@ -38,14 +38,14 @@ export class BillingDocumentsService {
     @InjectDataSource() private readonly db: DataSource,
   ) {}
 
-  private async load(cycleId: string, actor?: Actor): Promise<BillingDoc> {
+  private async load(cycleId: string, actor?: Actor, historySince?: Date): Promise<BillingDoc> {
     const cycle = await this.billing.cycle(cycleId, actor);
     const [brand, condo, lines, template, history] = await Promise.all([
       this.branding.forCondominium(cycle.condominiumId),
       this.condos.get(cycle.condominiumId),
       this.billing.sortedLines(cycleId),
       this.billing.template(cycle.condominiumId),
-      this.billing.unitHistory(cycle),
+      this.billing.unitHistory(cycle, historySince),
     ]);
     return { brand, condominium: { name: condo.name, externalCode: condo.externalCode }, cycle, lines, template: template.resolved, history };
   }
@@ -60,8 +60,8 @@ export class BillingDocumentsService {
     return { name: `filipetas-${baseName(d)}.pdf`, contentType: PDF, content: await slipsPdf(d, await this.branding.logoImage(d.brand)) };
   }
 
-  async slip(cycleId: string, lineId: string, actor?: Actor): Promise<FileOut> {
-    const d = await this.load(cycleId, actor);
+  async slip(cycleId: string, lineId: string, actor?: Actor, historySince?: Date): Promise<FileOut> {
+    const d = await this.load(cycleId, actor, historySince);
     const line = d.lines.find((l) => l.id === lineId && !l.unit.common);
     if (!line) throw new NotFoundException('Unidade não encontrada neste fechamento');
     return this.slipOf(d, line, await this.branding.logoImage(d.brand));
@@ -94,9 +94,9 @@ export class BillingDocumentsService {
   }
 
   // ------------------------------------------------------------ e-mail
-  private assertCanSend(cycle: BillingCycle) {
+  private async assertCanSend(cycle: BillingCycle) {
     if (cycle.status !== 'fechado') throw new ConflictException('Feche o ciclo antes de enviar');
-    if (!this.notifications.emailConfigured) throw new BadRequestException('O envio de e-mail ainda não está configurado no servidor (SMTP_URL)');
+    if (!(await this.notifications.emailReady())) throw new BadRequestException('O envio ainda não está configurado. Veja em Configuração › E-mail de envio');
   }
 
   /**
@@ -105,7 +105,7 @@ export class BillingDocumentsService {
    */
   async sendSlips(cycleId: string, opts: { lineIds?: string[]; resend?: boolean }, actor?: Actor) {
     const d = await this.load(cycleId);
-    this.assertCanSend(d.cycle);
+    await this.assertCanSend(d.cycle);
     if (this.sending.has(cycleId)) throw new ConflictException('Já há um envio em andamento para este fechamento');
     this.sending.add(cycleId);
     let started = false;
@@ -165,7 +165,7 @@ export class BillingDocumentsService {
   /** Planilha, filipetas e arquivo de importação para os responsáveis escolhidos (administradora, síndico). */
   async sendToManagers(cycleId: string, contactIds: string[], actor?: Actor) {
     const d = await this.load(cycleId);
-    this.assertCanSend(d.cycle);
+    await this.assertCanSend(d.cycle);
     const contacts = (await this.condos.listContacts(d.cycle.condominiumId)).filter((c) => contactIds.includes(c.id) && c.email);
     if (!contacts.length) throw new BadRequestException('Escolha pelo menos um responsável com e-mail');
     const logo = await this.branding.logoImage(d.brand);

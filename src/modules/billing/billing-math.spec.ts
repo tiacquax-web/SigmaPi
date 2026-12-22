@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CalcConfig, CalcUnit, calculate, meterCycle, splitCents, tariffCharge, TariffDefinition, validateTariff } from './billing-math.js';
+import { CalcConfig, CalcUnit, calculate, estimateCharge, meterCycle, splitCents, tariffCharge, TariffDefinition, validateTariff } from './billing-math.js';
 
 const cfg: CalcConfig = { modality: 'm3_medio', averageBase: 'conta', differenceMode: 'condominio', excessFrom: 10, shareCredit: false, rounding: 'exato', conversionFactor: 1, serviceFee: 0, serviceFeeLabel: '' };
 const u = (id: string, volume: number | null, extra: Partial<CalcUnit> = {}): CalcUnit => ({ id, volume, common: false, idealFraction: null, adjustment: 0, ...extra });
@@ -13,6 +13,21 @@ const sabesp: TariffDefinition = {
   ],
 };
 const sum = (r: ReturnType<typeof calculate>) => Math.round(r.units.reduce((n, x) => n + x.total, 0) * 100) / 100;
+
+describe('estimativa antes do fechamento', () => {
+  const last = { averagePrice: 10, differenceShared: 100, unitsVolume: 50, units: 4 };
+  it('usa o preço e o rateio do último fechamento, mais a taxa', () => {
+    expect(estimateCharge(5, { cfg: { ...cfg, serviceFee: 2 }, tariff: null, last })).toEqual({ consumption: 50, total: 52 });
+    expect(estimateCharge(5, { cfg: { ...cfg, differenceMode: 'igual' }, tariff: null, last })!.total).toBe(75);
+    expect(estimateCharge(5, { cfg: { ...cfg, differenceMode: 'consumo' }, tariff: null, last })!.total).toBe(60);
+  });
+  it('com tabela de tarifas não depende de fechamento anterior', () => {
+    expect(estimateCharge(12, { cfg: { ...cfg, modality: 'concessionaria' }, tariff: sabesp, last: null })!.total).toBe(100.72);
+  });
+  it('sem preço conhecido não inventa valor', () => {
+    expect(estimateCharge(5, { cfg, tariff: null, last: null })).toBeNull();
+  });
+});
 
 describe('diferença pelo excedente', () => {
   const minimum: TariffDefinition = { mode: 'progressiva', tiers: [{ upTo: 10, price: 80, fixed: true }, { upTo: null, price: 0 }] };

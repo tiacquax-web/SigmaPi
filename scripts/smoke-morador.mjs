@@ -140,6 +140,34 @@ assert.deepEqual((await call(bia.auth, 'GET', `/morador/${biaStay.id}/leituras`)
 for (const path of ['resumo', 'ciclo', 'historico', 'leituras']) await call(bia.auth, 'GET', `/morador/${stay.id}/${path}`, undefined, 404);
 await call(admin, 'POST', `/admin/residents/${stay.id}/end`, { lastDay: day(0) }, 400);
 
+// ---- contas: cada morador vê só as dos ciclos que fecharam com ele na unidade
+const billing = `/admin/condominiums/${condo.id}/billing`;
+await call(admin, 'PUT', `${billing}/config/water`, { settings: { modality: 'm3_medio', averageBase: 'conta', serviceFee: 3 } });
+const closeCycle = async (reference, from, to) => {
+  const c = await call(admin, 'POST', `${billing}/cycles`, { utility: 'water', reference, from: new Date(midnight(from)).toISOString(), to: new Date(midnight(to)).toISOString(), bill: { total: (from - to) * 15, volume: (from - to) * 1.5 } });
+  const open = await call(ana.auth, 'GET', `/morador/${stay.id}/contas`);
+  assert(!open.some((b) => b.reference === reference), 'fechamento em aberto não aparece');
+  await call(admin, 'POST', `/admin/billing/cycles/${c.id}/close`, { expectedTotal: c.totals.charged });
+  return c.lines;
+};
+const ref = (n) => `20${20 + n}-01`;
+const first = await closeCycle(ref(1), 90, 60);
+await closeCycle(ref(2), 60, 30);
+const third = await closeCycle(ref(3), 30, 3);
+const anaBills = await call(ana.auth, 'GET', `/morador/${stay.id}/contas`);
+const biaBills = await call(bia.auth, 'GET', `/morador/${biaStay.id}/contas`);
+assert.deepEqual([anaBills.map((b) => b.reference), biaBills.map((b) => b.reference)], [[ref(2), ref(1)], [ref(3)]]);
+near(anaBills[1].total, 15 * 10 + 3, 'total da conta', 0.01);
+const slip = (auth, s, b, status) => call(auth, 'GET', `/morador/${s}/contas/${b}/filipeta.pdf`, undefined, status);
+assert(String(await slip(ana.auth, stay.id, anaBills[0].id)).startsWith('%PDF-'));
+const own = (lines, unit) => lines.find((l) => l.unitId === unit.id).id;
+await slip(ana.auth, stay.id, own(third, u1), 404);
+await slip(bia.auth, biaStay.id, own(first, u1), 404);
+await slip(ana.auth, stay.id, own(first, u2), 404);
+const priced = await water(bia.auth, biaStay.id);
+near(priced.cost.current, priced.consumption * 10, 'custo pelo último preço do m³', 0.01);
+near(priced.cost.forecast, priced.forecast.volume * 10 + 3, 'previsão da conta com a taxa', 0.01);
+
 // ---- síndico que também mora no prédio: a mesma conta, sem ver o painel de outros
 await call(admin, 'POST', '/admin/users', { name: 'Caio', email: mail('caio'), password: PASS, role: 'operator', condominiumIds: [condo.id] });
 const caioInvite = await call(admin, 'POST', `/admin/residents/units/${u2.id}/invite`, { email: mail('caio'), since: day(50) });

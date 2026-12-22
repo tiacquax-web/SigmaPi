@@ -4,13 +4,16 @@ import { DataSource, IsNull, Not, Repository } from 'typeorm';
 import { APP_TIMEZONE } from '../../common/utils/timezone.js';
 import { BrandingService } from '../branding/branding.service.js';
 import { CondominiumsService } from '../condominiums/condominiums.service.js';
+import { type BreakdownItem, estimateCharge } from '../billing/billing-math.js';
+import { BillingDocumentsService } from '../billing/billing-documents.service.js';
+import { BillingService } from '../billing/billing.service.js';
 import type { Condominium } from '../condominiums/entities/condominium.entity.js';
 import { SelfReadingService } from '../field/self-reading.service.js';
 import type { Meter } from '../meters/entities/meter.entity.js';
 import { friendly } from '../mobile/push-rules.js';
 import { RESIDENT_ALERT_SQL } from './resident-alerts.js';
 import { ConsumptionService } from '../reports/consumption.service.js';
-import { clip, cycleAt, forecast, goalStatus, Range } from './resident-math.js';
+import { clip, cycleAt, forecast, goalStatus, ownsCycle, Range } from './resident-math.js';
 import { RESIDENT_UTILITIES, ResidentUtility, UnitResident } from './unit-resident.entity.js';
 
 const DAY = 86_400_000;
@@ -21,6 +24,22 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export interface PortalActor {
   id: string | null;
+}
+
+interface BillRow {
+  id: string;
+  cycleId: string;
+  utility: ResidentUtility;
+  reference: string;
+  from: Date;
+  to: Date;
+  dueDate: string | null;
+  consumption: number | null;
+  unit: string;
+  total: number;
+  breakdown: BreakdownItem[];
+  /** Parte do consumo veio da média ou foi informada, sem leitura. */
+  estimated: boolean;
 }
 
 interface Stay {
@@ -43,6 +62,8 @@ export class PortalService {
     private readonly consumption: ConsumptionService,
     private readonly branding: BrandingService,
     private readonly selfReading: SelfReadingService,
+    private readonly billing: BillingService,
+    private readonly billingDocs: BillingDocumentsService,
   ) {}
 
   async stays(actor: PortalActor) {
@@ -96,7 +117,7 @@ export class PortalService {
     const range = clip(cycle, s.row, now);
     return Promise.all(
       [...s.meters].map(async ([utility, meters]) => {
-        const cur = await this.volume(meters, range);
+        const [cur, cost] = await Promise.all([this.volume(meters, range), this.pricing(s, utility)]);
         const past: { consumption: number; days: number; partial: boolean }[] = [];
         for (let i = 1; i <= AVERAGE_CYCLES; i++) {
           const full = cycleAt(ref, APP_TIMEZONE, billingDay, i);
@@ -122,7 +143,7 @@ export class PortalService {
           previous: past[0] && !past[0].partial ? past[0].consumption : null,
           dailyAverage: dailyAverage === null ? null : r3(dailyAverage),
           forecast: expected,
-          cost: { current: this.cost(s, utility, consumption), forecast: this.cost(s, utility, expected?.volume ?? null) },
+          cost: { current: cost(consumption)?.consumption ?? null, forecast: cost(expected?.volume ?? null)?.total ?? null },
           goal: goal === null ? null : { value: goal, status: goalStatus(goal, consumption, expected) },
           meters: meters.map((m) => {
             const p = cur?.per[meters.indexOf(m)];
@@ -133,10 +154,19 @@ export class PortalService {
     );
   }
 
-  /** Estimativa pela tarifa cadastrada nos ajustes do condomínio. Sem tarifa, sem valor. */
-  private cost(s: Stay, utility: ResidentUtility, volume: number | null): number | null {
+  /**
+   * Quanto custa um consumo ainda não fechado: pela regra da cobrança individual ou, sem ela, pela tarifa
+   * dos ajustes do condomínio. Sem nenhuma das duas, sem valor.
+   */
+  private async pricing(s: Stay, utility: ResidentUtility): Promise<(volume: number | null) => { consumption: number; total: number } | null> {
+    const base = await this.billing.estimateBase(s.condo.id, utility);
     const tariff = { water: s.condo.settings?.waterTariff, gas: s.condo.settings?.gasTariff, energy: s.condo.settings?.energyTariff }[utility];
-    return volume === null || !tariff ? null : r2(volume * tariff);
+    return (volume) => {
+      if (volume === null) return null;
+      const billed = base && estimateCharge(volume, base);
+      if (billed) return billed;
+      return tariff ? { consumption: r2(volume * tariff), total: r2(volume * tariff) } : null;
+    };
   }
 
   async summary(id: string, actor: PortalActor) {
@@ -189,7 +219,6 @@ export class PortalService {
             utility,
             unit: meters[0].unit,
             consumption: v?.lastReading ? v.consumption : null,
-            cost: this.cost(s, utility, v?.lastReading ? v.consumption : null),
             days: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([time, value]) => ({ time, value: r3(value) })),
             swaps: (v?.per ?? []).flatMap((p) => p.replacements),
           };
@@ -231,6 +260,34 @@ export class PortalService {
       value === null ? [id, utility] : [id, utility, value],
     );
     return { utility, value };
+  }
+
+  /** Contas fechadas da unidade, só dos ciclos que terminaram com a pessoa morando nela. */
+  private bills(s: Stay, lineId: string | null = null): Promise<BillRow[]> {
+    return this.db
+      .query(
+        `SELECT l.id, c.id AS "cycleId", c.utility, c.reference, c.period_from AS "from", c.period_to AS "to", c.due_date::text AS "dueDate",
+                l.consumption::float8 AS consumption, coalesce(c.snapshot->>'measuredUnit', 'm³') AS unit, l.total::float8 AS total, l.amounts->'breakdown' AS breakdown,
+                EXISTS (SELECT 1 FROM jsonb_array_elements(l.meters) x WHERE x->>'source' <> 'leitura') AS estimated
+           FROM billing_lines l JOIN billing_cycles c ON c.id = l.cycle_id
+          WHERE l.unit_id = $1 AND c.condominium_id = $2 AND c.status = 'fechado' AND NOT coalesce((l.unit->>'common')::boolean, false)
+            AND ($3::uuid IS NULL OR l.id = $3) AND c.period_to > $4
+          ORDER BY c.period_to DESC, c.utility LIMIT 60`,
+        [s.unit.id, s.unit.condominiumId, lineId, s.row.startsAt],
+      )
+      .then((rows: BillRow[]) => rows.filter((r) => ownsCycle(r, s.row)));
+  }
+
+  async billList(id: string, actor: PortalActor) {
+    return (await this.bills(await this.stay(id, actor))).map(({ cycleId: _c, ...b }) => b);
+  }
+
+  /** Filipeta em PDF. O gráfico dela não traz ciclos de quem morou antes. */
+  async slip(id: string, lineId: string, actor: PortalActor) {
+    const s = await this.stay(id, actor);
+    const [bill] = await this.bills(s, lineId);
+    if (!bill) throw new NotFoundException('Conta não encontrada');
+    return this.billingDocs.slip(bill.cycleId, bill.id, undefined, s.row.startsAt);
   }
 
   /** Leituras feitas no visor (leiturista ou o próprio morador) enquanto a pessoa morava na unidade. */

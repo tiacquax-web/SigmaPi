@@ -17,8 +17,6 @@ export interface TenantBranding {
   footerText?: string;
   /** Nome do remetente dos e-mails. */
   emailFromName?: string;
-  /** Endereço do remetente (precisa ser aceito pelo servidor SMTP). */
-  emailFrom?: string;
   /** Contato de suporte mostrado no painel e nos e-mails. */
   supportEmail?: string;
   /** Mostrar "powered by SigmaPi" no painel e nos e-mails. Padrão: não (só a marca da empresa). */
