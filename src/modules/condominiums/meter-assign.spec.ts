@@ -4,7 +4,7 @@ import { splitUnit } from './unit-label.js';
 
 describe('associação de medidores em lote', () => {
   it('compara nomes de condomínio sem acento e caixa', () => {
-    expect(norm('  East Side  Méier ')).toBe(norm('east side meier'));
+    expect(norm('  Jardim  Café ')).toBe(norm('jardim cafe'));
   });
 
   it('monta a unidade a partir de bloco e unidade da planilha', () => {

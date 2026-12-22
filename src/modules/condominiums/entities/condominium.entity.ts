@@ -52,7 +52,7 @@ export class Condominium {
   settings: CondoSettings;
 
   /**
-   * Tipo fixo dos medidores do condomínio (ex.: 'gas' no East Side Méier). Preenchido, todo medidor
+   * Tipo fixo dos medidores do condomínio (ex.: 'gas' no Jardim Café). Preenchido, todo medidor
    * ligado a uma unidade daqui fica com esse tipo (gatilho no banco); nulo = cada medidor tem o seu.
    */
   @Column({ name: 'meter_utility', type: 'varchar', length: 20, nullable: true })

@@ -45,7 +45,7 @@ describe('parseGroupLinkMqtt', () => {
   it('o adaptador reconhece o formato da GroupLink', () => {
     const adapter = new GroupLinkAdapter();
     const ctx = { connection: {} as never, credentials: {}, settings: {} };
-    const r = adapter.parseMqttMessage(ctx, 'message/v2/hrm', Buffer.from(JSON.stringify(message)));
+    const r = adapter.parseMqttMessage(ctx, 'message/v2/suaconta', Buffer.from(JSON.stringify(message)));
     expect(r.readings.map((x) => x.externalDeviceId)).toEqual(['128433', '128433:2']);
   });
 });

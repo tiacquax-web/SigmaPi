@@ -13,6 +13,9 @@ export const PLATFORM_ONLY_KEY = 'sigmapi:platform-only';
 /** Rota exclusiva da equipe da plataforma (gestão das empresas clientes). */
 export const PlatformOnly = () => SetMetadata(PLATFORM_ONLY_KEY, true);
 
+/** Nome com que a equipe da plataforma aparece dentro de uma empresa cliente. */
+export const SUPPORT_NAME = 'Suporte';
+
 /** Cabeçalho com que a equipe da plataforma entra numa empresa cliente (id ou identificador). */
 export const TENANT_HEADER = 'x-tenant';
 
@@ -47,7 +50,7 @@ export class AdminKeyGuard implements CanActivate {
       }
       const platform = await this.tenants.platformTenant();
       const tenant = (await this.actingTenant(req)) ?? platform;
-      req.user = { id: null, name: 'admin-key', role: UserRole.ADMIN, tenantId: tenant.id, homeTenantId: platform.id, isPlatformAdmin: true };
+      req.user = { id: null, name: tenant.id !== platform.id ? SUPPORT_NAME : 'admin-key', role: UserRole.ADMIN, tenantId: tenant.id, homeTenantId: platform.id, isPlatformAdmin: true };
       setRequestTenant(tenant.id);
       return true;
     }
@@ -64,7 +67,10 @@ export class AdminKeyGuard implements CanActivate {
     // A equipe da plataforma pode entrar numa empresa cliente para dar suporte.
     const acting = isPlatformAdmin ? await this.actingTenant(req) : null;
     const tenant = acting ?? home;
-    req.user = { ...user, tenantId: tenant.id, homeTenantId: home.id, isPlatformAdmin };
+    // Dentro de uma empresa cliente a equipe da plataforma aparece como "Suporte": o nome fica gravado
+    // em alertas, trocas e leituras que a empresa vê.
+    const support = tenant.id !== home.id;
+    req.user = { ...user, ...(support ? { name: SUPPORT_NAME } : {}), tenantId: tenant.id, homeTenantId: home.id, isPlatformAdmin };
     setRequestTenant(tenant.id);
 
     if (platformOnly && !isPlatformAdmin) throw new ForbiddenException('Área exclusiva da administração da plataforma');
