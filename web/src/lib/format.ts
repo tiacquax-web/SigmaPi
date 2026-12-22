@@ -228,6 +228,8 @@ export const fieldIssueLabel: Record<string, string> = {
   no_change: 'Sem consumo desde a última leitura',
   no_photo: 'Sem foto',
   no_device: 'Feita antes da troca do medidor',
+  ai_mismatch: 'Foto mostra outro número',
+  ai_unreadable: 'IA não conseguiu ler a foto',
 };
 
 /** m3 → m³. */

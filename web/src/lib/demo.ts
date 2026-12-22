@@ -990,7 +990,7 @@ on('PATCH', '/admin/users/:id', (m, _q, b) => {
 on('DELETE', '/admin/users/:id', (m) => void remove(users, m[1]));
 
 // ---- leitura em campo
-const fieldSettings = { requirePhoto: true, saveLocation: false };
+const fieldSettings = { requirePhoto: true, saveLocation: false, aiReading: true, ai: { limit: 500, used: 37 } };
 /** Visor desenhado: a demonstração não usa foto de ninguém. */
 const demoVisor = (text: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#5b6672"/><circle cx="200" cy="200" r="160" fill="#e9ecef" stroke="#2b3440" stroke-width="16"/><rect x="85" y="150" width="230" height="60" rx="6" fill="#15191f"/><text x="200" y="195" font-family="monospace" font-size="42" fill="#fff" text-anchor="middle" letter-spacing="4">${text}</text><text x="200" y="260" font-family="sans-serif" font-size="26" fill="#2b3440" text-anchor="middle">m³</text></svg>`)}`;
@@ -1001,7 +1001,7 @@ const fieldList: any[] = unitsDemo.slice(0, 4).flatMap((u, i) => {
   const prev = Math.round(fieldPrevious(m) * 1000) / 1000;
   const value = [prev - 3.2, prev + 9.418, prev + 942, prev + 11.07][i];
   const review = i === 0 || i === 2;
-  return [{ id: `campo-${i}`, meterId: m.id, unitId: u.id, condominiumId: u.condominiumId, source: 'reader', value: Math.round(value * 1000) / 1000, originalValue: null, readAt: iso(Date.now() - (i + 1) * H), receivedAt: iso(Date.now() - i * H), previousValue: prev, previousAt: iso(Date.now() - 30 * 24 * H), telemetryValue: null, occurrence: null, note: null, issues: i === 0 ? ['lower'] : i === 2 ? ['too_high'] : [], status: review ? 'review' : 'accepted', applied: !review, hasPhoto: true, readerName: 'Leiturista Exemplo', latitude: null, longitude: null, reviewedBy: null, reviewedAt: null, reviewNote: null }];
+  return [{ id: `campo-${i}`, meterId: m.id, unitId: u.id, condominiumId: u.condominiumId, source: 'reader', value: Math.round(value * 1000) / 1000, originalValue: null, readAt: iso(Date.now() - (i + 1) * H), receivedAt: iso(Date.now() - i * H), previousValue: prev, previousAt: iso(Date.now() - 30 * 24 * H), telemetryValue: null, occurrence: null, note: null, issues: i === 0 ? ['lower'] : i === 2 ? ['too_high', 'ai_mismatch'] : [], aiStatus: 'done', ai: { value: Math.round((i === 2 ? prev + 9.42 : value) * 1000) / 1000, confidence: 'high', reason: null }, status: review ? 'review' : 'accepted', applied: !review, hasPhoto: true, readerName: 'Leiturista Exemplo', latitude: null, longitude: null, reviewedBy: null, reviewedAt: null, reviewNote: null }];
 });
 const fieldCurrent = (meterId: string) => fieldList.filter((f) => f.meterId === meterId && f.status !== 'rejected').sort((a, b) => b.readAt.localeCompare(a.readAt))[0] ?? null;
 const fieldMeters = (condoId: string) => unitsDemo.filter((u) => u.condominiumId === condoId).flatMap((u) => metersOfUnit(u).map((m) => ({ m, u })));
@@ -1027,7 +1027,7 @@ on('POST', '/admin/field/readings', (_m, _q, b) => {
   const u = unitsDemo.find((y) => y.id === x.unitId)!;
   const prev = Math.round(fieldPrevious(x) * 1000) / 1000;
   const issues = b.value === undefined ? [] : b.value < prev ? ['lower'] : b.value - prev > 60 ? ['too_high'] : [];
-  return add(fieldList, { ...b, unitId: u.id, condominiumId: u.condominiumId, source: 'reader', value: b.value ?? null, originalValue: null, receivedAt: iso(Date.now()), previousValue: prev, previousAt: iso(Date.now() - 30 * 24 * H), telemetryValue: null, occurrence: b.occurrence ?? null, note: b.note ?? null, issues, status: issues.length || b.occurrence ? 'review' : 'accepted', applied: !issues.length, hasPhoto: !!b.photo, readerName: 'Ana Souza', latitude: null, longitude: null, reviewedBy: null, reviewedAt: null, reviewNote: null });
+  return add(fieldList, { ...b, unitId: u.id, condominiumId: u.condominiumId, source: 'reader', value: b.value ?? null, originalValue: null, receivedAt: iso(Date.now()), previousValue: prev, previousAt: iso(Date.now() - 30 * 24 * H), telemetryValue: null, occurrence: b.occurrence ?? null, note: b.note ?? null, issues, status: issues.length || b.occurrence ? 'review' : 'accepted', applied: !issues.length, hasPhoto: !!b.photo, readerName: 'Ana Souza', latitude: null, longitude: null, reviewedBy: null, reviewedAt: null, reviewNote: null, aiStatus: null, ai: null });
 });
 on('GET', '/admin/field/readings', (_m, q) => {
   const all = fieldList.filter((f) => (!q.get('status') || f.status === q.get('status')) && (!q.get('condominiumId') || f.condominiumId === q.get('condominiumId')));
@@ -1040,7 +1040,7 @@ on('GET', '/admin/field/readings', (_m, q) => {
 });
 on('GET', '/admin/field/readings/:id/photo', (m) => {
   const f = fieldList.find((x) => x.id === m[1]) ?? notFound();
-  return f.photo ?? demoVisor(f.value.toFixed(3).replace('.', ',').padStart(9, '0'));
+  return f.photo ?? demoVisor((f.ai?.value ?? f.value).toFixed(3).replace('.', ',').padStart(9, '0'));
 });
 on('POST', '/admin/field/readings/:id/review', (m, _q, b) => {
   const f = fieldList.find((x) => x.id === m[1]) ?? notFound();

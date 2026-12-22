@@ -8,7 +8,10 @@ import { cycleStart } from '../../common/utils/zoned.js';
 import { Actor, CondominiumsService } from '../condominiums/condominiums.service.js';
 import { Meter } from '../meters/entities/meter.entity.js';
 import { buildSegments, loadReplacements, loadSegments, segmentAt, type SeriesSegment, totalizerMetric } from '../meters/meter-series.js';
+import { TenantsService } from '../tenants/tenants.service.js';
 import { FIELD_PROVIDER } from '../providers/entities/provider-connection.entity.js';
+import { compareAi } from './ai-compare.js';
+import { AiReaderService, type AiResult } from './ai-reader.service.js';
 import { checkReading, CheckPoint } from './check-reading.js';
 import { CreateFieldReadingDto, FieldQueryDto, FieldSettingsDto, ReviewFieldReadingDto } from './dto/field.dto.js';
 import { FieldReading, FieldSource } from './entities/field-reading.entity.js';
@@ -19,8 +22,10 @@ export type FieldActor = Actor & { id?: string | null; name?: string };
 export interface FieldSettings {
   requirePhoto: boolean;
   saveLocation: boolean;
+  /** Conferir a foto com IA. Depende também da cota liberada pela plataforma. */
+  aiReading: boolean;
 }
-const DEFAULTS: FieldSettings = { requirePhoto: true, saveLocation: false };
+const DEFAULTS: FieldSettings = { requirePhoto: true, saveLocation: false, aiReading: false };
 
 interface MeterContext {
   /** Trecho do medidor instalado naquele instante. Nulo: bem no momento de uma troca. */
@@ -43,6 +48,8 @@ export class FieldService {
     @InjectDataSource() private readonly db: DataSource,
     private readonly condos: CondominiumsService,
     private readonly branding: BrandingService,
+    private readonly tenants: TenantsService,
+    private readonly aiReader: AiReaderService,
   ) {}
 
   // ------------------------------------------------------------ ajustes da empresa
@@ -55,6 +62,22 @@ export class FieldService {
     const patch = Object.fromEntries(Object.entries(dto).filter(([, v]) => v !== undefined && v !== null));
     await this.db.query(`UPDATE tenants SET field_settings = field_settings || $2::jsonb WHERE id = $1`, [currentTenantId(), JSON.stringify(patch)]);
     return this.settings();
+  }
+
+  /** Cota de fotos por IA no mês. `limit` zero: a plataforma não liberou (ou não há chave no servidor). */
+  async aiQuota(): Promise<{ limit: number; used: number }> {
+    const limit = this.aiReader.available ? ((await this.tenants.current()).limits?.aiPhotosPerMonth ?? 0) : 0;
+    const [{ used }] = await this.db.query(
+      `SELECT count(*)::int AS used FROM field_readings WHERE ai_status IS NOT NULL AND received_at >= date_trunc('month', now() AT TIME ZONE $1) AT TIME ZONE $1`,
+      [APP_TIMEZONE],
+    );
+    return { limit, used };
+  }
+
+  private async wantsAi(settings: FieldSettings): Promise<boolean> {
+    if (!settings.aiReading) return false;
+    const q = await this.aiQuota();
+    return q.used < q.limit;
   }
 
   // ------------------------------------------------------------ celular do leiturista
@@ -178,6 +201,8 @@ export class FieldService {
       review = true;
     }
 
+    const useAi = !!photo && dto.value !== undefined && (await this.wantsAi(settings));
+
     return this.db.transaction(async (m) => {
       const reading = m.create(FieldReading, {
         id: dto.id,
@@ -201,6 +226,8 @@ export class FieldService {
         readerName: actor.name ?? null,
         latitude: settings.saveLocation ? (dto.latitude ?? null) : null,
         longitude: settings.saveLocation ? (dto.longitude ?? null) : null,
+        aiStatus: useAi ? 'pending' : null,
+        ai: null,
       });
       if (reading.status === 'accepted') reading.appliedDeviceId = await this.apply(m, reading, meter);
       await m.insert(FieldReading, reading);
@@ -208,6 +235,28 @@ export class FieldService {
         await m.query(`INSERT INTO field_photos (reading_id, content_type, bytes) VALUES ($1, $2, $3)`, [reading.id, photo.contentType, photo.bytes]);
       }
       return reading;
+    });
+  }
+
+  /** Guarda o que a IA leu. Se não bate com o digitado, a leitura sai do consumo e vai para conferência. */
+  async applyAi(id: string, ai: AiResult) {
+    await this.db.transaction(async (m) => {
+      const f = await m.findOne(FieldReading, { where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!f) return;
+      f.ai = ai;
+      f.aiStatus = 'done';
+      // Se alguém já conferiu, a decisão da pessoa vale.
+      if (!f.reviewedAt && f.value !== null) {
+        const verdict = compareAi(f.value, ai);
+        if (verdict !== 'match') {
+          f.issues = [...f.issues, verdict];
+          if (f.status === 'accepted') {
+            await this.unapply(m, f);
+            f.status = 'review';
+          }
+        }
+      }
+      await m.save(f);
     });
   }
 
@@ -226,6 +275,7 @@ export class FieldService {
                 f.occurrence, f.note, f.issues, f.status, f.applied_device_id IS NOT NULL AS applied, f.has_photo AS "hasPhoto",
                 f.reader_name AS "readerName", f.latitude, f.longitude,
                 f.reviewed_by AS "reviewedBy", f.reviewed_at AS "reviewedAt", f.review_note AS "reviewNote",
+                f.ai_status AS "aiStatus", f.ai,
                 m.code AS "meterCode", m.utility, m.unit, c.name AS "condominiumName",
                 CASE WHEN u.id IS NULL THEN NULL WHEN u.block = '' THEN u.number ELSE u.block || ' · ' || u.number END AS "unitLabel"
            FROM field_readings f
