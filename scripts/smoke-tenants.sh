@@ -28,4 +28,19 @@ curl -sf "$API/admin/condominiums" -H "$AUTH" -H 'content-type: application/json
 LIMIT=$(curl -s -o /dev/null -w '%{http_code}' "$API/admin/condominiums" -H "$AUTH" -H 'content-type: application/json' -d '{"name":"Cond 2"}')
 
 echo "empresa: $MINE dispositivo(s), $READINGS leitura(s); plataforma vê $PLATFORM_SEES; acesso direto da plataforma: HTTP $OTHER; 2º condomínio: HTTP $LIMIT"
-[ "$MINE" = 1 ] && [ "$READINGS" -ge 1 ] && [ "$PLATFORM_SEES" = 0 ] && [ "$OTHER" = 404 ] && [ "$LIMIT" = 403 ]
+[ "$MINE" = 1 ] && [ "$READINGS" -ge 1 ] && [ "$PLATFORM_SEES" = 0 ] && [ "$OTHER" = 404 ] && [ "$LIMIT" = 403 ] || exit 1
+
+# Marca: condomínio sem marca usa a da empresa; com logo próprio usa o dele; outra empresa não acessa.
+CONDO=$(curl -sf "$API/admin/condominiums" -H "$AUTH" | json '[0].id')
+B="$API/admin/condominiums/$CONDO/branding"
+curl -sf -X PATCH "$API/admin/tenant" -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"branding":{"productName":"Marca Smoke","primaryColor":"#0f9d58"},"profile":{"document":"11.111.111/0001-11","phone":"1140000000"}}' >/dev/null
+HERDA=$(curl -sf "$B" -H "$AUTH" | json '.resolved.displayName')
+# Logo de ~130 KB: também confere o limite do corpo da requisição.
+node -e 'const b=Buffer.alloc(130000);Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ","base64").copy(b);console.log(JSON.stringify({branding:{logoUrl:"data:image/png;base64,"+b.toString("base64")},profile:{document:"22",city:"Santos",state:"SP"}}))' >/tmp/smoke-marca.json
+PROPRIA=$(curl -sf -X PATCH "$B" -H "$AUTH" -H 'content-type: application/json' -d @/tmp/smoke-marca.json | json '.resolved.displayName')
+CIDADE=$(curl -sf "$API/admin/condominiums/$CONDO" -H "$AUTH" | json .city)
+SEM_LOGO_NA_LISTA=$(curl -sf "$API/admin/condominiums" -H "$AUTH" | json '[0].branding===undefined')
+FORA=$(curl -s -o /dev/null -w '%{http_code}' "$B" -H "x-admin-key: $KEY")
+echo "marca: herda '$HERDA', própria '$PROPRIA', cidade $CIDADE, outra empresa: HTTP $FORA"
+[ "$HERDA" = "Marca Smoke" ] && [ "$PROPRIA" = "Cond 1" ] && [ "$CIDADE" = Santos ] && [ "$SEM_LOGO_NA_LISTA" = true ] && [ "$FORA" = 404 ] || exit 1
