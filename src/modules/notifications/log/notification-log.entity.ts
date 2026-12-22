@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
-/** Histórico de avisos enviados (e-mail e webhooks), para conferir quem recebeu o quê. */
+/** Histórico de avisos enviados (e-mail, webhooks e aparelhos), para conferir quem recebeu o quê. */
 @Entity('notification_log')
 @Index(['condominiumId', 'createdAt'])
 export class NotificationLog {
@@ -8,7 +8,7 @@ export class NotificationLog {
   id: string;
 
   @Column({ type: 'varchar', length: 20 })
-  channel: 'email' | 'webhook';
+  channel: 'email' | 'webhook' | 'push';
 
   /** Tipo do evento: alert.opened, condominium.digest, insight.leak_suspected... */
   @Column({ length: 60 })

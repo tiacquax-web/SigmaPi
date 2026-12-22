@@ -9,6 +9,8 @@ export class TenantBrandingDto {
   @ApiPropertyOptional() @filled @IsString() @MaxLength(80) productName?: string;
 
   @LogoField() logoUrl?: string;
+  /** Ícone quadrado do aplicativo no celular (padrão: o logo). */
+  @LogoField() iconUrl?: string;
   @ColorField() primaryColor?: string;
   @ColorField() secondaryColor?: string;
   @ApiPropertyOptional({ description: 'Rodapé dos documentos e e-mails' }) @filled @IsString() @MaxLength(300) footerText?: string;

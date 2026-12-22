@@ -55,6 +55,10 @@ export default () => ({
     emailFrom: process.env.ALERT_EMAIL_FROM ?? 'alertas@sigmapi.local',
     smtpUrl: process.env.SMTP_URL,
   },
+  push: {
+    /** Contato informado aos serviços de push (Google, Apple, Mozilla): https:// ou mailto:. */
+    contact: process.env.PUSH_CONTACT || (process.env.SIGMAPI_DOMAIN ? `https://${process.env.SIGMAPI_DOMAIN}` : 'https://sigmapi.com.br'),
+  },
   leads: {
     /** Para onde vão os pedidos de orçamento do site (além do painel). Padrão: ADMIN_EMAIL. */
     emailTo: process.env.LEADS_EMAIL_TO || process.env.ADMIN_EMAIL,
