@@ -123,7 +123,7 @@ npm run build:web   # build do painel (web/dist), servido pela API
 Perfis do painel: **Leitura** (vê tudo), **Operador** (também reconhece e resolve alertas) e **Administrador**
 (cadastros, regras, integrações, chaves e usuários). A `x-admin-key` continua valendo como acesso total para automações.
 
-Escopos das chaves: `devices:read`, `readings:read`, `alerts:read`, `alerts:write`, `reports:read`, `realtime`.
+Escopos das chaves: `devices:read`, `condominiums:read`, `readings:read`, `alerts:read`, `alerts:write`, `reports:read`, `realtime`.
 
 ## Passo a passo: conectar a GroupLink
 
@@ -416,6 +416,12 @@ Os dias são agrupados no fuso `APP_TIMEZONE` (padrão `America/Sao_Paulo`).
 
 - **Consulta (pull):** `GET /api/v1/devices`, `/meters`, `/reservoirs`, `/devices/:id/readings`, `/alerts`,
   `/reports/*`, `/insights/*`. Documentação completa em `/docs`.
+- **Condomínios e unidades** (escopo `condominiums:read`, que inclui contato dos responsáveis):
+  `GET /api/v1/condominiums`, `/condominiums/:id`, `/condominiums/:id/units`, `/condominiums/:id/reservoirs`,
+  `/condominiums/:id/branding` e `/units/:id`. Condomínios e unidades aceitam `?externalCode=` (código do seu sistema).
+- **Consumo por unidade** (escopos `condominiums:read` e `reports:read`): `/condominiums/:id/consumption` (JSON ou
+  `format=csv`) e `/units/:id/consumption`, com `from` e `to` como `AAAA-MM-DD` (dias inteiros, em Brasília) ou ISO 8601.
+  Sem período, vale o ciclo atual. Trocas de medidor vêm em `trocas` e já entram somadas no consumo.
 - **Eventos (push):** cadastre em `POST /api/admin/webhooks` a URL e os eventos
   (`readings.ingested`, `alert.opened`, `alert.updated`, `device.status_changed`, `condominium.digest`,
   `insight.leak_suspected`, `condominium.consumption_report`).

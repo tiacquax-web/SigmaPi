@@ -24,7 +24,7 @@ export class ReportsService {
     const bucket = q.bucket ?? '1 day';
     const meters = await this.meters.find({ where: q.group ? { groupName: q.group, active: true } : { active: true } });
     const withDevice = meters.filter((m): m is Meter & { deviceId: string } => !!m.deviceId);
-    const points = await this.consumption.byBucket(withDevice.map((m) => m.deviceId), from, to, bucket);
+    const points = await this.consumption.byMeters(withDevice, from, to, bucket);
     const byDevice = new Map(withDevice.map((m) => [m.deviceId, m]));
 
     const rows = points.map((p) => {
@@ -36,7 +36,7 @@ export class ReportsService {
         grupo: m.groupName,
         periodo: p.bucket,
         consumo: round(p.consumption * m.multiplier),
-        leitura: round(p.reading * m.multiplier),
+        leitura: round(p.dial),
         unidade: m.unit,
       };
     });

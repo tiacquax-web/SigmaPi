@@ -111,3 +111,35 @@ export async function downloadCsv(path: string, query: Query, filename: string) 
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+
+/** Baixa (ou abre em outra aba) um arquivo gerado pela API: PDF, Excel, TXT. O nome vem do servidor. */
+export async function downloadFile(path: string, opts: { body?: unknown; open?: boolean } = {}) {
+  if (DEMO) throw new Error('Na demonstração os arquivos não são gerados. No sistema, este botão baixa o arquivo pronto.');
+  // A aba precisa abrir no clique; depois da resposta o navegador bloquearia.
+  const tab = opts.open ? window.open('', '_blank') : null;
+  try {
+    const headers: Record<string, string> = {};
+    if (session.token) headers.Authorization = `Bearer ${session.token}`;
+    const acting = actingTenant.get();
+    if (acting && session.token) headers['x-tenant'] = acting;
+    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    const res = await fetch(`/api${path}`, { method: opts.body !== undefined ? 'POST' : 'GET', headers, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined });
+    if (res.status === 401) onUnauthorized();
+    if (!res.ok) {
+      const j = (await res.json().catch(() => null)) as { message?: string | string[] } | null;
+      throw new ApiError(res.status, [j?.message ?? 'Não foi possível gerar o arquivo'].flat().join('; '));
+    }
+    const url = URL.createObjectURL(await res.blob());
+    if (tab) tab.location.href = url;
+    else {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'arquivo';
+      a.click();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (e) {
+    tab?.close();
+    throw e;
+  }
+}

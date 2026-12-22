@@ -10,7 +10,7 @@ export const rateioIssueLabel: Record<RateioIssue, string> = {
 
 export const rateioIssueHelp: Record<RateioIssue, string> = {
   sem_leituras: 'O medidor não mandou nenhuma leitura no período. Confira se está vinculado ao dispositivo certo ou informe as leituras à mão.',
-  virada: 'A leitura final ficou menor que a inicial (troca, virada ou leitura inicial errada). Corrija a leitura inicial antes do rateio.',
+  virada: 'A leitura final ficou menor que a inicial (troca não registrada, virada ou leitura inicial errada). Registre a troca em "Trocar medidor" ou corrija a leitura inicial antes do rateio.',
   fora_do_padrao: 'O consumo está muitas vezes acima do consumo típico das outras unidades. Normalmente é leitura inicial zerada ou com casas decimais erradas.',
 };
 

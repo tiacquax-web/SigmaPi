@@ -15,6 +15,8 @@ export const Events = {
   CONSUMPTION_REPORT: 'condominium.consumption_report',
   /** Ciclo da cobrança individual fechado: valor de cada unidade. */
   BILLING_CLOSED: 'condominium.billing_closed',
+  /** Aparelho de um medidor trocado (interno: encerra alertas do antigo e reaprende o padrão). */
+  METER_REPLACED: 'meter.replaced',
 } as const;
 
 export interface ReadingEventItem {
@@ -43,6 +45,13 @@ export interface AlertEvent {
   message: string;
   value: number | null;
   triggeredAt: Date;
+}
+
+export interface MeterReplacedEvent {
+  meterId: string;
+  /** Dispositivo que deixou de ser usado; nulo quando continua ligado a este ou a outro medidor. */
+  retiredDeviceId: string | null;
+  deviceId: string | null;
 }
 
 export interface DeviceStatusEvent {
