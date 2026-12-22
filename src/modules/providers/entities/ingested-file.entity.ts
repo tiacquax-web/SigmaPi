@@ -25,6 +25,10 @@ export class IngestedFile {
   @Column({ name: 'readings_inserted', type: 'int', default: 0 })
   readingsInserted: number;
 
+  /** Leituras do arquivo que o MQTT já tinha trazido, por isso não gravadas. */
+  @Column({ name: 'readings_covered', type: 'int', default: 0 })
+  readingsCovered: number;
+
   @Column({ name: 'alarms', type: 'int', default: 0 })
   alarms: number;
 

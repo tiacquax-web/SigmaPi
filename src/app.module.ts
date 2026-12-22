@@ -27,6 +27,7 @@ import { PublicApiModule } from './modules/public-api/public-api.module.js';
 import { ReadingsModule } from './modules/readings/readings.module.js';
 import { RealtimeModule } from './modules/realtime/realtime.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
+import { StorageModule } from './modules/storage/storage.module.js';
 import { TenantsModule } from './modules/tenants/tenants.module.js';
 import { ResidentsModule } from './modules/residents/residents.module.js';
 import { ReservoirsModule } from './modules/reservoirs/reservoirs.module.js';
@@ -68,6 +69,7 @@ import { PatternsModule } from './modules/patterns/patterns.module.js';
     LeadsModule,
     FieldModule,
     MobileModule,
+    StorageModule,
     ResidentsModule,
   ],
 })

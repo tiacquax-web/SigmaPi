@@ -9,6 +9,7 @@ import { CompanyPage } from './pages/Company';
 import { MailPage } from './pages/MailPage';
 import { TenantsPage } from './pages/Tenants';
 import { LeadsPage } from './pages/Leads';
+import { StoragePage } from './pages/Storage';
 import { RealtimeProvider } from './lib/realtime';
 import type { Role } from './lib/types';
 import { AccountPage } from './pages/Account';
@@ -131,6 +132,7 @@ function Shell() {
           <Route path="email" element={<Guard role="admin"><MailPage /></Guard>} />
           {user.isPlatformAdmin && !user.actingAsTenant && <Route path="plataforma/empresas" element={<TenantsPage />} />}
           {user.isPlatformAdmin && !user.actingAsTenant && <Route path="plataforma/orcamentos" element={<LeadsPage />} />}
+          {user.isPlatformAdmin && !user.actingAsTenant && <Route path="plataforma/armazenamento" element={<StoragePage />} />}
           <Route path="conta" element={<AccountPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

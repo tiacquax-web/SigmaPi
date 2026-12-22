@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ago, hours, liters, num, pct } from './format';
+import { bytes, ago, hours, liters, num, pct } from './format';
 
 describe('formatação pt-BR', () => {
   it('números com vírgula decimal', () => {
@@ -19,6 +19,11 @@ describe('formatação pt-BR', () => {
     expect(hours(0.5)).toBe('30 min');
     expect(hours(5.25)).toBe('5,3 h');
     expect(hours(30)).toBe('1 dia e 6 h');
+  });
+  it('tamanho em disco', () => {
+    expect(bytes(0)).toBe('0 B');
+    expect(bytes(412_000_000)).toBe('412 MB');
+    expect(bytes(1_250_000_000)).toBe('1,3 GB');
   });
   it('litros', () => {
     expect(liters(850)).toBe('850 L');
