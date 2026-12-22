@@ -145,9 +145,10 @@ export class AlertEvaluatorService {
   async runConsumptionCheck(now = new Date()): Promise<void> {
     const rules = (await this.alerts.enabledRules()).filter((r) => CONSUMPTION_METRICS.has(r.metric) && r.condition !== AlertCondition.NO_DATA);
     if (!rules.length) return;
-    const meters: { id: string; device_id: string; code: string; utility: string; unit: string; multiplier: number; condominium_id: string | null; unit_label: string | null }[] =
+    const meters: { id: string; device_id: string; code: string; utility: string; unit: string; multiplier: number; main_meter: boolean; condominium_id: string | null; unit_label: string | null }[] =
       await this.db.query(
         `SELECT m.id, m.device_id, m.code, m.utility, m.unit, m.multiplier, u.condominium_id,
+                COALESCE(m.settings->>'mainMeter', 'false') = 'true' AS main_meter,
                 CASE WHEN u.id IS NULL THEN NULL WHEN u.block = '' THEN u.number ELSE u.block || ' · ' || u.number END AS unit_label
            FROM meters m LEFT JOIN units u ON u.id = m.unit_id
           WHERE m.active AND m.device_id IS NOT NULL`,
@@ -161,7 +162,10 @@ export class AlertEvaluatorService {
       try {
         if (rule.metric === Metrics.CONDO_CONSUMPTION_TODAY) {
           if (!rule.condominiumId) continue;
-          const list = meters.filter((m) => m.condominium_id === rule.condominiumId && m.utility === 'water');
+          const all = meters.filter((m) => m.condominium_id === rule.condominiumId && m.utility === 'water');
+          // O medidor geral já inclui as unidades: só entra na conta se for o único cadastrado.
+          const units = all.filter((m) => !m.main_meter);
+          const list = units.length ? units : all;
           const total = r3(list.reduce((n, m) => n + (today.get(m.device_id) ?? 0), 0));
           await this.apply(rule, null, total, now, `${rule.name}: o condomínio consumiu ${total} m³ hoje (${describe(rule.condition, rule.threshold)})`);
           continue;

@@ -147,7 +147,7 @@ export class CondominiumsController {
     if (q.format === 'csv') {
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="consumo-${report.condominium.name.replace(/[^\w-]+/g, '-')}.csv"`);
-      res.send(toCsv(report.rows.map(({ unitId: _u, meterId: _m, ...r }) => r)));
+      res.send(toCsv(report.rows.map(({ unitId: _u, meterId: _m, medidor_geral, ...r }) => ({ ...r, medidor_geral: medidor_geral ? 'sim' : 'não' }))));
       return;
     }
     res.json(report);
