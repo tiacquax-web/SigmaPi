@@ -6,11 +6,13 @@ import { AiQueueService } from './ai-queue.service.js';
 import { AiReaderService } from './ai-reader.service.js';
 import { FieldReading } from './entities/field-reading.entity.js';
 import { FieldController } from './field.controller.js';
+import { PublicSelfReadingController, SelfReadingController } from './self-reading.controller.js';
+import { SelfReadingService } from './self-reading.service.js';
 import { FieldService } from './field.service.js';
 
 @Module({
   imports: [TypeOrmModule.forFeature([FieldReading, Meter]), CondominiumsModule],
-  controllers: [FieldController],
-  providers: [FieldService, AiReaderService, AiQueueService],
+  controllers: [FieldController, SelfReadingController, PublicSelfReadingController],
+  providers: [FieldService, AiReaderService, AiQueueService, SelfReadingService],
 })
 export class FieldModule {}

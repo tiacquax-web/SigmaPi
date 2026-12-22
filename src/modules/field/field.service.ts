@@ -24,8 +24,10 @@ export interface FieldSettings {
   saveLocation: boolean;
   /** Conferir a foto com IA. Depende também da cota liberada pela plataforma. */
   aiReading: boolean;
+  /** Leitura enviada pelo morador passa por conferência mesmo sem nada suspeito. */
+  reviewSelf: boolean;
 }
-const DEFAULTS: FieldSettings = { requirePhoto: true, saveLocation: false, aiReading: false };
+const DEFAULTS: FieldSettings = { requirePhoto: true, saveLocation: false, aiReading: false, reviewSelf: true };
 
 interface MeterContext {
   /** Trecho do medidor instalado naquele instante. Nulo: bem no momento de uma troca. */
@@ -116,7 +118,19 @@ export class FieldService {
     const now = new Date();
     const start = cycleStart(now, APP_TIMEZONE, condo.billingDay ?? 1);
     const meters = units.flatMap((u) => u.meters.filter((m) => m.active).map((m) => ({ m, u })));
-    const ctx = await this.context(meters.map((x) => x.m), now);
+    return {
+      condominium: { id: condo.id, name: condo.name, address: condo.address, city: condo.city },
+      brand: await this.brand(condo.id),
+      cycleStart: start,
+      generatedAt: now,
+      settings: await this.settings(),
+      meters: await this.describe(meters, start),
+    };
+  }
+
+  /** Medidores como o celular precisa: leitura anterior, média e o que já foi lido desde `start`. */
+  async describe(meters: { m: Meter; u: { id: string; block: string; label: string } }[], start: Date) {
+    const ctx = await this.context(meters.map((x) => x.m), new Date());
     const done: { meter_id: string; value: number | null; read_at: Date; status: string; occurrence: string | null }[] = meters.length
       ? await this.db.query(
           `SELECT DISTINCT ON (meter_id) meter_id, value, read_at, status, occurrence FROM field_readings
@@ -126,13 +140,7 @@ export class FieldService {
         )
       : [];
     const doneBy = new Map(done.map((d) => [d.meter_id, d]));
-    return {
-      condominium: { id: condo.id, name: condo.name, address: condo.address, city: condo.city },
-      brand: await this.brand(condo.id),
-      cycleStart: start,
-      generatedAt: now,
-      settings: await this.settings(),
-      meters: meters.map(({ m, u }) => {
+    return meters.map(({ m, u }) => {
         const c = ctx.get(m.id)!;
         const d = doneBy.get(m.id);
         return {
@@ -142,6 +150,7 @@ export class FieldService {
           utility: m.utility,
           unit: m.unit,
           mainMeter: !!m.settings?.mainMeter,
+          telemetry: c.telemetry,
           unitId: u.id,
           block: u.block,
           unitLabel: u.label,
@@ -149,12 +158,11 @@ export class FieldService {
           dailyAverage: c.dailyAverage,
           current: d ? { value: d.value, readAt: d.read_at, status: d.status, occurrence: d.occurrence } : null,
         };
-      }),
-    };
+      });
   }
 
   /** Marca do condomínio com o logo embutido: aparece também sem internet. */
-  private async brand(condominiumId: string) {
+  async brand(condominiumId: string) {
     const b = await this.branding.forCondominium(condominiumId);
     let logoUrl = b.logoUrl;
     if (logoUrl && !logoUrl.startsWith('data:')) {
@@ -195,6 +203,10 @@ export class FieldService {
       review = r.level === 'review';
     }
     const settings = await this.settings();
+    if (source === 'resident' && settings.reviewSelf) {
+      issues.push('self_reading');
+      review = true;
+    }
     if (dto.occurrence) review = true;
     if (!photo && settings.requirePhoto && dto.value !== undefined) {
       issues.push('no_photo');
@@ -254,6 +266,11 @@ export class FieldService {
             await this.unapply(m, f);
             f.status = 'review';
           }
+        } else if (f.status === 'review' && f.issues.includes('self_reading') && f.issues.every((i) => i === 'self_reading' || i === 'no_change')) {
+          // A única pendência era conferir a foto do morador, e a IA leu o mesmo número.
+          f.issues = f.issues.filter((i) => i !== 'self_reading');
+          f.status = 'accepted';
+          f.appliedDeviceId = await this.apply(m, f, await m.findOneOrFail(Meter, { where: { id: f.meterId } }));
         }
       }
       await m.save(f);

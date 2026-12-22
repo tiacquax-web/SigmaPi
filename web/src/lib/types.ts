@@ -920,6 +920,32 @@ export interface FieldSettings {
   requirePhoto: boolean;
   saveLocation: boolean;
   aiReading: boolean;
+  /** Toda leitura do morador passa por conferência. */
+  reviewSelf: boolean;
+}
+
+/** Período de autoleitura de um condomínio e o link de cada unidade. */
+export interface SelfReadingStatus {
+  period: { openedAt: string; closesAt: string; open: boolean } | null;
+  units: { id: string; label: string; responsibleName: string | null; phone: string | null; token: string | null; meters: number; done: number }[];
+}
+
+/** O que a página do morador recebe pelo link. */
+export interface SelfReadingInfo {
+  brand: FieldPackage['brand'];
+  condominiumName: string;
+  unitLabel: string;
+  open: boolean;
+  closesAt: string | null;
+  meters: {
+    id: string;
+    code: string;
+    utility: Utility;
+    unit: string;
+    previous: { value: number; time: string } | null;
+    dailyAverage: number | null;
+    sent: { value: number | null; readAt: string } | null;
+  }[];
 }
 
 /** GET /admin/field/settings inclui a cota de fotos por IA. */

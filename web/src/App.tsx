@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { BrowserRouter, HashRouter, Link, Navigate, Route, Routes } from 'react-router';
+import { BrowserRouter, HashRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router';
 import { Layout } from './components/Layout';
 import { Spinner, ToastProvider } from './components/ui';
 import { DEMO } from './lib/api';
@@ -18,6 +18,7 @@ import { UnitDetailPage } from './pages/UnitDetail';
 import { ApiPage } from './pages/ApiPage';
 import { FieldReaderApp } from './pages/FieldReader';
 import { FieldReadingsPage } from './pages/FieldReadings';
+import { SelfReadingPage } from './pages/SelfReading';
 import { DashboardPage } from './pages/Dashboard';
 import { DeviceDetailPage } from './pages/DeviceDetail';
 import { DevicesPage } from './pages/Devices';
@@ -51,6 +52,15 @@ export function App() {
 
 function Shell() {
   const { user, loading } = useAuth();
+  const { pathname } = useLocation();
+  // Página do morador: só com o link da unidade, com ou sem alguém logado no aparelho.
+  if (pathname.startsWith('/autoleitura/')) {
+    return (
+      <Routes>
+        <Route path="autoleitura/:token" element={<SelfReadingPage />} />
+      </Routes>
+    );
+  }
   if (loading) return <Spinner label="Carregando…" />;
   if (!user) return <LoginPage />;
   if (user.role === 'reader') {
