@@ -1,16 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ArrowLeft, Gauge, Mail, Pencil, Phone, UserRound } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, Gauge, Mail, Pencil, Phone, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { BarsChart } from '../components/charts';
 import { PatternCard } from '../components/PatternCard';
 import { initialPeriod, PeriodPicker, PeriodState, resolvePeriod } from '../components/PeriodPicker';
+import { ReplaceMeterModal, SwapNote } from '../components/ReplaceMeter';
 import { Card, Empty, ErrorBox, PageHeader, Spinner, StatTile, Tag } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { dateTime, num, periodStatusHelp, periodStatusLabel, utilityLabel } from '../lib/format';
-import type { Unit, UnitConsumption } from '../lib/types';
+import type { Meter, Unit, UnitConsumption } from '../lib/types';
 import { UnitForm } from './CondoDetail';
 
 const unitOf = (u: string) => (u === 'm3' ? 'm³' : u);
@@ -21,6 +22,7 @@ export function UnitDetailPage() {
   const { can, user } = useAuth();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
+  const [replacing, setReplacing] = useState<Meter | null>(null);
   const [period, setPeriod] = useState<PeriodState>(initialPeriod);
   const unit = useQuery({ queryKey: ['unit', id], queryFn: () => api.get<Unit>(`/admin/units/${id}`) });
   const billingDay = unit.data?.condominium?.billingDay ?? 1;
@@ -90,6 +92,7 @@ export function UnitDetailPage() {
                     hint={m.unit === 'm3' && m.consumption !== null ? `${num(m.consumption * 1000, 0)} litros` : undefined}
                   />
                 </div>
+                <SwapNote swaps={m.replacements} unit={m.unit} />
                 {m.status !== 'ok' && <div className="mb-4 rounded-lg bg-warning/10 px-3 py-2 text-sm text-ink-2">{periodStatusHelp[m.status]}</div>}
                 <div className="mb-2 text-xs font-medium text-ink-2">Consumo {BUCKET_LABEL[cons.data!.period.bucket] ?? ''}</div>
                 {m.series.length ? (
@@ -119,10 +122,17 @@ export function UnitDetailPage() {
             {u.meters.length ? (
               <div className="space-y-2">
                 {u.meters.map((m) => (
-                  <button key={m.id} className="flex w-full items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2 text-left text-sm hover:bg-surface-3" onClick={() => m.deviceId && can('viewer') && !user?.condominiumId && navigate(`/dispositivos/${m.deviceId}`)}>
+                  <div key={m.id} className="flex items-center gap-1">
+                  <button className="flex w-full min-w-0 items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2 text-left text-sm hover:bg-surface-3" onClick={() => m.deviceId && can('viewer') && !user?.condominiumId && navigate(`/dispositivos/${m.deviceId}`)}>
                     <span className="shrink-0 font-medium">{m.code}</span>
                     <span className="truncate text-xs text-ink-3">{m.name}</span>
                   </button>
+                  {can('admin') && (
+                    <button className="btn btn-ghost p-1.5" title="Trocar medidor" aria-label={`Trocar medidor ${m.code}`} onClick={() => setReplacing(m)}>
+                      <ArrowLeftRight size={14} />
+                    </button>
+                  )}
+                  </div>
                 ))}
               </div>
             ) : (
@@ -136,6 +146,7 @@ export function UnitDetailPage() {
           )}
         </div>
       </div>
+      {replacing && <ReplaceMeterModal meter={replacing} onClose={() => setReplacing(null)} />}
       {editing && <UnitForm u={u} onClose={() => setEditing(false)} onDeleted={() => navigate(condoLink)} />}
     </>
   );

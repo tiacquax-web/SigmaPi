@@ -1,13 +1,13 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
-import { Metrics } from '../../common/enums.js';
 import { currentTenantId } from '../../common/tenancy/tenant-context.js';
 import { APP_TIMEZONE } from '../../common/utils/timezone.js';
 import { BrandingService } from '../branding/branding.service.js';
 import { cycleStart } from '../../common/utils/zoned.js';
 import { Actor, CondominiumsService } from '../condominiums/condominiums.service.js';
 import { Meter } from '../meters/entities/meter.entity.js';
+import { buildSegments, loadReplacements, loadSegments, segmentAt, type SeriesSegment, totalizerMetric } from '../meters/meter-series.js';
 import { FIELD_PROVIDER } from '../providers/entities/provider-connection.entity.js';
 import { checkReading, CheckPoint } from './check-reading.js';
 import { CreateFieldReadingDto, FieldQueryDto, FieldSettingsDto, ReviewFieldReadingDto } from './dto/field.dto.js';
@@ -23,7 +23,8 @@ export interface FieldSettings {
 const DEFAULTS: FieldSettings = { requirePhoto: true, saveLocation: false };
 
 interface MeterContext {
-  meter: Meter;
+  /** Trecho do medidor instalado naquele instante. Nulo: bem no momento de uma troca. */
+  segment: SeriesSegment | null;
   /** Ligado a uma integração: o visor serve de conferência e não entra no histórico da telemetria. */
   telemetry: boolean;
   previous: CheckPoint | null;
@@ -32,7 +33,6 @@ interface MeterContext {
   telemetryValue: number | null;
 }
 
-const metricOf = (m: Pick<Meter, 'utility'>) => (m.utility === 'energy' ? Metrics.ENERGY : Metrics.VOLUME);
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 @Injectable()
@@ -160,6 +160,10 @@ export class FieldService {
     const c = (await this.context([meter], dto.readAt)).get(meter.id)!;
     const issues: string[] = [];
     let review = false;
+    if (!c.segment?.source) {
+      issues.push('no_device');
+      review = true;
+    }
     if (dto.value !== undefined) {
       const r = checkReading({ value: dto.value, readAt: dto.readAt, previous: c.previous, next: c.next, dailyAverage: c.dailyAverage, utility: meter.utility, mainMeter: meter.settings?.mainMeter });
       if (r.issues.some((i) => i.code === 'invalid')) throw new BadRequestException('Leitura inválida');
@@ -198,7 +202,7 @@ export class FieldService {
         latitude: settings.saveLocation ? (dto.latitude ?? null) : null,
         longitude: settings.saveLocation ? (dto.longitude ?? null) : null,
       });
-      if (reading.status === 'accepted') reading.appliedDeviceId = await this.apply(m, reading, meter, c.telemetry);
+      if (reading.status === 'accepted') reading.appliedDeviceId = await this.apply(m, reading, meter);
       await m.insert(FieldReading, reading);
       if (photo) {
         await m.query(`INSERT INTO field_photos (reading_id, content_type, bytes) VALUES ($1, $2, $3)`, [reading.id, photo.contentType, photo.bytes]);
@@ -260,7 +264,7 @@ export class FieldService {
         if (f.value !== null && value !== f.value && f.originalValue === null) f.originalValue = f.value;
         f.value = value;
         f.status = 'accepted';
-        f.appliedDeviceId = await this.apply(m, f, meter, await this.isTelemetry(meter));
+        f.appliedDeviceId = await this.apply(m, f, meter);
       }
       f.reviewedBy = actor.name ?? null;
       f.reviewedAt = new Date();
@@ -277,16 +281,23 @@ export class FieldService {
   }
 
   // ------------------------------------------------------------ histórico do medidor
-  /** Põe a leitura aceita no histórico do medidor. Devolve o dispositivo usado (nulo = só conferência). */
-  private async apply(m: EntityManager, f: FieldReading, meter: Meter, telemetry: boolean): Promise<string | null> {
-    if (telemetry || f.value === null) return null;
-    const deviceId = meter.deviceId ?? (await this.createFieldDevice(m, meter));
+  /**
+   * Põe a leitura aceita no histórico, no aparelho que estava instalado na data dela (pode ter havido
+   * troca depois). Devolve o dispositivo usado; nulo = tem telemetria, a leitura só confere.
+   */
+  private async apply(m: EntityManager, f: FieldReading, meter: Meter): Promise<string | null> {
+    if (f.value === null) return null;
+    const current = meter.deviceId ?? (await this.createFieldDevice(m, meter));
+    const metric = totalizerMetric(meter.utility);
+    const segment = segmentAt(await loadSegments(m, [current], metric), current, f.readAt);
+    if (!segment?.source) throw new BadRequestException('Esta leitura é de antes da troca do medidor, e o antigo não tinha histórico. Descarte-a ou ajuste a leitura de retirada na troca.');
+    if ((await this.telemetryDevices([segment.source])).size) return null;
     await m.query(
       `INSERT INTO readings (time, device_id, metric, value, unit, raw) VALUES ($1, $2, $3, $4, $5, $6::jsonb)
        ON CONFLICT (time, device_id, metric) DO UPDATE SET value = EXCLUDED.value, unit = EXCLUDED.unit, raw = EXCLUDED.raw, received_at = now()`,
-      [f.readAt, deviceId, metricOf(meter), f.value / (meter.multiplier || 1), meter.unit, JSON.stringify({ source: 'field', fieldReadingId: f.id, by: f.readerName, displayed: f.value })],
+      [f.readAt, segment.source, metric, f.value / (segment.k || 1), meter.unit, JSON.stringify({ source: 'field', fieldReadingId: f.id, by: f.readerName, displayed: f.value })],
     );
-    return deviceId;
+    return segment.source;
   }
 
   private async unapply(m: EntityManager, f: FieldReading) {
@@ -315,10 +326,6 @@ export class FieldService {
     return device.id;
   }
 
-  private async isTelemetry(meter: Meter): Promise<boolean> {
-    return !!meter.deviceId && (await this.telemetryDevices([meter.deviceId])).has(meter.deviceId);
-  }
-
   private async telemetryDevices(ids: string[]): Promise<Set<string>> {
     if (!ids.length) return new Set();
     const rows: { id: string }[] = await this.db.query(
@@ -328,61 +335,86 @@ export class FieldService {
     return new Set(rows.map((r) => r.id));
   }
 
+  /** Trecho da série de cada medidor no instante `at`. Sem dispositivo ainda, o id do medidor ocupa o lugar dele. */
+  private async segmentsAt(meters: Meter[], at: Date): Promise<Map<string, SeriesSegment | null>> {
+    const linked = meters.filter((m) => m.deviceId);
+    const loose = meters.filter((m) => !m.deviceId);
+    const segments = buildSegments(
+      loose.map((m) => m.id),
+      loose.map((m) => ({ meterId: m.id, deviceId: m.id, multiplier: m.multiplier })),
+      await loadReplacements(this.db, loose.map((m) => m.id)),
+    );
+    for (const metric of new Set(linked.map((m) => totalizerMetric(m.utility)))) {
+      segments.push(...(await loadSegments(this.db, linked.filter((m) => totalizerMetric(m.utility) === metric).map((m) => m.deviceId!), metric)));
+    }
+    return new Map(meters.map((m) => [m.id, segmentAt(segments, m.deviceId ?? m.id, at) ?? null]));
+  }
+
   /**
-   * Leitura anterior, seguinte e média por dia de cada medidor em torno de `at`. Com telemetria, a
-   * comparação é com o visor lido antes: o totalizador da integração pode ter outro ponto de partida.
+   * Leitura anterior, seguinte e média por dia de cada medidor em torno de `at`, sempre do aparelho
+   * instalado naquele momento: a leitura do medidor novo não se compara com a do que foi retirado.
+   * Com telemetria, a comparação é com o visor lido antes, porque o totalizador da integração pode
+   * ter outro ponto de partida.
    */
   private async context(meters: Meter[], at: Date): Promise<Map<string, MeterContext>> {
-    const telemetry = await this.telemetryDevices(meters.map((m) => m.deviceId).filter((x): x is string => !!x));
-    const isTel = (m: Meter) => !!m.deviceId && telemetry.has(m.deviceId);
-    const out = new Map<string, MeterContext>(
-      meters.map((m) => [m.id, { meter: m, telemetry: isTel(m), previous: null, next: null, dailyAverage: null, telemetryValue: null }]),
-    );
-    const tel = meters.filter(isTel);
-    if (tel.length) {
-      const visor: { meter_id: string; side: string; value: number; read_at: Date }[] = await this.db.query(
-        `(SELECT DISTINCT ON (meter_id) meter_id, 'prev' AS side, value, read_at FROM field_readings
-           WHERE meter_id = ANY($1::uuid[]) AND status = 'accepted' AND value IS NOT NULL AND read_at < $2 ORDER BY meter_id, read_at DESC)
-         UNION ALL
-         (SELECT DISTINCT ON (meter_id) meter_id, 'next', value, read_at FROM field_readings
-           WHERE meter_id = ANY($1::uuid[]) AND status = 'accepted' AND value IS NOT NULL AND read_at > $2 ORDER BY meter_id, read_at)`,
-        [tel.map((m) => m.id), at],
-      );
-      for (const v of visor) out.get(v.meter_id)![v.side === 'prev' ? 'previous' : 'next'] = { value: v.value, time: v.read_at };
+    const segments = await this.segmentsAt(meters, at);
+    const telemetry = await this.telemetryDevices([...segments.values()].map((s) => s?.source).filter((x): x is string => !!x));
+    const out = new Map<string, MeterContext>();
+    for (const m of meters) {
+      const segment = segments.get(m.id)!;
+      out.set(m.id, { segment, telemetry: !!segment?.source && telemetry.has(segment.source), previous: null, next: null, dailyAverage: null, telemetryValue: null });
     }
-
-    const withDevice = meters.filter((m) => m.deviceId);
-    for (const metric of new Set(withDevice.map(metricOf))) {
-      const group = withDevice.filter((m) => metricOf(m) === metric);
-      const rows: { device_id: string; prev: number | null; prev_at: Date | null; next: number | null; next_at: Date | null; first: number | null; first_at: Date | null }[] =
-        await this.db.query(
-          `SELECT d.id AS device_id, p.value AS prev, p.time AS prev_at, n.value AS next, n.time AS next_at, f.value AS first, f.time AS first_at
-             FROM devices d
-             LEFT JOIN LATERAL (SELECT value, time FROM readings WHERE device_id = d.id AND metric = $2 AND time < $3 ORDER BY time DESC LIMIT 1) p ON true
-             LEFT JOIN LATERAL (SELECT value, time FROM readings WHERE device_id = d.id AND metric = $2 AND time > $3 ORDER BY time LIMIT 1) n ON true
-             LEFT JOIN LATERAL (SELECT value, time FROM readings WHERE device_id = d.id AND metric = $2 AND time < $3 AND time > $3::timestamptz - interval '120 days' ORDER BY time LIMIT 1) f ON true
-            WHERE d.id = ANY($1::uuid[])`,
-          [group.map((m) => m.deviceId), metric, at],
-        );
-      const by = new Map(rows.map((r) => [r.device_id, r]));
-      for (const m of group) {
-        const r = by.get(m.deviceId!);
-        if (!r) continue;
-        const c = out.get(m.id)!;
-        const k = m.multiplier || 1;
-        const prev = r.prev === null ? null : { value: r3(r.prev * k), time: r.prev_at! };
-        if (c.telemetry) c.telemetryValue = prev?.value ?? null;
-        else {
-          c.previous = prev;
-          c.next = r.next === null ? null : { value: r3(r.next * k), time: r.next_at! };
-        }
-        if (r.prev !== null && r.first !== null) {
-          const days = (new Date(r.prev_at!).getTime() - new Date(r.first_at!).getTime()) / 86_400_000;
-          if (days >= 5 && r.prev >= r.first) c.dailyAverage = ((r.prev - r.first) * k) / days;
-        }
+    const spans = JSON.stringify(
+      meters.flatMap((m) => {
+        const s = segments.get(m.id);
+        return s?.source ? [{ meter: m.id, source: s.source, metric: totalizerMetric(m.utility), since: s.since ?? '-infinity', until: s.until ?? 'infinity' }] : [];
+      }),
+    );
+    const span = `jsonb_to_recordset($1::jsonb) AS s(meter uuid, source uuid, metric text, since timestamptz, until timestamptz)`;
+    const [rows, visors]: [
+      { meter: string; prev: number | null; prev_at: Date | null; next: number | null; next_at: Date | null; first: number | null; first_at: Date | null }[],
+      { meter: string; prev: number | null; prev_at: Date | null; next: number | null; next_at: Date | null }[],
+    ] = await Promise.all([
+      this.db.query(
+        `SELECT s.meter, p.value AS prev, p.time AS prev_at, n.value AS next, n.time AS next_at, f.value AS first, f.time AS first_at
+           FROM ${span}
+           LEFT JOIN LATERAL (SELECT value, time FROM readings WHERE device_id = s.source AND metric = s.metric AND time < $2 AND time > s.since ORDER BY time DESC LIMIT 1) p ON true
+           LEFT JOIN LATERAL (SELECT value, time FROM readings WHERE device_id = s.source AND metric = s.metric AND time > $2 AND time < s.until ORDER BY time LIMIT 1) n ON true
+           LEFT JOIN LATERAL (SELECT value, time FROM readings WHERE device_id = s.source AND metric = s.metric AND time < $2 AND time > greatest(s.since, $2::timestamptz - interval '120 days') ORDER BY time LIMIT 1) f ON true`,
+        [spans, at],
+      ),
+      this.db.query(
+        `SELECT s.meter, p.value AS prev, p.read_at AS prev_at, n.value AS next, n.read_at AS next_at
+           FROM ${span}
+           LEFT JOIN LATERAL (SELECT value, read_at FROM field_readings WHERE meter_id = s.meter AND status = 'accepted' AND value IS NOT NULL AND read_at < $2 AND read_at > s.since ORDER BY read_at DESC LIMIT 1) p ON true
+           LEFT JOIN LATERAL (SELECT value, read_at FROM field_readings WHERE meter_id = s.meter AND status = 'accepted' AND value IS NOT NULL AND read_at > $2 AND read_at < s.until ORDER BY read_at LIMIT 1) n ON true`,
+        [spans, at],
+      ),
+    ]);
+    const visorOf = new Map(visors.map((v) => [v.meter, v]));
+    const point = (value: number | null, time: Date | null, k = 1): CheckPoint | null => (value === null ? null : { value: r3(value * k), time: time! });
+    for (const r of rows) {
+      const c = out.get(r.meter)!;
+      const s = c.segment!;
+      const k = s.k || 1;
+      // Sem leitura depois da troca, vale a leitura de instalação do medidor novo.
+      const installed: CheckPoint | null = s.mark_at && s.mark_dial !== null ? { value: s.mark_dial, time: s.mark_at } : null;
+      const last = point(r.prev, r.prev_at, k);
+      if (c.telemetry) {
+        const v = visorOf.get(r.meter)!;
+        c.telemetryValue = last?.value ?? null;
+        c.previous = point(v.prev, v.prev_at) ?? installed;
+        c.next = point(v.next, v.next_at);
+      } else {
+        c.previous = last ?? installed;
+        c.next = point(r.next, r.next_at, k);
+      }
+      if (last && r.first !== null) {
+        const days = (new Date(last.time).getTime() - new Date(r.first_at!).getTime()) / 86_400_000;
+        const used = last.value - r.first * k;
+        if (days >= 5 && used >= 0) c.dailyAverage = used / days;
       }
     }
     return out;
   }
 }
-

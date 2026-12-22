@@ -87,6 +87,8 @@ export type MetricName = (typeof Metrics)[keyof typeof Metrics] | string;
 /** Escopos das chaves de API pública. */
 export enum ApiScope {
   READ_DEVICES = 'devices:read',
+  /** Condomínios e unidades, com nome e contato dos responsáveis. */
+  READ_CONDOMINIUMS = 'condominiums:read',
   READ_READINGS = 'readings:read',
   READ_ALERTS = 'alerts:read',
   WRITE_ALERTS = 'alerts:write',

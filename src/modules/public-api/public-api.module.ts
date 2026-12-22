@@ -8,6 +8,8 @@ import { ReadingsModule } from '../readings/readings.module.js';
 import { ReportsModule } from '../reports/reports.module.js';
 import { ReservoirsModule } from '../reservoirs/reservoirs.module.js';
 import { PatternsModule } from '../patterns/patterns.module.js';
+import { CondominiumsModule } from '../condominiums/condominiums.module.js';
+import { PublicCondominiumsController } from './public-condominiums.controller.js';
 import { PublicApiController } from './public-api.controller.js';
 
 @Module({
@@ -21,7 +23,8 @@ import { PublicApiController } from './public-api.controller.js';
     ReportsModule,
     InsightsModule,
     PatternsModule,
+    CondominiumsModule,
   ],
-  controllers: [PublicApiController],
+  controllers: [PublicApiController, PublicCondominiumsController],
 })
 export class PublicApiModule {}
