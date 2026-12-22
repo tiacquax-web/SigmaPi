@@ -8,10 +8,11 @@ import type { ApiKey, WebhookSub } from '../lib/types';
 
 const SCOPES: { value: string; label: string }[] = [
   { value: 'devices:read', label: 'Ler dispositivos, medidores e reservatórios' },
+  { value: 'condominiums:read', label: 'Ler condomínios, unidades e responsáveis' },
   { value: 'readings:read', label: 'Ler leituras e séries' },
   { value: 'alerts:read', label: 'Ler alertas' },
   { value: 'alerts:write', label: 'Reconhecer alertas' },
-  { value: 'reports:read', label: 'Relatórios e análises' },
+  { value: 'reports:read', label: 'Relatórios e análises (com condomínios, o consumo por unidade)' },
   { value: 'realtime', label: 'Tempo real (Socket.IO)' },
 ];
 const EVENTS: { value: string; label: string }[] = [
@@ -212,6 +213,13 @@ curl -H "x-api-key: sk_sigmapi_..." ${window.location.origin}/api/v1/reservoirs
 
 # Leituras de um dispositivo, agregadas por hora
 curl -H "x-api-key: sk_sigmapi_..." "${window.location.origin}/api/v1/devices/<id>/readings?metric=volume&bucket=1%20hour"
+
+# Condomínios e unidades (com o código do seu sistema em externalCode)
+curl -H "x-api-key: sk_sigmapi_..." ${window.location.origin}/api/v1/condominiums
+curl -H "x-api-key: sk_sigmapi_..." ${window.location.origin}/api/v1/condominiums/<id>/units
+
+# Consumo por unidade no período (JSON; use format=csv para planilha)
+curl -H "x-api-key: sk_sigmapi_..." "${window.location.origin}/api/v1/condominiums/<id>/consumption?from=2026-11-01&to=2026-11-30"
 
 # Tempo real (JavaScript)
 const socket = io("${window.location.origin}/realtime", { auth: { apiKey: "sk_sigmapi_..." } });

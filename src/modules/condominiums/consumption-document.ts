@@ -39,8 +39,8 @@ export function consumptionDocument(r: Report): TableDocument {
       medidor: x.medidor_geral ? `${x.medidor} (geral)` : x.medidor,
       tipo: UTILITY[x.tipo] ?? x.tipo,
       unidade_medida: unitOf(x.unidade_medida),
-      situacao: STATUS[x.situacao] ?? x.situacao,
+      situacao: `${STATUS[x.situacao] ?? x.situacao}${x.trocas.length ? ' (medidor trocado)' : ''}`,
     })),
-    note: 'Leitura inicial é a última até o início do período; leitura final, a última até o fim. O medidor geral não entra na soma das unidades.',
+    note: 'Leitura inicial é a última até o início do período; leitura final, a última até o fim. Se o medidor foi trocado no período, o consumo soma o antigo e o novo. O medidor geral não entra na soma das unidades.',
   };
 }

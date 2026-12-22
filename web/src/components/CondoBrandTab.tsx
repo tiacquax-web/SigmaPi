@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../lib/api';
 import type { BrandOrg, CondoBranding, CondoBrandSettings, Condominium, OrgProfile } from '../lib/types';
+import { AppIconField } from './AppIconField';
 import { BrandPreview, ColorInput, LogoInput, ProfileFields, trimmed } from './BrandFields';
 import { Card, ErrorBox, Field, Spinner, useToast } from './ui';
 
@@ -52,6 +53,7 @@ function BrandForm({ condo, data }: { condo: Condominium; data: CondoBrandSettin
         <Card title="Marca do condomínio">
           <p className="mb-4 text-sm text-ink-2">Aparece no painel do síndico, nos e-mails, nas planilhas e nos PDFs deste condomínio. O que ficar vazio usa a marca da sua empresa.</p>
           <LogoInput value={b.logoUrl} inherited={b.displayName ? null : tenant.logoUrl} onChange={(v) => set('logoUrl', v)} />
+          <AppIconField value={b.iconUrl} onChange={(v) => set('iconUrl', v)} />
           <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2">
             <Field label="Nome exibido" hint="Vazio usa o nome do condomínio, se ele tiver logo próprio, ou o da empresa.">
               <input className="input" value={b.displayName ?? ''} placeholder={b.logoUrl ? condo.name : tenant.displayName} onChange={(e) => set('displayName', e.target.value)} />

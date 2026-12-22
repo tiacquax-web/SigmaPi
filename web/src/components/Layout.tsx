@@ -32,9 +32,11 @@ import { useBrand } from '../lib/branding';
 import { useAuth } from '../lib/auth';
 import { kindLabel, roleLabel } from '../lib/format';
 import { useAlerts, useDevices } from '../lib/queries';
+import { showLocalAlert } from '../lib/push';
 import { useRealtime } from '../lib/realtime';
 import { useTheme } from '../lib/theme';
 import type { Role } from '../lib/types';
+import { MobileInvite } from './MobileAlerts';
 import { useToast } from './ui';
 
 interface NavItem {
@@ -94,12 +96,19 @@ export function Layout() {
       rt.onAlert((a) => {
         if (a.status !== 'open') return;
         toast(a.message, a.severity === 'critical' ? 'error' : 'info');
-        if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
-          new Notification(`${brand.productName} · novo alerta`, { body: a.message });
-        }
+        if (document.hidden) void showLocalAlert(`${brand.productName} · novo alerta`, a.message, `alert-${a.id}`).catch(() => {});
       }),
     [rt, toast, brand.productName],
   );
+
+  // Toque num aviso com o painel já aberto: vai para a tela certa sem recarregar.
+  useEffect(() => {
+    const h = (e: MessageEvent) => {
+      if (e.data?.type === 'open-url' && typeof e.data.path === 'string') navigate(e.data.path);
+    };
+    navigator.serviceWorker?.addEventListener('message', h);
+    return () => navigator.serviceWorker?.removeEventListener('message', h);
+  }, [navigate]);
 
   const groups: { title: string; items: NavItem[] }[] = scoped
     ? [{ title: 'Condomínio', items: [{ to: '/', label: 'Meu condomínio', icon: <Building2 size={17} /> }] }]
@@ -249,6 +258,7 @@ export function Layout() {
         </header>
         <main className="scroll-thin flex-1 overflow-y-auto px-4 py-6 lg:px-8 lg:py-8 print:overflow-visible print:p-0">
           <div className="mx-auto max-w-[1480px]">
+            <MobileInvite />
             <Outlet />
           </div>
         </main>

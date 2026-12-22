@@ -12,6 +12,7 @@ import { DocumentsService } from '../branding/documents/documents.service.js';
 import { DevicesService } from '../devices/devices.service.js';
 import { DeviceQueryDto } from '../devices/dto/device.dto.js';
 import { InsightsService } from '../insights/insights.service.js';
+import { MeterReplacementsService } from '../meters/meter-replacements.service.js';
 import { MetersService } from '../meters/meters.service.js';
 import { ReadingsService } from '../readings/readings.service.js';
 import { ReportQueryDto } from '../reports/dto/report.dto.js';
@@ -33,6 +34,7 @@ export class PublicApiController {
     private readonly documents: DocumentsService,
     private readonly devices: DevicesService,
     private readonly meters: MetersService,
+    private readonly replacements: MeterReplacementsService,
     private readonly reservoirs: ReservoirsService,
     private readonly readings: ReadingsService,
     private readonly alerts: AlertsService,
@@ -68,6 +70,13 @@ export class PublicApiController {
   @RequireScopes(ApiScope.READ_DEVICES)
   getMeter(@Param('id', ParseUUIDPipe) id: string) {
     return this.meters.withLatest(id);
+  }
+
+  /** Trocas de aparelho do medidor, com as leituras de retirada e de instalação. */
+  @Get('meters/:id/replacements')
+  @RequireScopes(ApiScope.READ_DEVICES)
+  meterReplacements(@Param('id', ParseUUIDPipe) id: string) {
+    return this.replacements.list(id);
   }
 
   @Get('reservoirs')

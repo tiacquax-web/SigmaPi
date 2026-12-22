@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileSpreadsheet, Gauge, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, FileSpreadsheet, Gauge, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { DevicePicker } from '../components/DevicePicker';
 import { ConsumptionCompare } from '../components/ConsumptionCompare';
 import { AddDevicesModal, ImportMetersModal } from '../components/MeterBulk';
+import { ReplaceMeterModal } from '../components/ReplaceMeter';
 import { Empty, Field, Modal, PageHeader, Spinner, StatusPill, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -35,6 +36,7 @@ export function MetersPage() {
   const [condo, setCondo] = useState('');
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Partial<Meter> | null>(null);
+  const [replacing, setReplacing] = useState<Meter | null>(null);
   const [bulk, setBulk] = useState<'devices' | 'sheet' | null>(null);
   const li = latestIndex(latest);
   const todayBy = new Map((today?.totals ?? []).map((t) => [t.meterId, t.total]));
@@ -160,7 +162,10 @@ export function MetersPage() {
                       </td>
                       <td className="whitespace-nowrap">{d ? <div className="flex items-center gap-2"><StatusPill status={d.status} /><span className="text-xs text-ink-3">{ago(d.lastSeenAt)}</span></div> : <span className="text-xs text-ink-3">Sem dispositivo</span>}</td>
                       {can('admin') && (
-                        <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                        <td className="whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
+                          <button className="btn btn-ghost p-1.5" title="Trocar medidor" aria-label={`Trocar medidor ${m.code}`} onClick={() => setReplacing(m)}>
+                            <ArrowLeftRight size={14} />
+                          </button>
                           <button className="btn btn-ghost p-1.5" title="Editar" onClick={() => setEditing(m)}>
                             <Pencil size={14} />
                           </button>
@@ -175,6 +180,7 @@ export function MetersPage() {
         )}
       </div>
       {editing && <MeterForm meter={editing} onClose={() => setEditing(null)} />}
+      {replacing && <ReplaceMeterModal meter={replacing} onClose={() => setReplacing(null)} />}
       {bulk === 'devices' && <AddDevicesModal onClose={() => setBulk(null)} />}
       {bulk === 'sheet' && <ImportMetersModal onClose={() => setBulk(null)} />}
     </>
@@ -299,7 +305,7 @@ function MeterForm({ meter, onClose }: { meter: Partial<Meter>; onClose: () => v
           </div>
         </Field>
       </div>
-      <Field label="Dispositivo de telemetria" hint="De onde vêm as leituras deste medidor.">
+      <Field label="Dispositivo de telemetria" hint={meter.deviceId && f.deviceId !== meter.deviceId ? 'Se o medidor foi trocado, cancele e use "Trocar medidor" na lista: mudar aqui não leva o histórico.' : 'De onde vêm as leituras deste medidor.'}>
         <DevicePicker value={f.deviceId} onChange={set('deviceId')} prefer="meter" />
       </Field>
       <div className="mb-1 text-sm font-medium">Análises deste medidor</div>

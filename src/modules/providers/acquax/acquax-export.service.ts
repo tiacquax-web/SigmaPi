@@ -116,7 +116,7 @@ export class AcquaxExportService implements OnApplicationBootstrap {
     if (this.running.has(key)) return s;
     this.running.add(key);
     try {
-      const meters = await this.metersOf(condos);
+      const meters = [...(await this.metersOf(condos)), ...(await this.retiredMetersOf(condos))];
       s.meters = meters.length;
       const settings = (conn.settings ?? {}) as AcquaxSettings;
       let cursor = settings.metersCursor ? new Date(settings.metersCursor) : new Date(Date.now() - FIRST_RUN_HOURS * 3600_000);
@@ -205,6 +205,22 @@ export class AcquaxExportService implements OnApplicationBootstrap {
       deviceId ? [condos, deviceId] : [condos],
     );
     return rows.map((r) => ({ deviceId: r.device_id, serialNumber: String(r.external_id), multiplier: Number(r.multiplier ?? 1) || 1 }));
+  }
+
+  /** Medidores retirados há pouco: as últimas leituras deles, até a troca, ainda precisam ir. */
+  private async retiredMetersOf(condos: string[]): Promise<MeterForExport[]> {
+    const rows: Record<string, any>[] = await this.db.query(
+      `SELECT DISTINCT ON (s.old_device_id) s.old_device_id, d.external_id, s.old_multiplier, s.replaced_at
+         FROM meter_replacements s
+         JOIN meters m ON m.id = s.meter_id
+         JOIN units u ON u.id = m.unit_id
+         JOIN devices d ON d.id = s.old_device_id
+        WHERE m.utility IN ('water', 'gas') AND u.condominium_id = ANY($1::uuid[]) AND s.replaced_at > now() - interval '7 days'
+          AND NOT EXISTS (SELECT 1 FROM meters x WHERE x.device_id = s.old_device_id)
+        ORDER BY s.old_device_id, s.replaced_at DESC`,
+      [condos],
+    );
+    return rows.map((r) => ({ deviceId: r.old_device_id, serialNumber: String(r.external_id), multiplier: Number(r.old_multiplier) || 1, until: new Date(r.replaced_at) }));
   }
 
   private addMeterResult(s: MeterExportSummary, part: AcquaxMeterReading[], body: AcquaxResponse) {

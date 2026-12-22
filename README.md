@@ -123,7 +123,7 @@ npm run build:web   # build do painel (web/dist), servido pela API
 Perfis do painel: **Leitura** (vê tudo), **Operador** (também reconhece e resolve alertas) e **Administrador**
 (cadastros, regras, integrações, chaves e usuários). A `x-admin-key` continua valendo como acesso total para automações.
 
-Escopos das chaves: `devices:read`, `readings:read`, `alerts:read`, `alerts:write`, `reports:read`, `realtime`.
+Escopos das chaves: `devices:read`, `condominiums:read`, `readings:read`, `alerts:read`, `alerts:write`, `reports:read`, `realtime`.
 
 ## Passo a passo: conectar a GroupLink
 
@@ -416,6 +416,12 @@ Os dias são agrupados no fuso `APP_TIMEZONE` (padrão `America/Sao_Paulo`).
 
 - **Consulta (pull):** `GET /api/v1/devices`, `/meters`, `/reservoirs`, `/devices/:id/readings`, `/alerts`,
   `/reports/*`, `/insights/*`. Documentação completa em `/docs`.
+- **Condomínios e unidades** (escopo `condominiums:read`, que inclui contato dos responsáveis):
+  `GET /api/v1/condominiums`, `/condominiums/:id`, `/condominiums/:id/units`, `/condominiums/:id/reservoirs`,
+  `/condominiums/:id/branding` e `/units/:id`. Condomínios e unidades aceitam `?externalCode=` (código do seu sistema).
+- **Consumo por unidade** (escopos `condominiums:read` e `reports:read`): `/condominiums/:id/consumption` (JSON ou
+  `format=csv`) e `/units/:id/consumption`, com `from` e `to` como `AAAA-MM-DD` (dias inteiros, em Brasília) ou ISO 8601.
+  Sem período, vale o ciclo atual. Trocas de medidor vêm em `trocas` e já entram somadas no consumo.
 - **Eventos (push):** cadastre em `POST /api/admin/webhooks` a URL e os eventos
   (`readings.ingested`, `alert.opened`, `alert.updated`, `device.status_changed`, `condominium.digest`,
   `insight.leak_suspected`, `condominium.consumption_report`).
@@ -445,6 +451,20 @@ condomínios, medidores, integrações, chaves de API, webhooks e marca, e **os 
 - O e-mail de login é único no sistema todo: é ele que diz a qual empresa o usuário pertence.
 - `./scripts/smoke-tenants.sh` (roda no CI) confere o isolamento de ponta a ponta.
 
+## Painel no celular e avisos com ele fechado
+
+- **Instalar:** o painel vira um aplicativo com nome, ícone e cor da empresa (ou do condomínio, para o
+  síndico). Android e computador: botão *Instalar* em *Minha conta*. iPhone: Safari, Compartilhar,
+  *Adicionar à Tela de Início* (só assim o iPhone aceita avisos).
+- **Ligar:** cada usuário liga em *Minha conta > Avisos no celular*, em até 10 aparelhos, e escolhe a
+  severidade e o assunto. O síndico só recebe alertas do condomínio dele. Mais de 3 alertas na mesma
+  leva viram um aviso só. Sair da conta desliga o aparelho; sessão vencida não.
+- **Ícone:** *Empresa e marca > Ícone do aplicativo*; sem ele, o servidor monta um com o logo ou a inicial.
+- **Servidor:** exige HTTPS. As chaves (VAPID) são criadas sozinhas e ficam em `system_secrets`; não as
+  apague, porque todos os aparelhos teriam que ligar de novo. O servidor precisa alcançar os serviços
+  de push do Google, Apple, Mozilla e Microsoft. Cada envio fica no histórico de avisos (canal Celular).
+- **Código:** `src/modules/mobile` e `web/public/sw.js`, o único service worker do painel.
+
 ## Operação 24/7
 
 - `restart: unless-stopped` e healthcheck no Docker.
@@ -456,7 +476,7 @@ condomínios, medidores, integrações, chaves de API, webhooks e marca, e **os 
 ## Próximos passos sugeridos
 
 - Cobrança automática por medidor e relatório de uso mensal por empresa
-- Tela cheia para TV/videowall e app mobile (PWA) com notificações push
+- Tela cheia para TV/videowall
 - Envio real de e-mail/WhatsApp/SMS nos alertas
 - Fila (Redis/BullMQ) para webhooks de saída e reprocessamento
 - Validar com arquivos reais da GroupLink (relatórios de Energia e formato exato das mensagens MQTT)

@@ -4,7 +4,7 @@ const MAX_OUT = 300 * 1024;
  * Prepara o logo para uso em tudo: painel, e-mail, Excel e PDF (que só aceitam PNG e JPG).
  * SVG, WebP e imagens grandes viram PNG de até 800×400; PNG e JPG pequenos ficam como estão.
  */
-export async function readLogo(file: File): Promise<string> {
+export async function readLogo(file: File, maxWidth = 800, maxHeight = 400): Promise<string> {
   if (!/^image\/(png|jpeg|svg\+xml|webp)$/.test(file.type)) throw new Error('Use PNG, JPG, SVG ou WebP');
   if (file.size > 8 * 1024 * 1024) throw new Error('Imagem muito grande: use uma de até 8 MB');
   // PNG entrelaçado (byte 28) não é aceito nos PDFs: passa pela conversão.
@@ -20,7 +20,7 @@ export async function readLogo(file: File): Promise<string> {
     });
     // SVG sem tamanho próprio vem com 0 em alguns navegadores.
     const [w, h] = [img.naturalWidth || 600, img.naturalHeight || 200];
-    const fit = Math.min(800 / w, 400 / h);
+    const fit = Math.min(maxWidth / w, maxHeight / h);
     const scale = file.type === 'image/svg+xml' ? fit : Math.min(1, fit);
     for (const k of [1, 0.7, 0.5, 0.35]) {
       const canvas = document.createElement('canvas');
@@ -35,6 +35,9 @@ export async function readLogo(file: File): Promise<string> {
     URL.revokeObjectURL(url);
   }
 }
+
+/** Ícone do aplicativo: mesmo tratamento, até 512×512. */
+export const readImage = (file: File) => readLogo(file, 512, 512);
 
 function toDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {

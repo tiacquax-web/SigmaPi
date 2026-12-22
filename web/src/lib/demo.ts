@@ -13,6 +13,7 @@ import type {
   DeviceKind,
   LatestReading,
   Meter,
+  MeterReplacement,
   Reservoir,
   CondoContact,
   Condominium,
@@ -656,6 +657,21 @@ on('GET', '/admin/meters/:id', (m) => {
 });
 on('POST', '/admin/meters', (_m, _q, b) => add(meters, { id: uid(Date.now() % 1e9), deviceId: null, unit: 'm3', utility: 'water', multiplier: 1, active: true, consumerUnit: null, groupName: null, ...b }));
 on('PATCH', '/admin/meters/:id', (m, _q, b) => Object.assign(meters.find((x) => x.id === m[1]) ?? notFound(), b));
+// troca de medidor: na demonstração as leituras simuladas continuam as mesmas, só o cadastro muda
+const demoSwaps: MeterReplacement[] = [];
+on('GET', '/admin/meters/:id/replacements', (m) => demoSwaps.filter((s) => s.meterId === m[1]));
+on('POST', '/admin/meters/:id/replacements', (m, _q, b) => {
+  const meter = meters.find((x) => x.id === m[1]) ?? notFound();
+  const s: MeterReplacement = { id: uid(Date.now() % 1e9), meterId: meter.id, replacedAt: b.replacedAt, oldCode: meter.code, newCode: b.code ?? meter.code, oldFinalReading: b.oldFinalReading ?? round(totalizer(meter.deviceId!, Date.parse(b.replacedAt))), newInitialReading: b.newInitialReading, reason: b.reason ?? null, createdBy: 'Demonstração' };
+  demoSwaps.push(s);
+  meter.code = s.newCode;
+  return { meter, replacement: s, warnings: [] };
+});
+on('DELETE', '/admin/meters/:id/replacements/:rid', (m) => {
+  const s = demoSwaps.find((x) => x.id === m[2]) ?? notFound();
+  (meters.find((x) => x.id === s.meterId) ?? notFound()).code = s.oldCode;
+  demoSwaps.splice(demoSwaps.indexOf(s), 1);
+});
 on('DELETE', '/admin/meters/:id', (m) => void remove(meters, m[1]));
 
 on('GET', '/admin/reservoirs', () => reservoirs.map((r) => ({ ...r, state: reservoirState(r) })));

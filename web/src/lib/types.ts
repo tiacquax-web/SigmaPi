@@ -28,6 +28,11 @@ export interface Brand {
   name: string;
   productName: string;
   logoUrl: string | null;
+  iconUrl?: string | null;
+  /** Versão do ícone do aplicativo (vai na URL). */
+  iconVersion?: string;
+  /** Marca de um condomínio (usuário restrito a ele). */
+  condominiumId?: string | null;
   primaryColor: string | null;
   supportEmail: string | null;
   supportPhone?: string | null;
@@ -53,6 +58,7 @@ export interface OrgProfile {
 export interface CondoBranding {
   displayName?: string;
   logoUrl?: string;
+  iconUrl?: string;
   primaryColor?: string;
   secondaryColor?: string;
   emailFromName?: string;
@@ -96,6 +102,8 @@ export interface TenantBranding {
   footerText?: string;
   productName?: string;
   logoUrl?: string;
+  /** Ícone quadrado do aplicativo no celular (padrão: a logo). */
+  iconUrl?: string;
   primaryColor?: string;
   emailFromName?: string;
   emailFrom?: string;
@@ -199,6 +207,28 @@ export interface Meter {
   unitLabel?: string | null;
   settings?: MeterSettings;
   latest?: { time: string; value: number; unit: string } | null;
+}
+
+/** Troca do aparelho de um medidor (leituras do visor). */
+export interface MeterReplacement {
+  id: string;
+  meterId: string;
+  replacedAt: string;
+  oldCode: string;
+  newCode: string;
+  oldFinalReading: number | null;
+  newInitialReading: number;
+  reason: string | null;
+  createdBy: string | null;
+}
+
+/** Troca dentro do período de um relatório de consumo. */
+export interface MeterSwap {
+  data: string;
+  medidor_retirado: string;
+  leitura_retirada: number | null;
+  medidor_instalado: string;
+  leitura_instalacao: number;
 }
 
 export interface ReservoirState {
@@ -519,6 +549,8 @@ export interface CondoConsumptionRow {
   participacao_pct: number | null;
   /** Medidor geral do condomínio: fora da soma e da participação das unidades. */
   medidor_geral: boolean;
+  /** Trocas de medidor no período; o consumo já soma os aparelhos. */
+  trocas?: MeterSwap[];
 }
 
 export interface CondoConsumption {
@@ -539,6 +571,7 @@ export interface UnitMeterPeriod {
   final: { time: string; value: number } | null;
   consumption: number | null;
   status: PeriodStatus;
+  replacements?: MeterSwap[];
   series: { time: string; consumption: number }[];
 }
 
@@ -551,7 +584,7 @@ export interface UnitConsumption {
 
 export interface NotificationEntry {
   id: string;
-  channel: 'email' | 'webhook';
+  channel: 'email' | 'webhook' | 'push';
   kind: string;
   recipient: string;
   recipientName: string | null;

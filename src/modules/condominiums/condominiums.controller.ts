@@ -9,6 +9,7 @@ import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
 import { Actor, CondominiumsService } from './condominiums.service.js';
 import { consumptionDocument } from './consumption-document.js';
 import { MeterAssignDto } from './dto/meter-assign.dto.js';
+import { consumptionCsvRows } from './period-consumption.js';
 import { MeterAssignService } from './meter-assign.service.js';
 import {
   CreateCondominiumDto,
@@ -150,7 +151,7 @@ export class CondominiumsController {
     if (q.format === 'csv') {
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="consumo-${report.condominium.name.replace(/[^\w-]+/g, '-')}.csv"`);
-      res.send(toCsv(report.rows.map(({ unitId: _u, meterId: _m, medidor_geral, ...r }) => ({ ...r, medidor_geral: medidor_geral ? 'sim' : 'não' }))));
+      res.send(toCsv(consumptionCsvRows(report.rows)));
       return;
     }
     if (q.format === 'xlsx' || q.format === 'pdf') return this.documents.send(res, q.format, `consumo-${report.condominium.name}`, consumptionDocument(report), id);

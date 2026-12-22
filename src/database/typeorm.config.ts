@@ -31,7 +31,11 @@ import { DevicePattern } from '../modules/patterns/device-pattern.entity.js';
 import { ReadingsReceivedAt1766400000000 } from './migrations/1766400000000-ReadingsReceivedAt.js';
 import { CondoMeterUtility1766500000000 } from './migrations/1766500000000-CondoMeterUtility.js';
 import { EastSideGas1766600000000 } from './migrations/1766600000000-EastSideGas.js';
+import { MeterReplacements1766712400000 } from './migrations/1766712400000-MeterReplacements.js';
+import { MeterReplacement } from '../modules/meters/entities/meter-replacement.entity.js';
 import { Branding1766710000000 } from './migrations/1766710000000-Branding.js';
+import { PushSubscriptions1766735000000 } from './migrations/1766735000000-PushSubscriptions.js';
+import { PushSubscription } from '../modules/mobile/push-subscription.entity.js';
 import { IngestedFile } from '../modules/providers/entities/ingested-file.entity.js';
 
 export interface DbEnv {
@@ -64,8 +68,10 @@ export const ENTITIES = [
   Tenant,
   Lead,
   DevicePattern,
+  MeterReplacement,
+  PushSubscription,
 ];
-export const MIGRATIONS = [InitialSchema1765280000000, BatchAndProviderAlarms1765290000000, Users1765400000000, Condominiums1765500000000, CondoCustomization1765600000000, Tenants1765700000000, ProviderPolling1765800000000, ReservoirSettings1765950000000, ContactAlertTopics1766000000000, Leads1766100000000, LeadOperation1766200000000, DevicePatterns1766300000000, ReadingsReceivedAt1766400000000, CondoMeterUtility1766500000000, EastSideGas1766600000000, Branding1766710000000];
+export const MIGRATIONS = [InitialSchema1765280000000, BatchAndProviderAlarms1765290000000, Users1765400000000, Condominiums1765500000000, CondoCustomization1765600000000, Tenants1765700000000, ProviderPolling1765800000000, ReservoirSettings1765950000000, ContactAlertTopics1766000000000, Leads1766100000000, LeadOperation1766200000000, DevicePatterns1766300000000, ReadingsReceivedAt1766400000000, CondoMeterUtility1766500000000, EastSideGas1766600000000, Branding1766710000000, MeterReplacements1766712400000, PushSubscriptions1766735000000];
 
 export function buildDataSourceOptions(db: DbEnv): DataSourceOptions {
   return {

@@ -237,6 +237,11 @@ function ConsumptionTab({ condo }: { condo: Condominium }) {
                       <td className="whitespace-nowrap text-ink-2">
                         {x.medidor}
                         {x.medidor_geral && <div className="text-xs text-ink-3">Medidor geral</div>}
+                        {x.trocas?.map((s) => (
+                          <div key={s.data} className="text-xs text-accent" title={`${s.medidor_retirado} saiu com ${num(s.leitura_retirada, 3)}; ${s.medidor_instalado} entrou com ${num(s.leitura_instalacao, 3)}`}>
+                            Trocado em {dateTime(s.data)}
+                          </div>
+                        ))}
                       </td>
                       <td className="tabular text-right">
                         {num(x.leitura_inicial, 3)}
@@ -267,7 +272,7 @@ function ConsumptionTab({ condo }: { condo: Condominium }) {
             </Card>
           </div>
           <p className="text-xs text-ink-3">
-            Leitura inicial é a última leitura até o início do período; leitura final é a última até o fim. O consumo é a diferença, já com o multiplicador do medidor. O Excel e o PDF saem com a marca do condomínio.
+            Leitura inicial é a última leitura até o início do período; leitura final é a última até o fim. O consumo é a diferença, já com o multiplicador do medidor; se o medidor foi trocado no período, soma o antigo e o novo. O Excel e o PDF saem com a marca do condomínio.
           </p>
         </>
       )}
@@ -961,7 +966,7 @@ function LogTab({ condoId }: { condoId: string }) {
               <tr key={n.id}>
                 <td className="whitespace-nowrap text-ink-2">{dateTime(n.createdAt)}</td>
                 <td>{notificationKindLabel[n.kind] ?? n.kind}</td>
-                <td className="whitespace-nowrap">{n.channel === 'email' ? 'E-mail' : 'Seu sistema'}</td>
+                <td className="whitespace-nowrap">{n.channel === 'email' ? 'E-mail' : n.channel === 'push' ? 'Celular' : 'Seu sistema'}</td>
                 <td>
                   <div className="max-w-[220px] truncate">{n.recipientName ?? n.recipient}</div>
                   {n.recipientName && <div className="max-w-[220px] truncate text-xs text-ink-3">{n.recipient}</div>}

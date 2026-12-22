@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, Mail } from 'lucide-react';
 import { ReactNode, useEffect, useState } from 'react';
+import { AppIconField } from '../components/AppIconField';
 import { BrandPreview, ColorInput, DEFAULT_COLOR, LogoInput, ProfileFields, trimmed } from '../components/BrandFields';
 import { Card, Field, PageHeader, Spinner, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
@@ -65,6 +66,7 @@ function BrandForm({ tenant }: { tenant: Tenant }) {
       </div>
 
       <LogoInput value={b.logoUrl} onChange={(v) => set('logoUrl', v)} />
+      <AppIconField value={b.iconUrl} onChange={(v) => set('iconUrl', v)} />
       <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2">
         <ColorInput label="Cor principal" hint="Botões, menus e destaques do painel, dos e-mails e dos documentos." value={b.primaryColor} fallback={DEFAULT_COLOR} onChange={(v) => set('primaryColor', v)} />
         <ColorInput label="Cor de apoio" hint="Detalhes dos PDFs. Vazio usa a principal." value={b.secondaryColor} fallback={color} onChange={(v) => set('secondaryColor', v)} />

@@ -117,8 +117,12 @@ export class AlertEvaluatorService {
     const scopes = await this.condoScopes(rules);
     for (const rule of rules) {
       const rows: { id: string; last_seen_at: Date | null }[] = await this.db.query(
-        `SELECT id, last_seen_at FROM devices
-          WHERE ($1::uuid IS NULL OR id = $1) AND ($2::text IS NULL OR kind = $2)`,
+        // Aparelho retirado numa troca de medidor e sem novo uso não conta como "sem comunicação".
+        `SELECT id, last_seen_at FROM devices d
+          WHERE ($1::uuid IS NULL OR id = $1) AND ($2::text IS NULL OR kind = $2)
+            AND (NOT EXISTS (SELECT 1 FROM meter_replacements s WHERE s.old_device_id = d.id)
+                 OR EXISTS (SELECT 1 FROM meters m WHERE m.device_id = d.id)
+                 OR EXISTS (SELECT 1 FROM reservoirs r WHERE r.device_id = d.id))`,
         [rule.deviceId, rule.deviceId ? null : rule.deviceKind],
       );
       const now = Date.now();
