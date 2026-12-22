@@ -414,7 +414,7 @@ export function ImportMetersModal({ onClose }: { onClose: () => void }) {
               <button className="btn h-8" onClick={templateWithDevices}>
                 <Download size={14} /> Planilha com os dispositivos das integrações
               </button>
-              <button className="btn btn-ghost h-8" onClick={() => download('modelo-medidores.csv', toCsv([TEMPLATE_HEADER, ['128432', '', 'Apto 101', 'água', 'East Side Méier', 'Bloco A', '101', '']]))}>
+              <button className="btn btn-ghost h-8" onClick={() => download('modelo-medidores.csv', toCsv([TEMPLATE_HEADER, ['128432', '', 'Apto 101', 'água', 'Jardim Café', 'Bloco A', '101', '']]))}>
                 <Download size={14} /> Modelo vazio
               </button>
             </div>

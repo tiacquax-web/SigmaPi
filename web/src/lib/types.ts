@@ -372,8 +372,10 @@ export interface ProviderInfo {
   code: string;
   name: string;
   pull: boolean;
-  /** Integração de saída (o SigmaPi envia dados, ex.: AcquaX Control). */
+  /** Integração de saída (o SigmaPi envia dados). */
   outbound?: boolean;
+  /** Textos do formulário da integração de saída. */
+  panel?: { title: string; intro: string; keyLabel: string; baseUrl: string; metersIntro: string };
   webhook: boolean;
 }
 

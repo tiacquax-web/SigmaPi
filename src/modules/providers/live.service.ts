@@ -185,7 +185,7 @@ export class LiveService {
     const olderBy = by(older);
     const filesBy = by(files);
 
-    // Integrações de saída (AcquaX Control) não são fonte de leituras.
+    // Integrações de saída não são fonte de leituras.
     return conns.filter((c) => !(this.registry.has(c.providerCode) && this.registry.get(c.providerCode).capabilities.outbound)).map((c) => {
       const adapter = this.registry.has(c.providerCode) ? this.registry.get(c.providerCode) : null;
       const settings = (c.settings ?? {}) as Partial<HttpProviderSettings>;

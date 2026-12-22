@@ -36,13 +36,13 @@ export function IntegrationsPage() {
     onError: (e) => toast(`Falha no teste: ${(e as Error).message}`, 'error'),
   });
   const sync = useMutation({
-    mutationFn: (id: string) => api.post<SyncResult & Partial<AcquaxExportResult>>(`/admin/connections/${id}/sync`),
+    mutationFn: (id: string) => api.post<SyncResult & Partial<OutboundResult>>(`/admin/connections/${id}/sync`),
     onSuccess: (r) => {
       if (r.sent !== undefined) {
         toast(
           r.sent
-            ? `Enviado ao AcquaX: ${r.sent} níveis, ${r.created ?? 0} gravados, ${r.duplicates ?? 0} já existiam, ${r.refused ?? 0} recusados${r.errors?.length ? `. ${r.errors[0]}` : ''}`
-            : 'Nada novo para enviar ao AcquaX',
+            ? `Enviado: ${r.sent} níveis, ${r.created ?? 0} gravados, ${r.duplicates ?? 0} já existiam, ${r.refused ?? 0} recusados${r.errors?.length ? `. ${r.errors[0]}` : ''}`
+            : 'Nada novo para enviar',
           r.refused ? 'error' : 'good',
         );
         void qc.invalidateQueries({ queryKey: ['connections'] });
@@ -235,7 +235,7 @@ export function IntegrationsPage() {
   );
 }
 
-interface AcquaxExportResult {
+interface OutboundResult {
   reservoirs: number;
   sent: number;
   created: number;
@@ -244,7 +244,7 @@ interface AcquaxExportResult {
   errors: string[];
 }
 
-/** Cartão de uma integração de saída (AcquaX Control): o SigmaPi envia, não coleta. */
+/** Cartão de uma integração de saída: o SigmaPi envia, não coleta. */
 interface MetersLast {
   at: string;
   meters: number;
@@ -263,7 +263,7 @@ function OutboundCard({ c, name, onEdit, onTest, onSend, busy }: { c: Connection
   const condoCount = s.meters?.condominiumIds?.length ?? 0;
   const last = s.metersLast;
   const sendMeters = useMutation({
-    mutationFn: () => api.post<MetersLast>(`/admin/connections/${c.id}/acquax/meters`),
+    mutationFn: () => api.post<MetersLast>(`/admin/connections/${c.id}/outbound/meters`),
     onSuccess: (r) => {
       toast(
         r.sent ? `Medidores enviados: ${r.sent} leituras de ${r.meters} medidores, ${r.created} gravadas, ${r.refused} recusadas${r.errors[0] ? `. ${r.errors[0]}` : ''}` : 'Nenhuma leitura nova de medidor para enviar',
@@ -399,9 +399,9 @@ function ConnectionForm({ conn, providers, onGeneric, onClose }: { conn: Partial
     other: String(settings0.alarmSeverity?.other ?? 'warning'),
   });
   const isMetam = (conn.providerCode ?? providerCode) === 'metam';
-  const isAcquax = (conn.providerCode ?? providerCode) === 'acquax';
-  const [acquaxReservoirs, setAcquaxReservoirs] = useState(settings0.reservoirs?.enabled !== false);
-  const [acquaxCondos, setAcquaxCondos] = useState<string[]>(settings0.meters?.condominiumIds ?? []);
+  const outbound = providers.find((p) => p.code === (conn.providerCode ?? providerCode))?.panel;
+  const [outReservoirs, setOutReservoirs] = useState(settings0.reservoirs?.enabled !== false);
+  const [outCondos, setOutCondos] = useState<string[]>(settings0.meters?.condominiumIds ?? []);
   const { data: condos } = useCondos();
   const [metam, setMetam] = useState({
     locations: ((settings0.filters?.locations ?? []) as number[]).join(', '),
@@ -490,9 +490,9 @@ function ConnectionForm({ conn, providers, onGeneric, onClose }: { conn: Partial
       delete settings.batch;
       delete settings.mqtt;
     }
-    if (isAcquax) {
-      settings.reservoirs = { enabled: acquaxReservoirs };
-      settings.meters = { condominiumIds: acquaxCondos };
+    if (outbound) {
+      settings.reservoirs = { enabled: outReservoirs };
+      settings.meters = { condominiumIds: outCondos };
       delete settings.batch;
       delete settings.mqtt;
     }
@@ -677,30 +677,30 @@ function ConnectionForm({ conn, providers, onGeneric, onClose }: { conn: Partial
         </Section>
       )}
 
-      {isAcquax && (
-        <Section title="AcquaX Control: envio dos dados" on>
+      {outbound && (
+        <Section title={outbound.title} on>
           <p className="mb-3 text-xs text-ink-2">
-            Aqui o SigmaPi envia, não coleta. Crie a chave no AcquaX em API (Gerenciador de API) com as permissões Reservatórios → Criação e Leituras → Criação e cole abaixo. O nível de cada reservatório vai em metros a cada 5 minutos, com temperatura, bateria e sinal quando o sensor informa. O reservatório é encontrado no AcquaX pelo nome, então os nomes precisam ser iguais nos dois sistemas.
+            {outbound.intro}
           </p>
           <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-            {secret('apiKey', 'Chave da API do AcquaX (ak_...)')}
+            {secret('apiKey', outbound.keyLabel)}
             <Field label="URL base da API" hint="Deixe em branco para usar o endereço padrão.">
-              <input className="input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://www.acquaxcontrol.com.br/api/v1" />
+              <input className="input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder={outbound.baseUrl} />
             </Field>
             <Field label="Enviar o nível dos reservatórios" hint="A cada 5 minutos, só o que chegou desde o último envio.">
-              <Toggle checked={acquaxReservoirs} onChange={setAcquaxReservoirs} />
+              <Toggle checked={outReservoirs} onChange={setOutReservoirs} />
             </Field>
           </div>
           <div className="mt-2 mb-1 text-xs font-semibold uppercase tracking-wide text-ink-3">Medidores (7h e 19h)</div>
           <p className="mb-3 text-xs text-ink-2">
-            O AcquaX recebe a leitura acumulada (totalizador) de cada hora, e os alertas vão na hora, junto com a última leitura. Ligue um condomínio só depois de conferir que as leituras dele batem com as dos moradores. O medidor é encontrado no AcquaX pelo número de série (GL Id ou Registro/Chassi). Medidores de energia não vão.
+            {outbound.metersIntro}
           </p>
           <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
             {(condos ?? []).map((c) => (
               <Field key={c.id} label={c.name}>
                 <Toggle
-                  checked={acquaxCondos.includes(c.id)}
-                  onChange={(v) => setAcquaxCondos((list) => (v ? [...list.filter((x) => x !== c.id), c.id] : list.filter((x) => x !== c.id)))}
+                  checked={outCondos.includes(c.id)}
+                  onChange={(v) => setOutCondos((list) => (v ? [...list.filter((x) => x !== c.id), c.id] : list.filter((x) => x !== c.id)))}
                 />
               </Field>
             ))}
@@ -709,7 +709,7 @@ function ConnectionForm({ conn, providers, onGeneric, onClose }: { conn: Partial
         </Section>
       )}
 
-      {!isTim && !isMetam && !isAcquax && (
+      {!isTim && !isMetam && !outbound && (
         <>
       <Section title="Batch: arquivos num bucket (GroupLink)" on={useBatch} setOn={setUseBatch}>
         <Field label="Destino">
@@ -764,11 +764,11 @@ function ConnectionForm({ conn, providers, onGeneric, onClose }: { conn: Partial
           <input className="input" value={mqtt.url} placeholder="mqtts://broker:8883" onChange={(e) => setMqtt((m) => ({ ...m, url: e.target.value }))} />
         </Field>
         <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-          <Field label="Tópicos" hint={isGroupLink ? 'O que a GroupLink informou. Ex.: message/v2/hrm' : 'Separe por vírgula. Ex.: grouplink/#'}>
+          <Field label="Tópicos" hint={isGroupLink ? 'O que a GroupLink informou. Ex.: message/v2/suaconta' : 'Separe por vírgula. Ex.: grouplink/#'}>
             <input className="input" value={mqtt.topics} onChange={(e) => setMqtt((m) => ({ ...m, topics: e.target.value }))} />
           </Field>
           <Field label="ID do cliente (opcional)" hint="Fixo para o broker guardar as mensagens enquanto o SigmaPi atualiza.">
-            <input className="input" value={mqtt.clientId} placeholder="sigmapi-hrm" onChange={(e) => setMqtt((m) => ({ ...m, clientId: e.target.value }))} />
+            <input className="input" value={mqtt.clientId} placeholder="sigmapi-suaconta" onChange={(e) => setMqtt((m) => ({ ...m, clientId: e.target.value }))} />
           </Field>
           <Field label="Posição do ID no tópico (opcional)" hint="Ex.: 2 para grouplink/devices/<id>/data">
             <input className="input" value={mqtt.deviceIdTopicLevel} onChange={(e) => setMqtt((m) => ({ ...m, deviceIdTopicLevel: e.target.value }))} />

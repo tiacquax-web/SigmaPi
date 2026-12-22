@@ -24,7 +24,7 @@ const rule = {
 };
 const input = {
   id: 4405,
-  description: 'Porto Mare 1',
+  description: 'Torre Azul 1',
   channel: 1,
   min_value: 0,
   max_value: 10,
@@ -72,7 +72,7 @@ describe('Metam: o que o SigmaPi pode alterar', () => {
 
   it('entrada analógica: monta o cadastro com os ids de unidade e sinal', () => {
     expect(svc.inputBody(input, { capacityLiters: 200000 })).toEqual({
-      description: 'Porto Mare 1',
+      description: 'Torre Azul 1',
       channel: 1,
       min_value: 0,
       max_value: 10,
@@ -124,8 +124,8 @@ describe('Metam: ações contra um servidor falso', () => {
     resetMetamTokenCache();
   });
 
-  const location = { id: 'loc', connectionId: 'c1', externalId: 'loc-72', name: 'Porto Mare', metadata: { provider: 'metam', locationId: 72, imei: 'RB56', clientId: 20 } };
-  const sensor = { id: 'sen', connectionId: 'c1', externalId: 'loc-72-ai-4405', name: 'Porto Mare 1', metadata: { provider: 'metam', locationId: 72, inputId: 4405 } };
+  const location = { id: 'loc', connectionId: 'c1', externalId: 'loc-72', name: 'Torre Azul', metadata: { provider: 'metam', locationId: 72, imei: 'RB56', clientId: 20 } };
+  const sensor = { id: 'sen', connectionId: 'c1', externalId: 'loc-72-ai-4405', name: 'Torre Azul 1', metadata: { provider: 'metam', locationId: 72, inputId: 4405 } };
   const build = (reservoir?: Record<string, unknown>) =>
     new MetamActionsService(
       {
@@ -141,15 +141,15 @@ describe('Metam: ações contra um servidor falso', () => {
     );
 
   it('liga um relé mandando o estado de todos e registra quem fez', async () => {
-    const r = await build().setRelay('loc', 1, true, { name: 'Giulia' });
+    const r = await build().setRelay('loc', 1, true, { name: 'Ana Souza' });
     expect(r.relays).toEqual([true, true]);
     expect(calls.at(-1)).toEqual({ method: 'PUT', url: '/api/equipment/RB56/relay', body: [true, true] });
-    expect((meta['loc-72'].actionLog as { by: string; action: string }[])[0]).toMatchObject({ by: 'Giulia', action: 'relé ligado', channel: 1 });
+    expect((meta['loc-72'].actionLog as { by: string; action: string }[])[0]).toMatchObject({ by: 'Ana Souza', action: 'relé ligado', channel: 1 });
   });
 
   it('envia o reservatório: capacidade/altura na entrada e faixas convertidas para mca nas regras', async () => {
-    const res = { id: 'r1', name: 'Porto Mare 1', deviceId: 'sen', capacityLiters: 200000, heightCm: 300, minLevelPercent: 60, maxLevelPercent: 90, settings: { criticalLevelPercent: 25, overflowLevelPercent: 97 }, providerData: { widgetId: 13821 } };
-    const r = await build(res).pushReservoir('r1', { name: 'Giulia' });
+    const res = { id: 'r1', name: 'Torre Azul 1', deviceId: 'sen', capacityLiters: 200000, heightCm: 300, minLevelPercent: 60, maxLevelPercent: 90, settings: { criticalLevelPercent: 25, overflowLevelPercent: 97 }, providerData: { widgetId: 13821 } };
+    const r = await build(res).pushReservoir('r1', { name: 'Ana Souza' });
     const writes = calls.filter((c) => c.method !== 'GET');
     expect(writes.map((w) => `${w.method} ${w.url}`)).toEqual(['PUT /api/equipment/RB56/analogic-input/4405', 'PUT /api/alert/12330', 'PUT /api/alert/12331']);
     expect(writes[0].body).toMatchObject({ reservoir_capacity_in_liters: 200000, reservoir_height: 3 });
@@ -159,7 +159,7 @@ describe('Metam: ações contra um servidor falso', () => {
   });
 
   it('alerta da Metam: marca visto, encerra e comenta pela regra', async () => {
-    await build().alertAction('a1', { seen: true, status: 'finished', comment: 'Bomba religada' }, { name: 'Giulia' });
+    await build().alertAction('a1', { seen: true, status: 'finished', comment: 'Bomba religada' }, { name: 'Ana Souza' });
     expect(calls.filter((c) => c.method !== 'GET').map((w) => [w.method, w.url, w.body])).toEqual([
       ['PATCH', '/api/location/received-alerts/u1', null],
       ['PATCH', '/api/alert/received-status/12330', { status: 'finished' }],
