@@ -7,7 +7,7 @@
  */
 window.SIGMAPI_CONFIG = {
   // Endereço do painel (botão "Acessar"). Ex.: https://app.sigmapi.com.br
-  painelUrl: 'https://167-172-20-184.sslip.io',
+  painelUrl: 'https://app.sigmapi.com.br',
   // Para onde o formulário de orçamento envia. Vazio = mesmo endereço do site (/api/public/orcamentos).
   // Se o site estiver em outro servidor (ex.: Vercel), use o endereço do painel.
   apiUrl: '',

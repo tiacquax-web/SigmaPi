@@ -49,7 +49,7 @@ describe('Reservatório: faixas, ajustes e dados do provedor', () => {
     const res = r({ syncFromProvider: true });
     ReservoirsService.applyProvider(res, {
       externalDeviceId: 'x',
-      name: 'Porto Mare 1',
+      name: 'Torre Azul 1',
       capacityLiters: 180000,
       heightCm: 300,
       thresholds: { criticalPercent: 30, lowPercent: 55, highPercent: 88, overflowPercent: 95 },

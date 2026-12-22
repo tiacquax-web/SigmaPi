@@ -18,6 +18,7 @@ import { UnitDetailPage } from './pages/UnitDetail';
 import { ApiPage } from './pages/ApiPage';
 import { FieldReaderApp } from './pages/FieldReader';
 import { FieldReadingsPage } from './pages/FieldReadings';
+import { SelfReadingPage } from './pages/SelfReading';
 import { DashboardPage } from './pages/Dashboard';
 import { DeviceDetailPage } from './pages/DeviceDetail';
 import { DevicesPage } from './pages/Devices';
@@ -54,6 +55,14 @@ export function App() {
 function Shell() {
   const { user, loading } = useAuth();
   const { pathname } = useLocation();
+  // Página do morador: só com o link da unidade, com ou sem alguém logado no aparelho.
+  if (pathname.startsWith('/autoleitura/')) {
+    return (
+      <Routes>
+        <Route path="autoleitura/:token" element={<SelfReadingPage />} />
+      </Routes>
+    );
+  }
   if (loading) return <Spinner label="Carregando…" />;
   // O link do e-mail vale mesmo com outra pessoa conectada neste navegador.
   if (pathname === '/redefinir-senha') return <ResetPasswordPage />;

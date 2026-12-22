@@ -90,3 +90,5 @@ jobs:
           node scripts/smoke-troca.mjs
           # Leitura em campo: trava, conferência, troca de medidor e IA (com serviço falso).
           FIELD_AI_SMOKE=1 node scripts/smoke-campo.mjs
+          # Nada visível a clientes pode citar quem opera a plataforma nem os outros sistemas dela.
+          node scripts/smoke-sigilo.mjs

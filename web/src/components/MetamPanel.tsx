@@ -568,7 +568,7 @@ function PublicLinks({ deviceId, supervisoryId }: { deviceId: string; supervisor
           }
         >
           <Field label="Descrição">
-            <input className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Síndico Porto Mare" />
+            <input className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Síndico Torre Azul" />
           </Field>
           <div className="grid grid-cols-2 gap-x-4">
             <Field label="Vence em (opcional)">

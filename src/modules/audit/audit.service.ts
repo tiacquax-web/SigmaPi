@@ -30,6 +30,8 @@ export interface AuditQuery {
   entity?: string;
   entityId?: string;
   search?: string;
+  /** Inclui o que só a plataforma vê. */
+  internal?: boolean;
   /** Página seguinte: id do último item recebido. */
   before?: string;
   limit?: number;
@@ -38,6 +40,7 @@ export interface AuditQuery {
 /** Nome do registro quando quem chamou só informou o id ($8 = tipo, $9 = id). */
 const NAME_OF = `CASE $8::varchar
   WHEN 'condominium' THEN (SELECT name FROM condominiums WHERE id::text = $9)
+  WHEN 'unit' THEN (SELECT CASE WHEN block = '' THEN number ELSE block || ' · ' || number END FROM units WHERE id::text = $9)
   WHEN 'connection' THEN (SELECT name FROM provider_connections WHERE id::text = $9)
   WHEN 'reservoir' THEN (SELECT name FROM reservoirs WHERE id::text = $9)
   WHEN 'user' THEN (SELECT name FROM users WHERE id::text = $9)
@@ -63,8 +66,10 @@ export class AuditService {
     if (!actor) return;
     try {
       await this.db.query(
-        `INSERT INTO audit_log (request_id, actor_id, actor_name, actor_email, actor_support, ip, action, entity, entity_id, entity_name, condominium_id, label, changes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::varchar, $9::varchar, coalesce($10, ${NAME_OF}), $11, $12, $13)`,
+        `INSERT INTO audit_log (request_id, actor_id, actor_name, actor_email, actor_support, ip, action, entity, entity_id, entity_name, condominium_id, label, changes, internal)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::varchar, $9::varchar, coalesce($10, ${NAME_OF}),
+           coalesce($11, CASE WHEN $8::varchar = 'unit' THEN (SELECT condominium_id FROM units WHERE id::text = $9) END), $12, $13,
+           $8::varchar = 'connection' AND EXISTS (SELECT 1 FROM provider_connections WHERE id::text = $9 AND audit_internal(provider_code)))`,
         [
           actor.requestId,
           actor.id,
@@ -111,8 +116,8 @@ export class AuditService {
   }
 
   /** Todos os registros de uma linha agrupada. */
-  group(requestId: string, entity: string, action: string) {
-    return this.db.query(`SELECT ${COLUMNS} FROM audit_log WHERE request_id = $1 AND entity = $2 AND action = $3 ORDER BY id LIMIT 500`, [requestId, entity, action]);
+  group(requestId: string, entity: string, action: string, internal = false) {
+    return this.db.query(`SELECT ${COLUMNS} FROM audit_log WHERE request_id = $1 AND entity = $2 AND action = $3 AND ($4 OR NOT internal) ORDER BY id LIMIT 500`, [requestId, entity, action, internal]);
   }
 
   /** Linhas para a planilha (sem agrupar). */
@@ -125,13 +130,13 @@ export class AuditService {
   actors() {
     return this.db.query(
       `SELECT DISTINCT ON (actor_id) actor_id AS "id", actor_name AS "name", actor_email AS "email"
-         FROM audit_log WHERE actor_id IS NOT NULL ORDER BY actor_id, id DESC`,
+         FROM audit_log WHERE actor_id IS NOT NULL AND NOT internal ORDER BY actor_id, id DESC`,
     );
   }
 
   private filters(f: AuditQuery) {
     const params: unknown[] = [];
-    const cond: string[] = ['true'];
+    const cond: string[] = [f.internal ? 'true' : 'NOT internal'];
     const add = (sql: string, v: unknown) => {
       params.push(v);
       cond.push(sql.replaceAll('?', `$${params.length}`));

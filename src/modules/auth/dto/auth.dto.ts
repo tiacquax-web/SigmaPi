@@ -14,7 +14,7 @@ export class LoginDto {
 }
 
 export class SetupDto {
-  @ApiProperty({ example: 'Giulia' })
+  @ApiProperty({ example: 'Ana Souza' })
   @IsString()
   @Length(2, 150)
   name: string;

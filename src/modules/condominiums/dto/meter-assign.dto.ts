@@ -47,7 +47,7 @@ export class MeterAssignRowDto {
   @IsUUID()
   condominiumId?: string | null;
 
-  @ApiPropertyOptional({ description: 'Nome do condomínio (criado se não existir)', example: 'East Side Méier' })
+  @ApiPropertyOptional({ description: 'Nome do condomínio (criado se não existir)', example: 'Jardim Café' })
   @IsOptional()
   @IsString()
   @MaxLength(200)

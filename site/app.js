@@ -1,7 +1,7 @@
 /* Site institucional do SigmaPi: links do painel, galeria de telas, menu e formulário de orçamento. */
 (function () {
   var cfg = window.SIGMAPI_CONFIG || {};
-  var painel = (cfg.painelUrl || 'https://167-172-20-184.sslip.io').replace(/\/+$/, '');
+  var painel = (cfg.painelUrl || 'https://app.sigmapi.com.br').replace(/\/+$/, '');
   var api = (cfg.apiUrl || '').replace(/\/+$/, '');
 
   document.querySelectorAll('[data-painel]').forEach(function (a) {

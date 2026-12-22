@@ -91,7 +91,7 @@ curl -X POST https://SEU-ENDERECO/api/admin/connections \
   -H 'x-admin-key: SUA_X_ADMIN_KEY' -H 'content-type: application/json' \
   -d '{
     "providerCode": "grouplink",
-    "name": "GroupLink - HRM",
+    "name": "GroupLink - Condomínios",
     "settings": { "batch": { "driver": "s3", "bucket": "sigmapi-grouplink", "prefix": "",
                              "region": "us-east-1", "endpoint": "https://nyc3.digitaloceanspaces.com" } },
     "credentials": { "accessKeyId": "CHAVE_DE_LEITURA", "secretAccessKey": "SEGREDO_DE_LEITURA" }
@@ -110,7 +110,8 @@ Tudo pelo Console do Droplet:
 | Atualizar para a última versão do GitHub | `sudo /opt/sigmapi/deploy/atualizar.sh` |
 | Ver os logs | `cd /opt/sigmapi && docker compose -f deploy/docker-compose.prod.yml logs -f api` |
 | Fazer backup agora | `sudo /opt/sigmapi/deploy/backup.sh` |
-| Ver/fixar o tipo dos medidores (água, gás, energia) por condomínio | `sudo /opt/sigmapi/deploy/tipo-medidores.sh` ou `sudo /opt/sigmapi/deploy/tipo-medidores.sh "east side" gas` |
+| Preparar o servidor para o repositório privado (antes de mudar no GitHub) | `sudo /opt/sigmapi/deploy/repositorio-privado.sh` |
+| Ver/fixar o tipo dos medidores (água, gás, energia) por condomínio | `sudo /opt/sigmapi/deploy/tipo-medidores.sh` ou `sudo /opt/sigmapi/deploy/tipo-medidores.sh "jardim" gas` |
 | Restaurar um backup | `sudo /opt/sigmapi/deploy/restaurar.sh backups/ARQUIVO.dump` |
 | Ver se está tudo no ar | `sudo /opt/sigmapi/deploy/verificar.sh` |
 | Trocar o endereço (domínio) | `sudo /opt/sigmapi/deploy/dominio.sh seu.dominio.com.br` |

@@ -3,7 +3,7 @@ import { AcquaxClient, AcquaxError } from './acquax-client.js';
 import { acquaxAlertCode, buildMeterReadings, buildReservoirReadings, chunk, toBrasiliaIso } from './acquax-mapper.js';
 
 const t = new Date('2026-12-21T17:00:00Z');
-const res = (over: Record<string, unknown> = {}) => ({ id: 'r1', name: 'Porto Mare 1', deviceId: 'd1', heightCm: 300, settings: null, ...over });
+const res = (over: Record<string, unknown> = {}) => ({ id: 'r1', name: 'Torre Azul 1', deviceId: 'd1', heightCm: 300, settings: null, ...over });
 
 describe('AcquaX: reservatórios', () => {
   it('data em horário de Brasília', () => {
@@ -21,7 +21,7 @@ describe('AcquaX: reservatórios', () => {
       ],
     );
     expect(out).toEqual([
-      { reservoirName: 'Porto Mare 1', level: 2.35, readAt: '2026-12-21T14:00:00-03:00', temperature: 24.46, batteryVoltage: 3.6, signalStrength: -71, deviceName: 'Sensor 1' },
+      { reservoirName: 'Torre Azul 1', level: 2.35, readAt: '2026-12-21T14:00:00-03:00', temperature: 24.46, batteryVoltage: 3.6, signalStrength: -71, deviceName: 'Sensor 1' },
     ]);
   });
 
@@ -35,7 +35,7 @@ describe('AcquaX: reservatórios', () => {
         { deviceId: 'outro', time: t, metric: 'level_cm', value: 100, unit: 'cm' },
       ],
     );
-    expect(out).toEqual([{ reservoirName: 'Porto Mare 1', level: 1.8, readAt: '2026-12-21T14:00:00-03:00' }]);
+    expect(out).toEqual([{ reservoirName: 'Torre Azul 1', level: 1.8, readAt: '2026-12-21T14:00:00-03:00' }]);
   });
 
   it('usa o ID ou o nome do AcquaX quando configurado no reservatório', () => {

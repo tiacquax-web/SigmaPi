@@ -1,4 +1,4 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsDate, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
@@ -21,6 +21,8 @@ export class AuditQueryDto {
   @ApiPropertyOptional({ enum: ['json', 'csv'] }) @IsOptional() @IsIn(['json', 'csv']) format?: 'json' | 'csv';
 }
 
+type AuditRequest = { user?: { isPlatformAdmin?: boolean } };
+
 const ACTION: Record<string, string> = { create: 'Criou', update: 'Alterou', delete: 'Excluiu', action: 'Ação' };
 const show = (v: unknown) => (v === null || v === undefined ? '(vazio)' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
@@ -34,12 +36,13 @@ export class AuditController {
   constructor(private readonly audit: AuditService) {}
 
   @Get()
-  async list(@Query() q: AuditQueryDto, @Res() res: Response) {
+  async list(@Query() q: AuditQueryDto, @Req() req: AuditRequest, @Res() res: Response) {
+    const filters = { ...q, internal: !!req.user?.isPlatformAdmin };
     if (q.format !== 'csv') {
-      res.json(await this.audit.list(q));
+      res.json(await this.audit.list(filters));
       return;
     }
-    const rows = await this.audit.exportRows(q);
+    const rows = await this.audit.exportRows(filters);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="alteracoes.csv"');
     res.send(
@@ -65,7 +68,7 @@ export class AuditController {
 
   /** Detalhe de uma operação que mexeu em vários registros. */
   @Get('requests/:requestId/:entity/:action')
-  group(@Param('requestId', ParseUUIDPipe) requestId: string, @Param('entity') entity: string, @Param('action') action: string) {
-    return this.audit.group(requestId, entity, action);
+  group(@Param('requestId', ParseUUIDPipe) requestId: string, @Param('entity') entity: string, @Param('action') action: string, @Req() req: AuditRequest) {
+    return this.audit.group(requestId, entity, action, !!req.user?.isPlatformAdmin);
   }
 }

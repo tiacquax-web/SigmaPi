@@ -19,13 +19,21 @@ export class ProviderRegistry {
     return this.byCode.has(code);
   }
 
-  list(): { code: string; name: string; pull: boolean; webhook: boolean; outbound: boolean }[] {
-    return [...this.byCode.values()].map((a) => ({
-      code: a.code,
-      name: a.displayName,
-      pull: a.capabilities.pull,
-      webhook: a.capabilities.webhook,
-      outbound: !!a.capabilities.outbound,
-    }));
+  /** O provedor existe para quem está pedindo? Os da plataforma ficam escondidos das empresas clientes. */
+  visible(code: string, platformAdmin: boolean): boolean {
+    return platformAdmin || !this.byCode.get(code)?.platformOnly;
+  }
+
+  list(platformAdmin = false) {
+    return [...this.byCode.values()]
+      .filter((a) => this.visible(a.code, platformAdmin))
+      .map((a) => ({
+        code: a.code,
+        name: a.displayName,
+        pull: a.capabilities.pull,
+        webhook: a.capabilities.webhook,
+        outbound: !!a.capabilities.outbound,
+        ...(a.panel ? { panel: a.panel } : {}),
+      }));
   }
 }

@@ -33,8 +33,11 @@ export class AuditLog1766755100000 implements MigrationInterface {
         entity_name varchar(300),
         condominium_id uuid,
         label varchar(300),
-        changes jsonb NOT NULL DEFAULT '[]'
+        changes jsonb NOT NULL DEFAULT '[]',
+        internal boolean NOT NULL DEFAULT false
       )`);
+    // Integrações que só a plataforma enxerga: o registro delas também não aparece para a empresa cliente.
+    await q.query(`CREATE FUNCTION audit_internal(provider text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $fn$ SELECT coalesce(provider IN ('acquax'), false) $fn$`);
     await q.query(`CREATE INDEX idx_audit_log_tenant ON audit_log (tenant_id, id DESC)`);
     await q.query(`CREATE INDEX idx_audit_log_condo ON audit_log (condominium_id, id DESC) WHERE condominium_id IS NOT NULL`);
     await q.query(`CREATE INDEX idx_audit_log_request ON audit_log (request_id)`);
@@ -103,7 +106,7 @@ export class AuditLog1766755100000 implements MigrationInterface {
         ELSIF r ? 'meter_id' THEN
           SELECT u.condominium_id INTO condo FROM meters m JOIN units u ON u.id = m.unit_id WHERE m.id = (r ->> 'meter_id')::uuid;
         END IF;
-        INSERT INTO audit_log (tenant_id, request_id, actor_id, actor_name, actor_email, actor_support, ip, action, entity, entity_id, entity_name, condominium_id, changes)
+        INSERT INTO audit_log (tenant_id, request_id, actor_id, actor_name, actor_email, actor_support, ip, action, entity, entity_id, entity_name, condominium_id, changes, internal)
         VALUES (
           CASE WHEN TG_TABLE_NAME = 'tenants' THEN (r ->> 'id')::uuid ELSE (r ->> 'tenant_id')::uuid END,
           (actor ->> 'requestId')::uuid, (actor ->> 'id')::uuid, left(actor ->> 'name', 200), left(actor ->> 'email', 200),
@@ -112,7 +115,7 @@ export class AuditLog1766755100000 implements MigrationInterface {
           TG_ARGV[0], r ->> 'id',
           left(coalesce(r ->> 'name', CASE WHEN r ? 'number' THEN concat_ws(' · ', nullif(r ->> 'block', ''), r ->> 'number') END, r ->> 'code', r ->> 'new_code', r ->> 'label',
             CASE WHEN r ? 'meter_id' THEN (SELECT code FROM meters WHERE id = (r ->> 'meter_id')::uuid) END), 300),
-          condo, diff);
+          condo, diff, TG_TABLE_NAME = 'provider_connections' AND (audit_internal(o ->> 'provider_code') OR audit_internal(n ->> 'provider_code')));
         RETURN NULL;
       EXCEPTION WHEN OTHERS THEN
         -- O registro nunca impede o trabalho de quem está usando o painel.
@@ -159,6 +162,7 @@ export class AuditLog1766755100000 implements MigrationInterface {
     await q.query(`DROP FUNCTION audit_attach(regclass, text, text[], text)`);
     await q.query(`DROP FUNCTION audit_diff(jsonb, jsonb, text[], text)`);
     await q.query(`DROP FUNCTION audit_value(text, jsonb)`);
+    await q.query(`DROP FUNCTION audit_internal(text)`);
     await q.query(`DROP TABLE audit_log`);
   }
 }
