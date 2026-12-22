@@ -188,7 +188,7 @@ export const periodStatusHelp = {
   ok: 'Leituras no início e no fim do período.',
   parcial: 'O medidor começou a enviar depois do início do período; o consumo conta a partir da primeira leitura.',
   sem_leituras: 'Não há leituras do medidor neste período.',
-  virada: 'A leitura final é menor que a inicial (troca ou virada do medidor). Confira antes de usar no rateio.',
+  virada: 'A leitura final é menor que a inicial (virada do medidor ou troca não registrada). Se o medidor foi trocado, use "Trocar medidor".',
 } as const;
 
 export const notificationKindLabel: Record<string, string> = {
