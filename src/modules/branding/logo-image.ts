@@ -59,7 +59,8 @@ export function parseImage(data: Buffer): LogoImage | null {
   return null;
 }
 
-function download(url: string): Promise<Buffer> {
+/** Baixa uma imagem https da internet pública, com limite de tamanho e tempo. */
+export function downloadImage(url: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     const host = u.hostname.replace(/^\[|\]$/g, '');
@@ -87,5 +88,5 @@ function download(url: string): Promise<Buffer> {
 /** Lê o logo (data URL ou https). Formato que e-mail/PDF não aceitam (SVG, WebP) devolve null. */
 export async function loadLogo(url: string): Promise<LogoImage | null> {
   const inline = url.match(/^data:image\/[a-z+]+;base64,(.+)$/s);
-  return parseImage(inline ? Buffer.from(inline[1], 'base64') : await download(url));
+  return parseImage(inline ? Buffer.from(inline[1], 'base64') : await downloadImage(url));
 }

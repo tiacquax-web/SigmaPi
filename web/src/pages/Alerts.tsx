@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { BellOff, Check, CheckCheck } from 'lucide-react';
+import { BellOff, BellRing, Check, CheckCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { AlertStatusBadge, Card, Empty, PageHeader, Segmented, SeverityBadge, Spinner, Tag, useToast } from '../components/ui';
@@ -48,12 +48,9 @@ export function AlertsPage() {
         title="Alertas"
         subtitle="Reconheça para avisar a equipe que alguém está cuidando; resolva quando o problema acabar. Regras com resolução automática fecham sozinhas."
         actions={
-          'Notification' in window &&
-          Notification.permission === 'default' && (
-            <button className="btn" onClick={() => Notification.requestPermission()}>
-              Ativar notificações do navegador
-            </button>
-          )
+          <Link to="/conta#avisos" className="btn">
+            <BellRing size={15} /> Receber no celular
+          </Link>
         }
       />
       <Card

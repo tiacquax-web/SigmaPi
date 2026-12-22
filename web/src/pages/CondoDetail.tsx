@@ -967,7 +967,7 @@ function LogTab({ condoId }: { condoId: string }) {
               <tr key={n.id}>
                 <td className="whitespace-nowrap text-ink-2">{dateTime(n.createdAt)}</td>
                 <td>{notificationKindLabel[n.kind] ?? n.kind}</td>
-                <td className="whitespace-nowrap">{n.channel === 'email' ? 'E-mail' : 'Seu sistema'}</td>
+                <td className="whitespace-nowrap">{n.channel === 'email' ? 'E-mail' : n.channel === 'push' ? 'Celular' : 'Seu sistema'}</td>
                 <td>
                   <div className="max-w-[220px] truncate">{n.recipientName ?? n.recipient}</div>
                   {n.recipientName && <div className="max-w-[220px] truncate text-xs text-ink-3">{n.recipient}</div>}

@@ -37,6 +37,8 @@ export class OrgProfileDto {
 export class CondoBrandingDto {
   @Text(80, 'Nome exibido') displayName?: string;
   @LogoField() logoUrl?: string;
+  /** Ícone quadrado do aplicativo no celular (padrão: o logo). */
+  @LogoField() iconUrl?: string;
   @ColorField() primaryColor?: string;
   @ColorField() secondaryColor?: string;
   @Text(80, 'Nome do remetente dos e-mails') emailFromName?: string;

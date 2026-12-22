@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import type { Tenant } from '../tenants/tenant.entity.js';
 
 /** Dados cadastrais e contatos (empresa contratante ou condomínio). */
@@ -21,6 +22,8 @@ export interface CondoBranding {
   /** Nome exibido (padrão: nome do condomínio, se ele tiver logo próprio; senão o da empresa). */
   displayName?: string;
   logoUrl?: string;
+  /** Ícone quadrado do aplicativo no celular (padrão: o logo). */
+  iconUrl?: string;
   primaryColor?: string;
   secondaryColor?: string;
   emailFromName?: string;
@@ -37,6 +40,8 @@ export interface ResolvedBrand {
   source: 'tenant' | 'condominium';
   displayName: string;
   logoUrl: string | null;
+  /** Ícone próprio do aplicativo; null = montar com o logo ou a inicial. */
+  iconUrl: string | null;
   primaryColor: string;
   secondaryColor: string;
   /** Contato de suporte: sempre o da empresa contratante, que atende o sistema. */
@@ -83,6 +88,8 @@ export function resolveBrand(tenant: Pick<Tenant, 'id' | 'name' | 'branding' | '
     displayName,
     // Condomínio com nome próprio e sem logo não leva o logo da empresa ao lado do nome dele.
     logoUrl: c.logoUrl || (c.displayName ? null : t.logoUrl) || null,
+    // O ícone da empresa não acompanha um condomínio que tem nome ou logo próprios.
+    iconUrl: c.iconUrl || (own ? null : t.iconUrl) || null,
     primaryColor,
     // Cor principal própria sem secundária não se mistura com a secundária da empresa.
     secondaryColor: c.secondaryColor || (c.primaryColor ? c.primaryColor : t.secondaryColor) || primaryColor,
@@ -97,6 +104,11 @@ export function resolveBrand(tenant: Pick<Tenant, 'id' | 'name' | 'branding' | '
       ? org(condo.id, condo.name, c.logoUrl, { ...condo.profile, document: condo.document ?? undefined, address: condo.address ?? undefined, city: condo.city ?? undefined })
       : null,
   };
+}
+
+/** Muda quando o ícone do aplicativo muda (entra na URL, para não ficar preso em cache). */
+export function iconVersion(b: { productName: string; logoUrl: string | null; iconUrl: string | null; primaryColor: string | null }): string {
+  return createHash('sha256').update(JSON.stringify([b.productName, b.logoUrl, b.iconUrl, b.primaryColor])).digest('hex').slice(0, 10);
 }
 
 /** Junta o salvo com o enviado; campo vazio ('' ou null) apaga. */
