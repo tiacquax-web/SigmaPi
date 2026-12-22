@@ -3,6 +3,7 @@
  * (consumo com picos de manhã e à noite, reservatórios enchendo e esvaziando) para
  * mostrar o painel funcionando sem servidor. Nada aqui é usado em produção.
  */
+import { registerBillingDemo } from './demoBilling';
 import type { AuditItem,
   Alert,
   AlertRule,
@@ -926,6 +927,7 @@ on('POST', '/admin/condominiums', (_m, _q, b) => add(condos, { id: uid(Date.now(
 on('GET', '/admin/condominiums/:id', (m) => condos.find((c) => c.id === m[1]) ?? notFound());
 on('PATCH', '/admin/condominiums/:id', (m, _q, b) => Object.assign(condos.find((c) => c.id === m[1]) ?? notFound(), b));
 on('GET', '/admin/condominiums/:id/reservoirs', (m) => condoReservoirs(m[1]).map((r) => ({ ...r, state: reservoirState(r) })));
+registerBillingDemo(on, (id) => unitsDemo.filter((u) => u.condominiumId === id).map(withMeters), (id) => condos.find((c) => c.id === id)?.name ?? '');
 on('GET', '/admin/condominiums/:id/units', (m) => unitsDemo.filter((u) => u.condominiumId === m[1]).map(withMeters));
 on('POST', '/admin/condominiums/:id/units', (m, _q, b) => {
   const { meterIds = [], ...rest } = b;

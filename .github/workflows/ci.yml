@@ -90,6 +90,8 @@ jobs:
           node scripts/smoke-troca.mjs
           # Conector configurável: webhook, planilha, bloqueio da rede interna e isolamento.
           node scripts/smoke-conector.mjs
+          # Cobrança individual: cálculo do ciclo, trava, documentos e isolamento.
+          node scripts/smoke-cobranca.mjs
           # Leitura em campo: trava, conferência, troca de medidor e IA (com serviço falso).
           FIELD_AI_SMOKE=1 node scripts/smoke-campo.mjs
           # Nada visível a clientes pode citar quem opera a plataforma nem os outros sistemas dela.

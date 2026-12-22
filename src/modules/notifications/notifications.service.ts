@@ -82,7 +82,8 @@ export class NotificationsService implements OnApplicationBootstrap {
     return this.mailer.configured;
   }
 
-  private async mail(kind: string, condominiumId: string | null, to: Recipient, subject: string, html: string, text: string, attachments: MailAttachment[] = []) {
+  /** Envia com a marca do condomínio (ou da empresa) e registra no histórico de envios. */
+  async mail(kind: string, condominiumId: string | null, to: Recipient, subject: string, html: string, text: string, attachments: MailAttachment[] = []) {
     let status: 'sent' | 'failed' | 'skipped';
     let detail: string | null = null;
     const brand = await this.branding.forCondominium(condominiumId);

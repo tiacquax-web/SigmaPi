@@ -13,6 +13,8 @@ export const Events = {
   LEAK_SUSPECTED: 'insight.leak_suspected',
   /** Relatório de consumo do período (rateio) enviado aos responsáveis. */
   CONSUMPTION_REPORT: 'condominium.consumption_report',
+  /** Ciclo da cobrança individual fechado: valor de cada unidade. */
+  BILLING_CLOSED: 'condominium.billing_closed',
   /** Aparelho de um medidor trocado (interno: encerra alertas do antigo e reaprende o padrão). */
   METER_REPLACED: 'meter.replaced',
 } as const;

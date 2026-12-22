@@ -23,6 +23,7 @@ const EVENTS: { value: string; label: string }[] = [
   { value: 'condominium.digest', label: 'Resumo diário do condomínio' },
   { value: 'insight.leak_suspected', label: 'Suspeita de vazamento (com a unidade)' },
   { value: 'condominium.consumption_report', label: 'Relatório de consumo por unidade' },
+  { value: 'condominium.billing_closed', label: 'Cobrança fechada, com o valor de cada unidade' },
 ];
 
 function Secret({ label, value, note }: { label: string; value: string; note: string }) {
