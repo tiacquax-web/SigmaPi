@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ArrowLeft, BellPlus, ListPlus, Droplets, Download, Home, Link2, Mail, Pencil, Plus, Send, Settings, Trash2, TriangleAlert, Unlink, UserRound } from 'lucide-react';
+import { History, ArrowLeft, BellPlus, ListPlus, Droplets, Download, Home, Link2, Mail, Pencil, Plus, Send, Settings, Trash2, TriangleAlert, Unlink, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { CondoBrandTab } from '../components/CondoBrandTab';
@@ -32,7 +32,7 @@ const unitOf = (u: string) => (u === 'm3' ? 'm³' : u);
 export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
   const params = useParams();
   const id = restrictedId ?? params.id!;
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const toast = useToast();
   const [search] = useSearchParams();
   const [tab, setTab] = useState<Tab>(() => (search.get('aba') as Tab | null) ?? 'consumo');
@@ -61,7 +61,7 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
   return (
     <>
       {!restrictedId && (
-        <Link to="/condominios" className="mb-3 inline-flex items-center gap-1 text-sm text-ink-2 hover:text-ink">
+        <Link to={user?.condominiumId ? '/' : '/condominios'} className="mb-3 inline-flex items-center gap-1 text-sm text-ink-2 hover:text-ink">
           <ArrowLeft size={14} /> Condomínios
         </Link>
       )}
@@ -74,6 +74,9 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
               <button className="btn" disabled={digest.isPending} onClick={() => digest.mutate()} title="Envia agora o resumo do dia anterior para os responsáveis e para o seu sistema">
                 <Send size={15} /> Enviar resumo agora
               </button>
+              <Link className="btn" to={`/alteracoes?condominio=${id}`} title="Quem alterou o quê neste condomínio">
+                <History size={15} /> Alterações
+              </Link>
               <button className="btn" onClick={() => setEditing(true)}>
                 <Settings size={15} /> Configurações
               </button>

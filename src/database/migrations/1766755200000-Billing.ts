@@ -9,8 +9,8 @@ const TABLES = ['billing_tariffs', 'billing_configs', 'billing_unit_settings', '
  * Cobrança individual: tarifas com data de início, regras por condomínio, fechamento do ciclo,
  * linha de cada unidade e modelo da filipeta/planilha/arquivo da administradora.
  */
-export class Billing1766755000000 implements MigrationInterface {
-  name = 'Billing1766755000000';
+export class Billing1766755200000 implements MigrationInterface {
+  name = 'Billing1766755200000';
 
   async up(q: QueryRunner): Promise<void> {
     // versions: [{ validFrom: 'AAAA-MM-DD', definition: {...} }]
@@ -107,6 +107,9 @@ export class Billing1766755000000 implements MigrationInterface {
       await q.query(`CREATE POLICY tenant_isolation ON ${t} USING ${POLICY} WITH CHECK ${POLICY}`);
       if (role.length) await q.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ${t} TO sigmapi_tenant`);
     }
+    // Ciclos e linhas ficam de fora: o cálculo regrava tudo; as ações são registradas pelas rotas (@Audit).
+    await q.query(`SELECT audit_attach('billing_tariffs', 'billing_tariff'), audit_attach('billing_configs', 'billing_config', ARRAY['tariff_id']),
+      audit_attach('billing_unit_settings', 'billing_unit'), audit_attach('billing_templates', 'billing_template')`);
   }
 
   async down(q: QueryRunner): Promise<void> {

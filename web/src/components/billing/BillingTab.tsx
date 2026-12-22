@@ -19,8 +19,8 @@ type View = 'fechamentos' | 'regras' | 'unidades' | 'modelo';
 
 /** Aba "Cobrança" do condomínio. Síndico e perfil de leitura veem só os fechamentos. */
 export function BillingTab({ condo }: { condo: Condominium }) {
-  const { can, user } = useAuth();
-  const admin = can('admin') && !user?.condominiumId;
+  const { can } = useAuth();
+  const admin = can('admin');
   const [view, setView] = useState<View>('fechamentos');
   const [params, setParams] = useSearchParams();
   const cycleId = params.get('fechamento');

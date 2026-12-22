@@ -109,7 +109,7 @@ describe('leitura de .xlsx', () => {
     const buf = zipStore({
       'xl/workbook.xml': '<workbook><sheets><sheet name="Medidores" sheetId="1" r:id="rId1"/></sheets></workbook>',
       'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Type="x" Target="worksheets/sheet1.xml"/></Relationships>',
-      'xl/sharedStrings.xml': '<sst><si><t>dispositivo</t></si><si><t>condomínio</t></si><si><r><t>East Side </t></r><r><t>Méier</t></r></si></sst>',
+      'xl/sharedStrings.xml': '<sst><si><t>dispositivo</t></si><si><t>condomínio</t></si><si><r><t>Jardim </t></r><r><t>Café</t></r></si></sst>',
       'xl/worksheets/sheet1.xml':
         '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>' +
         '<row r="2"><c r="A2"><v>128432</v></c><c r="B2" t="s"><v>2</v></c></row>' +
@@ -117,7 +117,7 @@ describe('leitura de .xlsx', () => {
     });
     expect(await readXlsx(buf)).toEqual([
       ['dispositivo', 'condomínio'],
-      ['128432', 'East Side Méier'],
+      ['128432', 'Jardim Café'],
       ['128433', '', 'A & B'],
     ]);
   });

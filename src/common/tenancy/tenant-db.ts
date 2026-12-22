@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { PostgresQueryRunner } from 'typeorm/driver/postgres/PostgresQueryRunner.js';
-import { runAsSystem, runWithTenant, tenantSetting } from './tenant-context.js';
+import { actorSetting, runAsSystem, runWithTenant, tenantSetting } from './tenant-context.js';
 
 /** Papel sem privilégios de superusuário: com ele o Postgres aplica as políticas de isolamento. */
 export const TENANT_ROLE = 'sigmapi_tenant';
@@ -13,7 +13,7 @@ type PgClient = { query: (sql: string, params?: unknown[]) => Promise<unknown> }
 
 /**
  * Cada vez que o TypeORM pega uma conexão do pool, informa a empresa da operação
- * (app.tenant_id) e assume o papel sigmapi_tenant. Assim nenhuma consulta, nem as SQL
+ * (app.tenant_id), quem está agindo (app.actor, para o registro de alterações) e assume o papel sigmapi_tenant. Assim nenhuma consulta, nem as SQL
  * escritas à mão, enxerga dados de outra empresa.
  */
 export function installTenantHook() {
@@ -25,7 +25,8 @@ export function installTenantHook() {
     const client = await original.call(this);
     if (!had) {
       const role = roleReady ? `SET ROLE ${TENANT_ROLE}; ` : '';
-      await client.query(`${role}SELECT set_config('app.tenant_id', '${tenantSetting().replace(/[^0-9a-f-]/gi, '')}', false)`);
+      const tenant = tenantSetting().replace(/[^0-9a-f-]/gi, '');
+      await client.query(`${role}SELECT set_config('app.tenant_id', '${tenant}', false), set_config('app.actor', '${actorSetting()}', false)`);
     }
     return client;
   };

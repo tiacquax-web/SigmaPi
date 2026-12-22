@@ -1,7 +1,8 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Metrics, MeterUtility } from '../../common/enums.js';
+import { AccessActor, allowedCondos, assertCondoAccess } from '../auth/access.js';
 import { APP_TIMEZONE } from '../../common/utils/timezone.js';
 import {
   CompareBucket,
@@ -60,11 +61,8 @@ export class CompareService {
     private readonly consumption: ConsumptionService,
   ) {}
 
-  async compare(p: CompareParams, actor?: { condominiumId?: string | null }, now = new Date()) {
-    if (actor?.condominiumId) {
-      if (p.condominiumId && p.condominiumId !== actor.condominiumId) throw new ForbiddenException('Acesso restrito ao seu condomínio');
-      p = { ...p, condominiumId: actor.condominiumId };
-    }
+  async compare(p: CompareParams, actor?: AccessActor, now = new Date()) {
+    if (p.condominiumId) assertCondoAccess(actor, p.condominiumId);
     const specs = p.periods.map((t) => parsePeriod(t));
     if (!specs.length || specs.some((s) => !s)) throw new BadRequestException('Informe os períodos como AAAA-MM-DD ou AAAA-MM-DD..AAAA-MM-DD');
     if (specs.length > MAX_PERIODS) throw new BadRequestException(`Compare no máximo ${MAX_PERIODS} períodos`);
@@ -74,8 +72,8 @@ export class CompareService {
     const periods = list.map((s) => resolvePeriod(s, bucket, TZ));
 
     const utility = p.utility ?? MeterUtility.WATER;
-    // Usuário de um condomínio só enxerga o seu; os demais recebem a lista inteira para o filtro da tela.
-    const scope = actor?.condominiumId ?? undefined;
+    // Acesso restrito só enxerga os próprios condomínios; os demais recebem a lista inteira para o filtro da tela.
+    const scope = allowedCondos(actor);
     const all = p.kind === 'meter' ? await this.meterTargets(utility, scope) : await this.reservoirTargets(scope);
     const wanted = p.ids?.length ? new Set(p.ids) : null;
     // Sem escolha: o medidor geral fica fora da soma (senão a água das unidades conta duas vezes).
@@ -137,16 +135,16 @@ export class CompareService {
 
   // ------------------------------------------------------------ alvos
 
-  private async meterTargets(utility: MeterUtility, condominiumId?: string): Promise<Target[]> {
+  private async meterTargets(utility: MeterUtility, condominiumIds: string[] | null): Promise<Target[]> {
     const rows: Record<string, unknown>[] = await this.db.query(
       `SELECT m.id, m.device_id, m.code, m.name, m.unit, m.multiplier, m.settings, u.condominium_id, c.name AS condominium,
               CASE WHEN u.id IS NULL THEN NULL WHEN u.block = '' THEN u.number ELSE u.block || ' · ' || u.number END AS unit_label
          FROM meters m
          LEFT JOIN units u ON u.id = m.unit_id
          LEFT JOIN condominiums c ON c.id = u.condominium_id
-        WHERE m.active AND m.device_id IS NOT NULL AND m.utility = $1 AND ($2::uuid IS NULL OR u.condominium_id = $2::uuid)
+        WHERE m.active AND m.device_id IS NOT NULL AND m.utility = $1 AND ($2::uuid[] IS NULL OR u.condominium_id = ANY($2::uuid[]))
         ORDER BY c.name NULLS LAST, unit_label NULLS LAST, m.code`,
-      [utility, condominiumId ?? null],
+      [utility, condominiumIds],
     );
     return rows.map((r) => ({
       id: r.id as string,
@@ -161,13 +159,13 @@ export class CompareService {
     }));
   }
 
-  private async reservoirTargets(condominiumId?: string): Promise<Target[]> {
+  private async reservoirTargets(condominiumIds: string[] | null): Promise<Target[]> {
     const rows: Record<string, unknown>[] = await this.db.query(
       `SELECT r.id, r.device_id, r.name, r.capacity_liters, r.height_cm, r.settings, r.condominium_id, c.name AS condominium, r.group_name
          FROM reservoirs r LEFT JOIN condominiums c ON c.id = r.condominium_id
-        WHERE r.active AND r.device_id IS NOT NULL AND ($1::uuid IS NULL OR r.condominium_id = $1::uuid)
+        WHERE r.active AND r.device_id IS NOT NULL AND ($1::uuid[] IS NULL OR r.condominium_id = ANY($1::uuid[]))
         ORDER BY c.name NULLS LAST, r.name`,
-      [condominiumId ?? null],
+      [condominiumIds],
     );
     return rows.map((r) => ({
       id: r.id as string,

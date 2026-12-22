@@ -10,8 +10,11 @@ export interface SessionUser {
   name: string;
   email?: string;
   role: Role;
-  /** Acesso de síndico: só enxerga este condomínio. */
+  accessScope?: 'company' | 'condominiums' | 'unit';
+  /** Preenchido para quem tem acesso restrito (o primeiro condomínio). */
   condominiumId?: string | null;
+  /** Condomínios liberados (síndico: um; administradora: vários); null = todos. */
+  condominiumIds?: string[] | null;
   tenantId?: string;
   /** Marca da empresa em que o usuário está. */
   tenant?: Brand;
@@ -372,8 +375,10 @@ export interface ProviderInfo {
   code: string;
   name: string;
   pull: boolean;
-  /** Integração de saída (o SigmaPi envia dados, ex.: AcquaX Control). */
+  /** Integração de saída (o SigmaPi envia dados). */
   outbound?: boolean;
+  /** Textos do formulário da integração de saída. */
+  panel?: { title: string; intro: string; keyLabel: string; baseUrl: string; metersIntro: string };
   webhook: boolean;
 }
 
@@ -443,7 +448,8 @@ export interface User {
   active: boolean;
   lastLoginAt: string | null;
   createdAt: string;
-  condominiumId?: string | null;
+  /** Condomínios liberados; null = empresa inteira. */
+  condominiumIds?: string[] | null;
 }
 
 export interface ConsumptionReport {
@@ -945,6 +951,34 @@ export interface LiveRefreshResult {
   ok: boolean;
   readings: number;
   message: string;
+}
+
+export interface AuditChange {
+  field: string;
+  from?: unknown;
+  to?: unknown;
+  /** Senha, chave ou credencial: só se sabe que mudou. */
+  secret?: boolean;
+}
+
+/** Linha do histórico de alterações; count > 1 = vários registros na mesma operação. */
+export interface AuditItem {
+  id: string;
+  at: string;
+  requestId: string | null;
+  actorId: string | null;
+  actorName: string;
+  actorEmail: string | null;
+  actorSupport: boolean;
+  ip: string | null;
+  action: 'create' | 'update' | 'delete' | 'action';
+  entity: string;
+  entityId: string | null;
+  entityName: string | null;
+  condominiumId: string | null;
+  label: string | null;
+  changes: AuditChange[];
+  count: number;
 }
 
 // ---------------------------------------------------------------- leitura em campo

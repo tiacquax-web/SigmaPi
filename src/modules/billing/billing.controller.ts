@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
+import { Audit } from '../audit/audit.decorator.js';
 import { CondoScoped } from '../auth/roles.js';
 import { BillingDocumentsService, FileOut } from './billing-documents.service.js';
 import { Actor, BillingService } from './billing.service.js';
@@ -9,6 +10,18 @@ import { AdjustmentDto, CloseCycleDto, CreateCycleDto, OverrideDto, ReasonDto, S
 import type { BillingUtility } from './entities/billing.entities.js';
 
 type Req = { user?: Actor };
+type CycleResult = { condominium?: { id: string; name: string }; reference?: string } | undefined;
+
+/** Ação em um fechamento, com o condomínio e a referência no histórico de alterações. */
+const CycleAudit = (label: string) =>
+  Audit(label, {
+    entity: 'billing_cycle',
+    condominiumOf: (r) => (r as CycleResult)?.condominium?.id,
+    detail: (_req, r) => {
+      const c = r as CycleResult;
+      return c?.condominium && c.reference ? `${c.condominium.name}, ${c.reference.split('-').reverse().join('/')}` : null;
+    },
+  });
 
 export function sendFile(res: Response, f: FileOut) {
   res.setHeader('Content-Type', f.contentType);
@@ -104,6 +117,7 @@ export class BillingController {
     return this.svc.list(id, req.user);
   }
 
+  @CycleAudit('Criou o fechamento da cobrança')
   @Post('condominiums/:id/billing/cycles')
   create(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateCycleDto, @Req() req: Req) {
     return this.svc.create(id, dto, req.user);
@@ -115,11 +129,13 @@ export class BillingController {
     return { ...(await this.svc.detail(id, req.user)), sending: this.docs.isSending(id) };
   }
 
+  @CycleAudit('Alterou a conta ou o período da cobrança')
   @Patch('billing/cycles/:id')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCycleDto, @Req() req: Req) {
     return this.svc.update(id, dto, req.user);
   }
 
+  @CycleAudit('Excluiu um fechamento da cobrança')
   @Delete('billing/cycles/:id')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.svc.remove(id);
@@ -130,27 +146,32 @@ export class BillingController {
     return this.svc.refresh(id);
   }
 
+  @CycleAudit('Mudou o consumo de uma unidade na cobrança')
   @Post('billing/cycles/:id/lines/:lineId/consumption')
   override(@Param('id', ParseUUIDPipe) id: string, @Param('lineId', ParseUUIDPipe) lineId: string, @Body() dto: OverrideDto, @Req() req: Req) {
     return this.svc.setOverride(id, lineId, dto, req.user);
   }
 
+  @CycleAudit('Ajustou o valor de uma unidade na cobrança')
   @Post('billing/cycles/:id/lines/:lineId/adjustment')
   adjustment(@Param('id', ParseUUIDPipe) id: string, @Param('lineId', ParseUUIDPipe) lineId: string, @Body() dto: AdjustmentDto, @Req() req: Req) {
     return this.svc.setAdjustment(id, lineId, dto, req.user);
   }
 
   /** Autoriza a média para todas as unidades sem leitura que têm histórico. */
+  @CycleAudit('Autorizou a cobrança pela média')
   @Post('billing/cycles/:id/use-average')
   average(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReasonDto, @Req() req: Req) {
     return this.svc.averageAll(id, dto.reason, req.user);
   }
 
+  @CycleAudit('Fechou a cobrança')
   @Post('billing/cycles/:id/close')
   close(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CloseCycleDto, @Req() req: Req) {
     return this.svc.close(id, dto.expectedTotal, req.user);
   }
 
+  @CycleAudit('Reabriu a cobrança')
   @Post('billing/cycles/:id/reopen')
   reopen(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReasonDto, @Req() req: Req) {
     return this.svc.reopen(id, dto.reason, req.user);
@@ -181,11 +202,13 @@ export class BillingController {
     sendFile(res, await this.docs.exportFile(id, req.user));
   }
 
+  @CycleAudit('Enviou filipetas por e-mail')
   @Post('billing/cycles/:id/send-slips')
   sendSlips(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SendSlipsDto, @Req() req: Req) {
     return this.docs.sendSlips(id, dto, req.user);
   }
 
+  @CycleAudit('Enviou a cobrança aos responsáveis')
   @Post('billing/cycles/:id/send-managers')
   sendManagers(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SendManagersDto, @Req() req: Req) {
     return this.docs.sendToManagers(id, dto.contactIds, req.user);

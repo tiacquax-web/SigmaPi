@@ -20,6 +20,7 @@ import { sendReport } from '../reports/reports.controller.js';
 import { ReportsService } from '../reports/reports.service.js';
 import { PatternsService } from '../patterns/patterns.service.js';
 import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
+import { Audit } from '../audit/audit.decorator.js';
 
 /**
  * API pública v1 para os outros sistemas consumirem os dados do SigmaPi.
@@ -111,6 +112,7 @@ export class PublicApiController {
     return this.alerts.list(q);
   }
 
+  @Audit('Reconheceu um alerta', { entity: 'alert', detail: (_req, a) => (a as { message?: string } | null)?.message })
   @Post('alerts/:id/acknowledge')
   @RequireScopes(ApiScope.WRITE_ALERTS)
   ack(@Param('id', ParseUUIDPipe) id: string, @CurrentApiKey() key: ApiKeyContext, @Body() _body: unknown) {

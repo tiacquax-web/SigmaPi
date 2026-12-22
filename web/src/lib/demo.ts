@@ -4,7 +4,7 @@
  * mostrar o painel funcionando sem servidor. Nada aqui é usado em produção.
  */
 import { registerBillingDemo } from './demoBilling';
-import type {
+import type { AuditItem,
   Alert,
   AlertRule,
   ApiKey,
@@ -323,7 +323,7 @@ const alerts: Alert[] = [
   { id: uid(alertSeq++), ruleId: null, source: 'provider', code: 'LEAKAGE', deviceId: uid(101), severity: 'warning', status: 'acknowledged', message: 'GroupLink: vazamento detectado no Apto 102', value: 0.36, triggeredAt: iso(Date.now() - 9 * H), acknowledgedAt: iso(Date.now() - 8 * H), acknowledgedBy: 'Equipe de campo' },
   { id: uid(alertSeq++), ruleId: uid(503), deviceId: uid(113), severity: 'info', status: 'open', message: 'Hidrômetro processo · Planta SA: bateria em 23%', value: 23, triggeredAt: iso(Date.now() - 3 * H) },
   { id: uid(alertSeq++), ruleId: uid(501), deviceId: uid(118), severity: 'warning', status: 'resolved', message: 'Reservatório R1 · Setor Pinheiros: nível 96,1% (máximo 95%)', value: 96.1, triggeredAt: iso(Date.now() - 20 * H), resolvedAt: iso(Date.now() - 19 * H) },
-  { id: uid(alertSeq++), ruleId: uid(504), deviceId: uid(108), severity: 'critical', status: 'resolved', message: 'Macromedidor DMC Pinheiros: vazão 97,4 m³/h (limite 90)', value: 97.4, triggeredAt: iso(Date.now() - 30 * H), resolvedAt: iso(Date.now() - 29 * H), acknowledgedBy: 'Giulia' },
+  { id: uid(alertSeq++), ruleId: uid(504), deviceId: uid(108), severity: 'critical', status: 'resolved', message: 'Macromedidor DMC Pinheiros: vazão 97,4 m³/h (limite 90)', value: 97.4, triggeredAt: iso(Date.now() - 30 * H), resolvedAt: iso(Date.now() - 29 * H), acknowledgedBy: 'Ana Souza' },
   { id: uid(alertSeq++), ruleId: uid(500), deviceId: uid(115), severity: 'critical', status: 'resolved', message: 'Caixa superior · Torre B: nível 18,2% (mínimo 20%)', value: 18.2, triggeredAt: iso(Date.now() - 50 * H), resolvedAt: iso(Date.now() - 47 * H) },
 ];
 
@@ -337,8 +337,9 @@ const webhooks: WebhookSub[] = [
   { id: uid(801), name: 'Central de chamados', url: 'https://chamados.exemplo.com.br/api/sigmapi', events: ['alert.opened', 'alert.updated'], enabled: true, lastStatus: '200', lastDeliveryAt: iso(Date.now() - 26 * 60_000) },
 ];
 const users: User[] = [
-  { id: uid(900), name: 'Giulia', email: 'giulia@sigmapi.com.br', role: 'admin', active: true, lastLoginAt: iso(Date.now()), createdAt: iso(Date.now() - 40 * 24 * H) },
+  { id: uid(900), name: 'Ana Souza', email: 'ana@sigmapi.com.br', role: 'admin', active: true, lastLoginAt: iso(Date.now()), createdAt: iso(Date.now() - 40 * 24 * H) },
   { id: uid(901), name: 'Central de Operações', email: 'operacao@sigmapi.com.br', role: 'operator', active: true, lastLoginAt: iso(Date.now() - 3 * H), createdAt: iso(Date.now() - 30 * 24 * H) },
+  { id: uid(903), name: 'Lar Administradora', email: 'contato@laradm.com.br', role: 'viewer', active: true, get condominiumIds() { return [condos[0].id, condos[1].id]; }, lastLoginAt: iso(Date.now() - 5 * H), createdAt: iso(Date.now() - 12 * 24 * H) },
   { id: uid(902), name: 'Diretoria', email: 'diretoria@sigmapi.com.br', role: 'viewer', active: true, lastLoginAt: iso(Date.now() - 2 * 24 * H), createdAt: iso(Date.now() - 30 * 24 * H) },
 ];
 // ---------------------------------------------------------------- empresas (multiempresa)
@@ -607,6 +608,9 @@ on('POST', '/auth/login', () => ({ token: 'demo', expiresIn: 43200, user: demoUs
 on('POST', '/auth/setup', () => ({ token: 'demo', expiresIn: 43200, user: demoUser }));
 on('GET', '/auth/me', () => demoUser);
 on('POST', '/auth/password', () => ({ ok: true }));
+on('POST', '/auth/forgot', () => ({ ok: true, emailConfigured: true }));
+on('POST', '/auth/reset/check', () => ({ valid: true }));
+on('POST', '/auth/reset', () => ({ ok: true }));
 
 on('GET', '/admin/insights/overview', overview);
 on('GET', '/admin/insights/leaks', leaks);
@@ -717,7 +721,7 @@ on('GET', '/admin/metam/devices/:id/config', (m) => metamConfig(m[1]));
 on('PUT', '/admin/metam/devices/:id/relays/:ch', (m, _q, b) => {
   const r = metamDemo.relays.find((x) => x.channel === Number(m[2]));
   if (r) r.on = !!(b as { on?: boolean })?.on;
-  metamDemo.log.unshift({ at: iso(Date.now()), by: 'Giulia', action: r?.on ? 'relé ligado' : 'relé desligado' });
+  metamDemo.log.unshift({ at: iso(Date.now()), by: 'Ana Souza', action: r?.on ? 'relé ligado' : 'relé desligado' });
   return { ok: true };
 });
 on('GET', '/admin/metam/devices/:id/supervisories/:sid/links', () => [{ id: 1, description: 'Síndico Torre A', code: 'abc123', url: 'https://supervisorio.metam.com.br/link/abc123', expire_date: null, enable_change_relay: false }]);
@@ -877,7 +881,7 @@ on('POST', '/admin/live/refresh', (_m, q) =>
     .map((c, i) => ({ connectionId: c.id, name: c.name, mode: c.providerCode === 'grouplink' ? 'batch' : 'pull', ok: true, readings: 12 + i * 7, message: `${12 + i * 7} leitura(s) nova(s)` })),
 );
 on('GET', '/admin/mqtt/status', () => [
-  { connectionId: uid(1), connected: true, clientId: 'sigmapi-hrm', cleanSession: false, messages: 42, lastMessageAt: new Date(Date.now() - 4 * 60_000).toISOString(), lastTopic: 'message/v2/hrm', connectedAt: new Date(Date.now() - 3600_000).toISOString(), subscribedAt: new Date(Date.now() - 3599_000).toISOString(), suback: [{ topic: 'message/v2/hrm', qos: 1 }], refusedTopics: [], reconnects: 0 },
+  { connectionId: uid(1), connected: true, clientId: 'sigmapi-suaconta', cleanSession: false, messages: 42, lastMessageAt: new Date(Date.now() - 4 * 60_000).toISOString(), lastTopic: 'message/v2/suaconta', connectedAt: new Date(Date.now() - 3600_000).toISOString(), subscribedAt: new Date(Date.now() - 3599_000).toISOString(), suback: [{ topic: 'message/v2/suaconta', qos: 1 }], refusedTopics: [], reconnects: 0 },
   { connectionId: uid(2), connected: true },
 ]);
 on('POST', '/admin/connections/:id/batch/import', (m) => ({ connectionId: m[1], filesFound: 2, filesProcessed: 2, readingsInserted: 1248, alarms: 1, errors: [] }));
@@ -1006,10 +1010,36 @@ on('GET', '/platform/orcamentos', () => leads);
 on('PATCH', '/platform/orcamentos/:id', (m, _q, b) => Object.assign(leads.find((x) => x.id === m[1]) ?? notFound(), b));
 
 on('GET', '/admin/users', () => users);
-on('POST', '/admin/users', (_m, _q, b) => add(users, { id: uid(Date.now() % 1e9), name: b.name, email: b.email, role: b.role ?? 'viewer', active: true, lastLoginAt: null, createdAt: iso(Date.now()) }));
+on('POST', '/admin/users', (_m, _q, b) => add(users, { id: uid(Date.now() % 1e9), name: b.name, email: b.email, role: b.role ?? 'viewer', active: true, condominiumIds: b.condominiumIds ?? null, lastLoginAt: null, createdAt: iso(Date.now()) }));
 on('PATCH', '/admin/users/:id', (m, _q, b) => {
   const { password: _p, ...rest } = b;
   return Object.assign(users.find((x) => x.id === m[1]) ?? notFound(), rest);
+});
+on('POST', '/admin/users/:id/reset-link', () => ({ url: 'https://painel.exemplo.com.br/redefinir-senha#demonstracao', email: null }));
+
+const auditDemo: AuditItem[] = (
+  [
+    [0.4, 0, 'update', 'condominium', condos[0].name, condos[0].id, null, [{ field: 'billing_day', from: 1, to: 5 }, { field: 'settings.waterTariff', from: 11.9, to: 12.75 }], 1],
+    [3, 1, 'action', 'alert', null, null, 'Reconheceu um alerta: Caixa superior com nível baixo', [], 1],
+    [26, 0, 'create', 'unit', '101', condos[1].id, null, [{ field: 'number', from: null, to: '101' }], 24],
+    [49, 0, 'update', 'user', 'Lar Administradora', null, null, [{ field: 'condominium_ids', from: condos[0].name, to: `${condos[0].name}, ${condos[1].name}` }], 1],
+    [75, 0, 'update', 'connection', 'GroupLink', null, null, [{ field: 'credentials', secret: true }], 1],
+    [98, 0, 'action', 'condominium', condos[0].name, condos[0].id, 'Enviou o relatório de consumo', [], 1],
+  ] as [number, number, AuditItem['action'], string, string | null, string | null, string | null, AuditItem['changes'], number][]
+).map(([h, who, action, entity, entityName, condominiumId, label, changes, count], i) => ({
+  id: String(100 - i), at: iso(Date.now() - h * H), requestId: `demo-${i}`, actorId: users[who].id, actorName: users[who].name, actorEmail: users[who].email, actorSupport: false, ip: null, action, entity, entityId: null, entityName, condominiumId, label, changes, count,
+}));
+on('GET', '/admin/audit', (_m, q) => {
+  const s = (q.get('search') ?? '').toLowerCase();
+  const eq = (k: string, v: string | null) => !q.get(k) || q.get(k) === v;
+  const items = auditDemo.filter((a) => eq('condominiumId', a.condominiumId) && eq('actorId', a.actorId) && eq('entity', a.entity) && `${a.entityName} ${a.actorName} ${a.label}`.toLowerCase().includes(s));
+  if (q.get('format') === 'csv') return ['data;quem;acao;registro', ...items.map((a) => [a.at, a.actorName, a.label ?? a.action, a.entityName ?? ''].join(';'))].join('\n');
+  return { items, next: null };
+});
+on('GET', '/admin/audit/actors', () => users.slice(0, 2).map((u) => ({ id: u.id, name: u.name })));
+on('GET', '/admin/audit/requests/:id/:entity/:action', (m) => {
+  const a = auditDemo.find((x) => x.requestId === m[1]) ?? notFound();
+  return Array.from({ length: a.count }, (_, i) => ({ ...a, id: `${a.id}-${i}`, entityName: String(101 + i), changes: [{ field: 'number', from: null, to: String(101 + i) }], count: 1 }));
 });
 on('DELETE', '/admin/users/:id', (m) => void remove(users, m[1]));
 

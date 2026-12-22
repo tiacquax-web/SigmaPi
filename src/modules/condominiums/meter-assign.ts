@@ -1,6 +1,6 @@
 import { splitUnit } from './unit-label.js';
 
-/** Compara nomes sem acento, caixa ou espaços repetidos ("East Side Méier" = "east side meier"). */
+/** Compara nomes sem acento, caixa ou espaços repetidos ("Jardim Café" = "jardim cafe"). */
 export function norm(s: string | null | undefined): string {
   return (s ?? '')
     .normalize('NFD')

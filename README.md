@@ -53,7 +53,8 @@ Escuro por padrão, pensado para ficar aberto 24h numa TV ou monitor da central.
 | Regras de alerta | Modelos prontos, condição, alcance, severidade, e-mails e webhooks |
 | Integrações | Conexões GroupLink/TIM/Metam, URL de webhook, testar, sincronizar, importar planilha CSV |
 | API e webhooks | Chaves de API com escopos, webhooks de saída e exemplos |
-| Usuários | Perfis Leitura, Operador e Administrador |
+| Usuários | Perfis Leitura, Operador e Administrador; acesso à empresa inteira ou só a alguns condomínios; link para criar nova senha |
+| Histórico de alterações | Quem criou, alterou, excluiu ou enviou o quê, com o antes e o depois; filtros e planilha |
 
 **Primeiro acesso:** sem usuários cadastrados, o painel pede para criar o administrador. Também dá para criar
 na inicialização com `ADMIN_EMAIL` e `ADMIN_PASSWORD`.
@@ -159,7 +160,7 @@ curl -X POST localhost:3000/api/admin/connections \
   -H 'x-admin-key: SUA_CHAVE' -H 'content-type: application/json' \
   -d '{
     "providerCode": "grouplink",
-    "name": "GroupLink - HRM",
+    "name": "GroupLink - Condomínios",
     "settings": { "batch": { "driver": "s3", "bucket": "meu-bucket", "prefix": "", "region": "sa-east-1" } },
     "credentials": { "accessKeyId": "...", "secretAccessKey": "..." }
   }'
@@ -221,7 +222,7 @@ um CSR e devolve o certificado assinado. A chave privada é gerada e fica só no
 2. Quando o certificado chegar: `sudo /opt/sigmapi/deploy/mqtt-certificado.sh certificado` e cole-o.
    Se mandarem também a CA do broker: `... mqtt-certificado.sh ca`.
 3. No painel, em Integrações, ligue o MQTT na conexão da GroupLink e clique em "Usar o broker da GroupLink"
-   (`mqtts://mqtt.grouplinknetwork.com:8883`). O tópico é o que a GroupLink informar (ex.: `message/v2/hrm`).
+   (`mqtts://mqtt.grouplinknetwork.com:8883`). O tópico é o que a GroupLink informar (ex.: `message/v2/suaconta`).
    Com "ID do cliente" preenchido, a sessão fica persistente e o broker guarda as mensagens (QoS 1)
    enquanto o SigmaPi atualiza.
 
@@ -296,7 +297,7 @@ Conector em `src/modules/providers/adapters/metam.adapter.ts` (+ `metam/`), feit
 
 O servidor da Metam limita as requisições (15 por janela): há espera de 4 s entre chamadas e no máximo 30 por coleta.
 As datas do último envio vêm como "16/12/2026 00:42:14" no horário local da revenda: o fuso é lido uma vez por login em
-`/api/settings/resale-timezone` (America/Sao_Paulo na conta da Acquax). O detalhe traz só os ~5 últimos envios
+`/api/settings/resale-timezone` (America/Sao_Paulo). O detalhe traz só os ~5 últimos envios
 (cerca de 20 min, um a cada 5 min), por isso a coleta padrão é a cada 5 min. Unidades e severidades ficam em
 `metam/metam-settings.ts` e podem ser trocadas por conexão em `settings`. Validado com dados reais em 16/12/2026
 (sensores de nível em mca). Ainda sem exemplo real de entrada digital (hidrômetro por pulsos).
@@ -496,14 +497,29 @@ condomínios, medidores, integrações, chaves de API, webhooks e marca, e **os 
 - O e-mail de login é único no sistema todo: é ele que diz a qual empresa o usuário pertence.
 - `./scripts/smoke-tenants.sh` (roda no CI) confere o isolamento de ponta a ponta.
 
+## Acessos, senha e registro de alterações
+
+- **Perfil e alcance são separados.** O perfil diz o que a pessoa pode fazer; o alcance (`access_scope`), onde:
+  `company` (empresa inteira), `condominiums` (os de `user_access`: um para o síndico, vários para a
+  administradora) ou `unit` (reservado para a área do morador). Quem é restrito só entra em rotas marcadas com
+  `@CondoScoped()` ou `@UnitScoped()`, e o handler confere o recurso com as funções de `src/modules/auth/access.ts`.
+- **Senha esquecida:** link de uso único por e-mail (1 hora), com a marca da empresa. Sem `SMTP_URL`, o administrador
+  gera o link em *Usuários* (24 horas). O endereço do link vem de `PANEL_URL` (ou `SIGMAPI_PANEL_URL`/`SIGMAPI_DOMAIN`)
+  ou do domínio próprio da empresa, quando a pessoa está nele. Redefinir a senha encerra as sessões abertas.
+- **Registro de alterações** (`GET /api/admin/audit`): gatilhos no banco gravam o antes e o depois de cada cadastro
+  quando a operação tem autor; rotinas automáticas não entram. Senhas e credenciais aparecem só como "alterada".
+  Tabela nova de cadastro: chame `SELECT audit_attach('tabela', 'entidade', ARRAY['colunas ignoradas'])` na migration.
+  Ação que não é cadastro (enviar, comandar): `@Audit('Descrição', { entity })` no handler.
+- `scripts/smoke-access.mjs` (roda no CI) confere tudo isso de ponta a ponta, inclusive o e-mail.
+
 ## Painel no celular e avisos com ele fechado
 
 - **Instalar:** o painel vira um aplicativo com nome, ícone e cor da empresa (ou do condomínio, para o
   síndico). Android e computador: botão *Instalar* em *Minha conta*. iPhone: Safari, Compartilhar,
   *Adicionar à Tela de Início* (só assim o iPhone aceita avisos).
 - **Ligar:** cada usuário liga em *Minha conta > Avisos no celular*, em até 10 aparelhos, e escolhe a
-  severidade e o assunto. O síndico só recebe alertas do condomínio dele. Mais de 3 alertas na mesma
-  leva viram um aviso só. Sair da conta desliga o aparelho; sessão vencida não.
+  severidade e o assunto. Síndico e administradora só recebem alertas dos próprios condomínios. Mais
+  de 3 alertas na mesma leva viram um aviso só. Sair da conta desliga o aparelho; sessão vencida não.
 - **Ícone:** *Empresa e marca > Ícone do aplicativo*; sem ele, o servidor monta um com o logo ou a inicial.
 - **Servidor:** exige HTTPS. As chaves (VAPID) são criadas sozinhas e ficam em `system_secrets`; não as
   apague, porque todos os aparelhos teriam que ligar de novo. O servidor precisa alcançar os serviços

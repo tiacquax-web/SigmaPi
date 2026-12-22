@@ -21,7 +21,8 @@ interface VapidKeys {
 }
 
 type Row = Pick<PushSubscription, 'id' | 'endpoint' | 'p256dh' | 'auth' | 'minSeverity' | 'topics' | 'deviceLabel'> & {
-  condominiumId: string | null;
+  /** null = empresa inteira. */
+  condominiumIds: string[] | null;
   userName: string;
   userEmail: string;
 };
@@ -35,7 +36,7 @@ const TTL_SECONDS = 12 * 3600;
 
 /**
  * Aviso de alerta no aparelho com o painel fechado (Web Push). Cada usuário liga nos aparelhos
- * que quiser; o síndico só recebe os alertas do condomínio dele.
+ * que quiser; síndico e administradora só recebem os alertas dos próprios condomínios.
  */
 @Injectable()
 export class PushService implements BeforeApplicationShutdown {
@@ -127,14 +128,14 @@ export class PushService implements BeforeApplicationShutdown {
     const [row] = await this.rows('s.user_id = $1 AND s.endpoint = $2', [userId, endpoint]);
     if (!row) throw new NotFoundException('Os avisos não estão ligados neste aparelho');
     const tenant = await this.tenants.current();
-    const brand = await this.brands.publicFor({ tenantId: tenant.id, condominiumId: row.condominiumId });
+    const brand = await this.brands.publicFor({ tenantId: tenant.id, condominiumIds: row.condominiumIds });
     const error = await this.send(row, {
       title: brand.productName,
       body: 'Tudo certo: os alertas vão chegar neste aparelho mesmo com o painel fechado.',
       tag: 'test',
       url: '/',
       urgent: true,
-      ...(await this.icons(tenant.id, row.condominiumId)),
+      ...(await this.icons(tenant.id, row.condominiumIds)),
     });
     if (error) throw new BadRequestException(`O aviso não foi entregue (${error}). Desligue e ligue os avisos neste aparelho.`);
     return { ok: true };
@@ -186,10 +187,11 @@ export class PushService implements BeforeApplicationShutdown {
     if (!tenant.active) return;
     const rows = await this.rows();
     if (!rows.length) return;
-    // Equipe vê a marca da empresa; o síndico, a do condomínio dele.
+    // Equipe e administradora veem a marca da empresa; quem só tem um condomínio, a dele.
+    const only = (r: Row) => (r.condominiumIds?.length === 1 ? r.condominiumIds[0] : null);
     const icons = new Map<string | null, Awaited<ReturnType<PushService['icons']>>>();
-    for (const c of new Set(rows.map((r) => r.condominiumId))) icons.set(c, await this.icons(tenant.id, c));
-    const jobs = rows.flatMap((row) => buildMessages(row, alerts, icons.get(row.condominiumId)!).map((msg) => ({ row, msg })));
+    for (const c of new Set(rows.map(only))) icons.set(c, await this.icons(tenant.id, c ? [c] : null));
+    const jobs = rows.flatMap((row) => buildMessages(row, alerts, icons.get(only(row))!).map((msg) => ({ row, msg })));
     for (let i = 0; i < jobs.length; i += PARALLEL) {
       await Promise.all(
         jobs.slice(i, i + PARALLEL).map(async ({ row, msg }) => {
@@ -203,15 +205,15 @@ export class PushService implements BeforeApplicationShutdown {
             subject: `${msg.title}: ${msg.body}`,
             status: error ? 'failed' : 'sent',
             detail: error ?? (row.deviceLabel || null),
-            condominiumId: single?.condominiumId ?? row.condominiumId,
+            condominiumId: single?.condominiumId ?? only(row),
           });
         }),
       );
     }
   }
 
-  private async icons(tenantId: string, condominiumId: string | null) {
-    const brand = await this.brands.publicFor({ tenantId, condominiumId });
+  private async icons(tenantId: string, condominiumIds: string[] | null) {
+    const brand = await this.brands.publicFor({ tenantId, condominiumIds });
     return { icon: appIconUrl(brand, 'any-192'), badge: appIconUrl(brand, 'badge-96') };
   }
 
@@ -219,7 +221,9 @@ export class PushService implements BeforeApplicationShutdown {
   private rows(where = 'true', params: unknown[] = []): Promise<Row[]> {
     return this.db.query(
       `SELECT s.id, s.endpoint, s.p256dh, s.auth, s.min_severity AS "minSeverity", s.topics, s.device_label AS "deviceLabel",
-              u.condominium_id AS "condominiumId", u.name AS "userName", u.email AS "userEmail"
+              CASE WHEN u.access_scope <> 'company' THEN ARRAY(
+                SELECT a.condominium_id::text FROM user_access a WHERE a.user_id = u.id AND u.access_scope = 'condominiums' ORDER BY a.id
+              ) END AS "condominiumIds", u.name AS "userName", u.email AS "userEmail"
          FROM push_subscriptions s JOIN users u ON u.id = s.user_id
         WHERE u.active AND ${where}`,
       params,

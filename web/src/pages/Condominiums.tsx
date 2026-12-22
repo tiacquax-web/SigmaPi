@@ -22,7 +22,8 @@ export const UNIT_NOTIF: Record<UnitNotifications, { label: string; help: string
 };
 
 export function CondominiumsPage() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const restricted = !!user?.condominiumId;
   const qc = useQueryClient();
   const toast = useToast();
   const { data, isLoading, error } = useCondos();
@@ -40,7 +41,7 @@ export function CondominiumsPage() {
   return (
     <>
       <PageHeader
-        title="Condomínios"
+        title={restricted ? 'Meus condomínios' : 'Condomínios'}
         subtitle="Unidades, responsáveis, consumo de qualquer período e os avisos de cada condomínio."
         actions={
           can('admin') && (
@@ -71,8 +72,8 @@ export function CondominiumsPage() {
         <Spinner />
       ) : !data?.length ? (
         <Card>
-          <Empty icon={<Building2 size={28} />} title="Nenhum condomínio cadastrado">
-            Cadastre um condomínio ou use “Montar a partir dos medidores e reservatórios”: o SigmaPi cria os condomínios pelo grupo, as unidades pela unidade consumidora de cada medidor e vincula os reservatórios do mesmo grupo. Também dá para vincular reservatórios na aba Reservatórios de cada condomínio.
+          <Empty icon={<Building2 size={28} />} title={restricted ? 'Nenhum condomínio liberado para você' : 'Nenhum condomínio cadastrado'}>
+            {restricted ? 'Peça ao administrador para incluir os condomínios que você acompanha.' : <>Cadastre um condomínio ou use “Montar a partir dos medidores e reservatórios”: o SigmaPi cria os condomínios pelo grupo, as unidades pela unidade consumidora de cada medidor e vincula os reservatórios do mesmo grupo. Também dá para vincular reservatórios na aba Reservatórios de cada condomínio.</>}
           </Empty>
         </Card>
       ) : (

@@ -35,20 +35,21 @@ export class BrandingService {
     return resolveBrand(await this.tenants.get(row.tenant_id), row);
   }
 
-  /** Marca do painel para o usuário: quem é restrito a um condomínio vê a marca dele. */
-  async publicFor(user: { tenantId: string; condominiumId?: string | null }): Promise<PublicBranding> {
+  /** Marca do painel para o usuário: quem só acessa um condomínio vê a marca dele; quem acessa vários, a da empresa. */
+  async publicFor(user: { tenantId: string; condominiumIds?: string[] | null }): Promise<PublicBranding> {
     const base = this.tenants.publicBranding(await this.tenants.get(user.tenantId));
-    if (!user.condominiumId) return base;
-    const b = await this.forCondominium(user.condominiumId);
+    if (user.condominiumIds?.length !== 1) return base;
+    const [condominiumId] = user.condominiumIds;
+    const b = await this.forCondominium(condominiumId);
     const icon = { productName: b.displayName, logoUrl: b.logoUrl, iconUrl: b.iconUrl, primaryColor: b.primaryColor === DEFAULT_PRIMARY ? base.primaryColor : b.primaryColor };
-    return { ...base, ...icon, iconVersion: iconVersion(icon), condominiumId: user.condominiumId, isPlatform: base.isPlatform && b.source === 'tenant' };
+    return { ...base, ...icon, iconVersion: iconVersion(icon), condominiumId, isPlatform: base.isPlatform && b.source === 'tenant' };
   }
 
   /** Marca sem login (tela de entrada, aplicativo instalado): pela empresa ou endereço e, se informado, pelo condomínio dela. */
   async publicByRef(ref?: string, host?: string, condominiumId?: string): Promise<PublicBranding> {
     const base = await this.tenants.brandingFor(ref, host);
     if (!condominiumId || !isUUID(condominiumId)) return base;
-    return runWithTenant(base.tenantId, () => this.publicFor({ tenantId: base.tenantId, condominiumId })).catch((e) => {
+    return runWithTenant(base.tenantId, () => this.publicFor({ tenantId: base.tenantId, condominiumIds: [condominiumId] })).catch((e) => {
       if (e instanceof NotFoundException) return base;
       throw e;
     });
