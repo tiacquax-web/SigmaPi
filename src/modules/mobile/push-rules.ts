@@ -10,6 +10,8 @@ export interface PushAlert {
   /** Unidade ou reservatório. */
   place: string | null;
   fromReservoir: boolean;
+  /** Unidade avisada, quando o alerta interessa a quem mora nela (consumo, vazamento). */
+  residentUnitId?: string | null;
 }
 
 export interface PushTarget {
@@ -17,6 +19,8 @@ export interface PushTarget {
   topics: PushTopic;
   /** Condomínios de quem tem acesso restrito (síndico, administradora). null = todos. */
   condominiumIds: string[] | null;
+  /** Unidades em que a pessoa mora hoje. */
+  unitIds?: string[];
 }
 
 export interface PushMessage {
@@ -36,8 +40,11 @@ export const MAX_SEPARATE = 3;
 const RANK: Record<string, number> = { info: 1, warning: 2, critical: 3 };
 const LABEL: Record<string, string> = { critical: 'Crítico', warning: 'Atenção', info: 'Informativo' };
 
+/** Alerta da casa da pessoa, e não de um condomínio que ela administra. */
+const isHome = (t: PushTarget, a: PushAlert) => !!a.residentUnitId && !!t.unitIds?.includes(a.residentUnitId);
+
 export function wantsPush(t: PushTarget, a: PushAlert): boolean {
-  if (t.condominiumIds && (!a.condominiumId || !t.condominiumIds.includes(a.condominiumId))) return false;
+  if (t.condominiumIds && !isHome(t, a) && (!a.condominiumId || !t.condominiumIds.includes(a.condominiumId))) return false;
   if ((RANK[a.severity] ?? 1) < (RANK[t.minSeverity] ?? 1)) return false;
   if (t.topics === 'reservoirs') return a.fromReservoir;
   if (t.topics === 'meters') return !a.fromReservoir;
@@ -82,7 +89,7 @@ export function buildMessages(t: PushTarget, alerts: PushAlert[], icons: { icon:
       title: cut([LABEL[a.severity] ?? a.severity, a.condominiumName].filter(Boolean).join(' · '), 80),
       body: cut(a.place && !a.message.includes(a.place) ? `${a.place}: ${friendly(a.message)}` : friendly(a.message), 300),
       tag: `alert-${a.id}`,
-      url: several ? `/condominios/${a.condominiumId}` : url,
+      url: t.condominiumIds && isHome(t, a) && !t.condominiumIds.includes(a.condominiumId ?? '') ? '/morador' : several ? `/condominios/${a.condominiumId}` : url,
       urgent: a.severity === 'critical',
       ...icons,
     }));

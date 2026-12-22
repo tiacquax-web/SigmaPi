@@ -108,6 +108,13 @@ export class SelfReadingService {
   }
 
   // ------------------------------------------------------------ morador
+  /** Para a área do morador: o link desta unidade, se o período está aberto e ainda falta leitura. */
+  async pendingFor(unitId: string): Promise<{ token: string; closesAt: Date } | null> {
+    const { period, meters } = await this.unitView(unitId);
+    if (!period?.open || !meters.some((m) => !m.current)) return null;
+    return { token: await this.createLink(unitId), closesAt: period.closesAt };
+  }
+
   /** A página não mostra nome nem contato: quem recebeu o link por engano vê só a unidade e o medidor. */
   async page(token: string) {
     return this.withLink(token, async (unitId) => {
