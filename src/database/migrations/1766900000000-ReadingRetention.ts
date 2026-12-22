@@ -29,6 +29,8 @@ export class ReadingRetention1766900000000 implements MigrationInterface {
     if (role.length) await q.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON reading_retention TO sigmapi_tenant`);
     await q.query(`SELECT audit_attach('reading_retention', 'reading_retention', ARRAY['connection_id', 'cleaned_until', 'last_run_at', 'removed_total', 'last_error'])`);
 
+    await q.query(`ALTER TABLE ingested_files ADD COLUMN readings_covered int NOT NULL DEFAULT 0`);
+
     if (await hasTimescale(q)) {
       await setReadingsCompression(q, '3 days');
       await q.query(`ALTER MATERIALIZED VIEW readings_hourly SET (timescaledb.compress = true)`);
@@ -43,6 +45,7 @@ export class ReadingRetention1766900000000 implements MigrationInterface {
       await q.query(`SELECT remove_compression_policy('readings_hourly', if_exists => true)`);
       await setReadingsCompression(q, '7 days');
     }
+    await q.query(`ALTER TABLE ingested_files DROP COLUMN readings_covered`);
     await q.query(`DROP TABLE reading_retention`);
   }
 }

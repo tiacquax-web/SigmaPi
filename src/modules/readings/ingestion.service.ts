@@ -5,7 +5,7 @@ import { Repository } from 'typeorm';
 import { Events, ReadingEventItem, ReadingsIngestedEvent } from '../../common/events.js';
 import { DevicesService } from '../devices/devices.service.js';
 import { NormalizedReading } from '../providers/provider-adapter.interface.js';
-import { canDedupe, dedupeBatch, DedupeRow, DUPLICATE_MS, storedDuplicatesSql } from './dedupe.js';
+import { canBeCovered, canDedupe, COVERED_MS, coveredByMqttSql, dedupeBatch, DedupeRow, DUPLICATE_MS, storedDuplicatesSql } from './dedupe.js';
 import { Reading } from './entities/reading.entity.js';
 
 const CHUNK = 1000;
@@ -84,6 +84,26 @@ export class IngestionService {
     }
     this.logger.debug(`Conexão ${connectionId}: ${inserted.length}/${readings.length} leituras novas`);
     return inserted.length;
+  }
+
+  /** Leituras de arquivo que o MQTT ainda não trouxe (ver dedupe.ts). As demais são só repetição. */
+  async missingFromMqtt(connectionId: string, readings: NormalizedReading[]): Promise<NormalizedReading[]> {
+    const check = readings.filter((r) => canBeCovered(r));
+    const covered = new Set<NormalizedReading>();
+    for (let i = 0; i < check.length; i += CHUNK) {
+      const part = check.slice(i, i + CHUNK);
+      const times = part.map((r) => r.time.getTime());
+      const found: { i: number }[] = await this.repo.query(coveredByMqttSql, [
+        part.map((r) => r.time),
+        part.map((r) => r.externalDeviceId),
+        part.map((r) => r.metric),
+        connectionId,
+        new Date(Math.min(...times) - COVERED_MS),
+        new Date(Math.max(...times) + COVERED_MS),
+      ]);
+      for (const f of found) covered.add(part[f.i - 1]);
+    }
+    return covered.size ? readings.filter((r) => !covered.has(r)) : readings;
   }
 
   /** Tira as leituras que já chegaram por outro caminho com o horário um pouco diferente (ver dedupe.ts). */

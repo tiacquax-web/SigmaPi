@@ -589,6 +589,8 @@ condomínios, medidores, integrações, chaves de API, webhooks e marca, e **os 
 - Leituras repetidas são ignoradas (chave `time + device + metric`), então reenvios dos provedores não duplicam dados.
 - A mesma leitura que chega por MQTT e por Batch com o horário um pouco diferente (mesmo valor, mesma hora, menos de
   1 minuto) é gravada uma vez só (`src/modules/readings/dedupe.ts`; totalizador e bateria).
+- GroupLink com MQTT e Batch ligados: o MQTT é a fonte principal. Do arquivo de hora em hora entram só as leituras sem nenhuma
+  do MQTT a até 30 minutos (MQTT fora do ar, medidor que não chegou por ele). Bateria, alarmes e inventário do arquivo entram sempre.
 - A falha de um provedor não afeta os outros; o erro fica em `lastError` da conexão.
 
 ### Espaço e prazo das leituras

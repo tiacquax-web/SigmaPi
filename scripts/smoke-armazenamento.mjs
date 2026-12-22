@@ -1,6 +1,9 @@
 // Teste de fumaça do armazenamento (usado no CI): repetida entre MQTT e Batch, prazo por integração e
 // a garantia principal, que é o consumo sair igual antes e depois de resumir as leituras antigas.
 import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import pg from 'pg';
 
 const API = process.env.API ?? 'http://localhost:3000/api';
@@ -119,5 +122,26 @@ assert.equal((await mine()).removedTotal, run.removed);
 // 6. Rodar de novo não apaga mais nada.
 assert.equal((await as(admin, () => call('POST', '/platform/storage/run'))).removed, 0);
 assert.equal(await snapshot(), before);
+
+// 7. GroupLink com MQTT e arquivo de hora em hora: o arquivo só preenche o que o MQTT não trouxe.
+const dir = mkdtempSync(join(tmpdir(), 'gl-'));
+const gl = await call('POST', '/admin/connections', { name: 'GL', providerCode: 'grouplink', settings: { batch: { driver: 'local', path: dir } } });
+await call('POST', `/admin/connections/${gl.id}/readings`, { readings: ['A', 'B'].map((externalDeviceId) => ({ externalDeviceId, time: t(-7200_000), metric: 'volume', value: 1 })) });
+const ids = Object.fromEntries((await call('GET', '/admin/devices?limit=100')).items.filter((d) => d.connectionId === gl.id).map((d) => [d.externalId, d.id]));
+await db.query(`INSERT INTO readings (time, device_id, metric, value, raw) VALUES ($1, $2, 'volume', 10, '{"source":"mqtt"}')`, [t(0), ids.A]);
+writeFileSync(
+  join(dir, 'leituras.csv'),
+  ['device_id;channel;reading;reading_date;battery', `A;1;10.02;${t(420_000)};90`, `A;1;10.5;${t(2700_000)};90`, `B;1;5;${t(420_000)};90`].join('\n'),
+);
+writeFileSync(join(dir, 'alarm.csv'), ['device_id;alarm_code;alarm_date;alarm_criticality', `A;LEAKAGE;${t(420_000)};HIGH`].join('\n'));
+const batch = await call('POST', `/admin/connections/${gl.id}/batch/import`);
+assert.deepEqual(batch.errors, []);
+assert.equal(batch.alarms, 1, 'alarme do arquivo entra');
+assert.equal(await count(`device_id = $1 AND metric = 'volume' AND time = $2`, [ids.A, t(420_000)]), 0, 'o MQTT já tinha trazido, mesmo com valor e horário um pouco diferentes');
+assert.equal(await count(`device_id = $1 AND metric = 'volume' AND time = $2`, [ids.A, t(2700_000)]), 1, 'sem MQTT há 45 minutos: o arquivo preenche');
+assert.equal(await count(`device_id = $1 AND metric = 'volume' AND time = $2`, [ids.B, t(420_000)]), 1, 'medidor que não chega pelo MQTT vem do arquivo');
+assert.equal(await count(`device_id = $1 AND metric = 'battery'`, [ids.A]), 2, 'bateria só vem pelo arquivo');
+const files = await call('GET', `/admin/connections/${gl.id}/batch/files`);
+assert.equal(files.find((f) => f.fileKey === 'leituras.csv').readingsCovered, 1);
 await db.end();
 console.log(`armazenamento: ${run.removed} leituras antigas resumidas, consumo igual antes e depois`);

@@ -819,6 +819,7 @@ interface BatchFile {
   kind: string;
   rows: number;
   readingsInserted: number;
+  readingsCovered?: number;
   alarms: number;
   error: string | null;
   processedAt: string;
@@ -868,6 +869,7 @@ function BatchFiles({ conn, onClose }: { conn: Connection; onClose: () => void }
                 <td className="tabular text-right">{f.rows}</td>
                 <td className="tabular text-right">
                   {f.readingsInserted}
+                  {f.readingsCovered ? <div className="text-[11px] text-ink-3">{f.readingsCovered} já vieram pelo MQTT</div> : null}
                   {f.alarms ? <div className="text-[11px] text-ink-3">{f.alarms} alarmes</div> : null}
                 </td>
                 <td className="text-right">
