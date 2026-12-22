@@ -97,12 +97,14 @@ export function TimeSeriesChart({
 /** Barras de consumo por período. */
 export function BarsChart({ data, unit, color = 'var(--s1)', height = 240, digits = 2 }: { data: { t: number; v: number; label?: string }[]; unit?: string; color?: string; height?: number; digits?: number }) {
   const span = data.length ? data[data.length - 1].t - data[0].t : 0;
+  // Consumo pequeno (um apartamento por dia): com uma casa o eixo repetiria valores.
+  const axisDigits = Math.max(0, ...data.map((d) => d.v)) < 1 ? 2 : 1;
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barCategoryGap={2}>
         <CartesianGrid stroke="var(--grid)" vertical={false} />
         <XAxis dataKey="t" tickFormatter={tickTime(span)} minTickGap={30} {...axisProps} />
-        <YAxis width={52} tickFormatter={(v) => num(v, 1)} {...axisProps} />
+        <YAxis width={52} tickFormatter={(v) => num(v, axisDigits)} {...axisProps} />
         <Tooltip content={<TipBox unit={unit} digits={digits} />} cursor={{ fill: 'var(--surface-2)' }} />
         <Bar dataKey="v" fill={color} radius={[4, 4, 0, 0]} isAnimationActive={false} />
       </BarChart>

@@ -17,6 +17,17 @@ describe('quem recebe', () => {
     expect(buildMessages(t, [alert({ condominiumId: 'c2' })], icons)[0].url).toBe('/condominios/c2');
     expect(wantsPush(target({ condominiumIds: [] }), alert())).toBe(false);
   });
+  it('morador recebe só o que interessa a ele, da própria unidade', () => {
+    const t = target({ condominiumIds: [], unitIds: ['u1'] });
+    expect(wantsPush(t, alert({ residentUnitId: 'u1' }))).toBe(true);
+    expect(wantsPush(t, alert({ residentUnitId: 'u2' }))).toBe(false);
+    expect(wantsPush(t, alert({ residentUnitId: null }))).toBe(false);
+    expect(buildMessages(t, [alert({ residentUnitId: 'u1' }), alert({ residentUnitId: 'u2' })], icons).map((m) => m.url)).toEqual(['/morador']);
+  });
+  it('síndico que mora em outro condomínio recebe os dois', () => {
+    const t = target({ condominiumIds: ['c1'], unitIds: ['u9'] });
+    expect(buildMessages(t, [alert(), alert({ id: 'a2', condominiumId: 'c2', residentUnitId: 'u9' }), alert({ id: 'a3', condominiumId: 'c2' })], icons).map((m) => m.url)).toEqual(['/', '/morador']);
+  });
   it('respeita severidade e assunto escolhidos no aparelho', () => {
     expect(wantsPush(target({ minSeverity: 'critical' }), alert())).toBe(false);
     expect(wantsPush(target({ minSeverity: 'info' }), alert({ severity: 'info' }))).toBe(true);

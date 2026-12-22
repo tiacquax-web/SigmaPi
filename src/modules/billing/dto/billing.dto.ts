@@ -1,9 +1,18 @@
 import { PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDate, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDate, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateBy, ValidateIf, ValidateNested } from 'class-validator';
 import { BILLING_UTILITIES, BillingUtility, EXPORT_COLUMNS, ExportColumn } from '../entities/billing.entities.js';
 
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+/** Até 10 linhas de até 60 textos curtos. */
+const IsIntro = () =>
+  ValidateBy({
+    name: 'exportIntro',
+    validator: {
+      validate: (v) => Array.isArray(v) && v.length <= 10 && v.every((r) => Array.isArray(r) && r.length <= 60 && r.every((c) => typeof c === 'string' && c.length <= 200)),
+      defaultMessage: () => 'As linhas antes do cabeçalho são muitas ou longas demais (até 10 linhas)',
+    },
+  });
 const notNull = ValidateIf((_o, v) => v !== null && v !== undefined);
 
 export class TariffTierDto {
@@ -67,6 +76,8 @@ export class SaveUnitSettingsDto {
 export class ExportColumnDto {
   @IsIn(EXPORT_COLUMNS) key: ExportColumn;
   @IsInt() @Min(1) @Max(200) width: number;
+  @IsOptional() @IsString() @MaxLength(100) title?: string;
+  @IsOptional() @IsString() @MaxLength(150) text?: string;
 }
 
 export class TemplateDto {
@@ -79,11 +90,15 @@ export class TemplateDto {
   @IsOptional() @IsString() @MaxLength(400) message?: string;
   @IsOptional() @IsString() @MaxLength(150) emailSubject?: string;
   @IsOptional() @IsString() @MaxLength(2000) emailMessage?: string;
-  @IsOptional() @IsIn(['csv', 'txt', 'fixo']) exportFormat?: 'csv' | 'txt' | 'fixo';
+  @IsOptional() @IsString() @MaxLength(60) exportName?: string;
+  @IsOptional() @IsIn(['csv', 'txt', 'fixo', 'xlsx']) exportFormat?: 'csv' | 'txt' | 'fixo' | 'xlsx';
   @IsOptional() @IsIn([';', ',', '|', 'tab']) exportSeparator?: ';' | ',' | '|' | 'tab';
   @IsOptional() @IsBoolean() exportHeader?: boolean;
   @IsOptional() @IsIn([',', '.', 'centavos']) exportDecimal?: ',' | '.' | 'centavos';
-  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @ValidateNested({ each: true }) @Type(() => ExportColumnDto) exportColumns?: ExportColumnDto[];
+  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(60) @ValidateNested({ each: true }) @Type(() => ExportColumnDto) exportColumns?: ExportColumnDto[];
+  @IsOptional() @IsIn([0, 1, 2, 3]) exportVolumeDigits?: 0 | 1 | 2 | 3;
+  @IsOptional() @IsIn(['auto', 'utf8', 'latin1']) exportEncoding?: 'auto' | 'utf8' | 'latin1';
+  @IsOptional() @IsIntro() exportIntro?: string[][];
   @IsOptional() @IsString() @MaxLength(150) exportDescription?: string;
 }
 

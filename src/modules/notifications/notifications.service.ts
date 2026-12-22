@@ -321,6 +321,11 @@ export class NotificationsService implements OnApplicationBootstrap {
     return this.mail(kind, null, to, subject, html, text);
   }
 
+  /** E-mail para um morador, com a marca do condomínio dele. */
+  sendCondoMail(kind: string, condominiumId: string, to: { email: string; name: string | null }, subject: string, html: string, text: string) {
+    return this.mail(kind, condominiumId, to, subject, html, text);
+  }
+
   async testEmail(to: string) {
     return this.deliver('test', null, { email: to, name: null }, 'Teste de e-mail de %%BRAND_NAME%%', layout('Tudo certo', 'O envio de e-mail de %%BRAND_NAME%% está funcionando.', ''), 'O envio de e-mail de %%BRAND_NAME%% está funcionando.');
   }

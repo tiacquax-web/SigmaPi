@@ -7,8 +7,8 @@ const POLICY = `(coalesce(current_setting('app.tenant_id', true), '') = ''
  * Prazo do dado bruto por integração (desligado até alguém ligar) e economia de disco que não
  * apaga nada: compactar as leituras com 3 dias em vez de 7 e compactar também o resumo por hora.
  */
-export class ReadingRetention1766800000000 implements MigrationInterface {
-  name = 'ReadingRetention1766800000000';
+export class ReadingRetention1766900000000 implements MigrationInterface {
+  name = 'ReadingRetention1766900000000';
 
   async up(q: QueryRunner): Promise<void> {
     await q.query(`

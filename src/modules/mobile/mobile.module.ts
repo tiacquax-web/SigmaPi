@@ -13,5 +13,6 @@ import { PushService } from './push.service.js';
   imports: [TypeOrmModule.forFeature([PushSubscription]), CondominiumsModule, NotificationLogModule],
   controllers: [AppInstallController, PushController],
   providers: [AppIconService, PushService],
+  exports: [PushService],
 })
 export class MobileModule {}

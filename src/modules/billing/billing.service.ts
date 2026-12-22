@@ -8,7 +8,7 @@ import { cycleStart, localDate, zonedMidnight } from '../../common/utils/zoned.j
 import { Actor as CondoActor, CondominiumsService } from '../condominiums/condominiums.service.js';
 import type { SwapSummary } from '../condominiums/period-consumption.js';
 import type { Meter } from '../meters/entities/meter.entity.js';
-import { calculate, meterCycle, MeterOverride, PENDING_SITUATIONS, TariffDefinition, validateTariff } from './billing-math.js';
+import { calculate, type EstimateBase, meterCycle, MeterOverride, PENDING_SITUATIONS, TariffDefinition, validateTariff } from './billing-math.js';
 import type { CreateCycleDto, OverrideDto, AdjustmentDto, SaveConfigDto, SaveTariffDto, SaveUnitSettingsDto, TemplateDto, UpdateCycleDto } from './dto/billing.dto.js';
 import {
   BILLING_UTILITIES, BillingConfig, BillingCycle, BillingLine, BillingSettings, BillingTariff, BillingTemplate, BillingTemplateSettings, BillingUnitSettings,
@@ -195,6 +195,24 @@ export class BillingService {
     if (!Object.keys(settings).length) await this.templates.delete(where);
     else await this.templates.save(this.templates.create({ ...(await this.templates.findOne({ where })), condominiumId, settings }));
     return this.template(condominiumId);
+  }
+
+  /** Formatos de arquivo com nome já montados nesta empresa, para usar em outro condomínio. */
+  async exportFormats() {
+    const all = await this.templates.find({ order: { condominiumId: 'ASC' } });
+    const company = { ...DEFAULT_TEMPLATE, ...defined(all.find((t) => !t.condominiumId)?.settings) } as BillingTemplateSettings;
+    const formats = new Map<string, Record<string, unknown>>();
+    for (const t of all) {
+      const full = { ...(t.condominiumId ? company : DEFAULT_TEMPLATE), ...defined(t.settings) } as BillingTemplateSettings;
+      const name = full.exportName.trim();
+      const settings = Object.fromEntries(Object.entries(full).filter(([k]) => k.startsWith('export')));
+      if (name && ![...formats.values()].some((f) => JSON.stringify(f) === JSON.stringify(settings))) {
+        let key = name;
+        for (let n = 2; formats.has(key); n++) key = `${name} (${n})`;
+        formats.set(key, settings);
+      }
+    }
+    return [...formats].map(([name, settings]) => ({ name, settings })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   }
 
   /** Condomínio volta a usar o modelo da empresa. */
@@ -595,13 +613,33 @@ export class BillingService {
     return list.map((c) => ({ id: c.id, condominiumId: c.condominiumId, utility: c.utility, reference: c.reference, from: c.from, to: c.to, dueDate: c.dueDate, version: c.revision, closedAt: c.closedAt, total: c.totals.charged ?? 0 }));
   }
 
-  /** Consumo de cada unidade nos últimos 12 fechamentos até este (inclusive), para o gráfico da filipeta. */
-  async unitHistory(c: BillingCycle) {
+  /** Base para prever a conta de uma unidade antes do fechamento; nulo se a cobrança não está configurada. */
+  async estimateBase(condominiumId: string, utility: BillingUtility): Promise<EstimateBase | null> {
+    const config = await this.configs.findOne({ where: { condominiumId, utility } });
+    if (!config) return null;
+    const cfg = this.resolveSettings(utility, config.settings);
+    const [tariff, cycle] = await Promise.all([
+      cfg.modality !== 'm3_medio' && config.tariffId ? this.tariffs.findOne({ where: { id: config.tariffId } }) : null,
+      this.cycles.findOne({ where: { condominiumId, utility, status: 'fechado' }, order: { to: 'DESC' } }),
+    ]);
+    const units = cycle ? (await this.lines.find({ where: { cycleId: cycle.id }, select: { id: true, unit: true, consumption: true } })).filter((l) => !l.unit.common && l.consumption !== null).length : 0;
+    return {
+      cfg,
+      tariff: (tariff && tariffVersionAt(tariff.versions, ymd(new Date()))?.definition) || null,
+      last: cycle && { averagePrice: cycle.totals.averagePrice ?? null, differenceShared: cycle.totals.differenceShared ?? 0, unitsVolume: cycle.totals.unitsVolume ?? 0, units },
+    };
+  }
+
+  /**
+   * Consumo de cada unidade nos últimos 12 fechamentos até este (inclusive), para o gráfico da filipeta.
+   * `since`: só fechamentos que terminam depois desta data (via do morador, que não vê os anteriores a ele).
+   */
+  async unitHistory(c: BillingCycle, since?: Date) {
     const rows: { unit_id: string; reference: string; consumption: number }[] = await this.db.query(
       `SELECT l.unit_id, c.reference, l.consumption FROM billing_lines l JOIN (
-         SELECT id, reference, period_to FROM billing_cycles WHERE condominium_id = $1 AND utility = $2 AND (status = 'fechado' OR id = $4) AND period_to <= $3 ORDER BY period_to DESC LIMIT 12
+         SELECT id, reference, period_to FROM billing_cycles WHERE condominium_id = $1 AND utility = $2 AND (status = 'fechado' OR id = $4) AND period_to <= $3 AND period_to > coalesce($5::timestamptz, '-infinity') ORDER BY period_to DESC LIMIT 12
        ) c ON c.id = l.cycle_id WHERE l.consumption IS NOT NULL ORDER BY c.period_to`,
-      [c.condominiumId, c.utility, c.to, c.id],
+      [c.condominiumId, c.utility, c.to, c.id, since ?? null],
     );
     const out = new Map<string, { reference: string; consumption: number }[]>();
     for (const r of rows) out.set(r.unit_id, [...(out.get(r.unit_id) ?? []), { reference: r.reference, consumption: Number(r.consumption) }]);

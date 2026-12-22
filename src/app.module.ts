@@ -29,6 +29,7 @@ import { RealtimeModule } from './modules/realtime/realtime.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { StorageModule } from './modules/storage/storage.module.js';
 import { TenantsModule } from './modules/tenants/tenants.module.js';
+import { ResidentsModule } from './modules/residents/residents.module.js';
 import { ReservoirsModule } from './modules/reservoirs/reservoirs.module.js';
 import { PasswordResetModule } from './modules/password-reset/password-reset.module.js';
 import { PatternsModule } from './modules/patterns/patterns.module.js';
@@ -69,6 +70,7 @@ import { PatternsModule } from './modules/patterns/patterns.module.js';
     FieldModule,
     MobileModule,
     StorageModule,
+    ResidentsModule,
   ],
 })
 export class AppModule {}

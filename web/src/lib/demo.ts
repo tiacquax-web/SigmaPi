@@ -4,6 +4,7 @@
  * mostrar o painel funcionando sem servidor. Nada aqui é usado em produção.
  */
 import { registerBillingDemo } from './demoBilling';
+import { registerResidentsDemo } from './demoResidents';
 import type { AuditItem,
   Alert,
   AlertRule,
@@ -352,7 +353,7 @@ const tenants: any[] = [
   { id: 'tnt-3', slug: 'condoluz', name: 'CondoLuz', isPlatform: false, active: false, branding: { productName: 'CondoLuz', primaryColor: '#f2a600' }, domains: [], limits: { maxMeters: 200 }, notes: 'Suspensa: aguardando renovação.', createdAt: iso(Date.now() - 200 * DAY), usage: { meters: 120, devices: 120, condominiums: 4, users: 3, readings24h: 0 } },
 ];
 const brandOf = (t: any) => ({ tenantId: t.id, slug: t.slug, name: t.name, productName: t.branding.productName || t.name, logoUrl: t.branding.logoUrl ?? null, primaryColor: t.branding.primaryColor ?? null, supportEmail: t.branding.supportEmail || t.profile?.email || null, supportPhone: t.profile?.phone || null, isPlatform: t.isPlatform, showPoweredBy: !t.isPlatform && !!t.branding.showPoweredBy });
-const demoUser = { id: users[0].id, name: users[0].name, email: users[0].email, role: 'admin' as const, tenantId: 'tnt-0', isPlatformAdmin: true, actingAsTenant: false, get tenant() { return brandOf(tenants[0]); } };
+const demoUser = { id: users[0].id, name: users[0].name, email: users[0].email, role: 'admin' as const, tenantId: 'tnt-0', isPlatformAdmin: true, actingAsTenant: false, resident: true, get tenant() { return brandOf(tenants[0]); } };
 const mergeBrand = (saved: any, patch: any = {}) => {
   const out = { ...saved, ...patch };
   for (const k of Object.keys(out)) if (out[k] === '' || out[k] === null || out[k] === undefined) delete out[k];
@@ -1183,6 +1184,14 @@ on('POST', '/public/autoleitura/:token', (_m, _q, b) => {
   selfSent.set(b.meterId, sent);
   return sent;
 });
+registerResidentsDemo(on, {
+  units: () => unitsDemo.map(withMeters),
+  condoName: (id) => condos.find((c) => c.id === id)?.name ?? '',
+  brand: () => brandOf(tenants[0]),
+  photo: demoVisor,
+  selfReading: (unitId) => (selfOpen() ? { token: selfToken(unitId), closesAt: selfPeriod!.closesAt } : null),
+});
+on('POST', '/public/convite/accept', () => ({ token: 'demo', expiresIn: 43200, user: demoUser }));
 on('GET', '/admin/field/settings', () => fieldSettings);
 on('PATCH', '/admin/field/settings', (_m, _q, b) => Object.assign(fieldSettings, b));
 

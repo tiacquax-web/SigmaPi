@@ -71,8 +71,19 @@ export class BillingUnitSettings {
 export const EXPORT_COLUMNS = [
   'referencia', 'codigo_condominio', 'condominio', 'bloco', 'unidade', 'codigo_unidade', 'responsavel', 'medidor',
   'leitura_inicial', 'leitura_final', 'consumo', 'valor_consumo', 'valor_diferenca', 'taxa', 'ajuste', 'valor', 'vencimento', 'descricao',
+  'mes', 'ano', 'servico', 'data_leitura_inicial', 'data_leitura_final', 'texto',
 ] as const;
 export type ExportColumn = (typeof EXPORT_COLUMNS)[number];
+
+export interface ExportColumnDef {
+  key: ExportColumn;
+  /** Posições no arquivo de posição fixa. */
+  width: number;
+  /** Nome da coluna como a administradora espera; vazio = nome do campo. */
+  title?: string;
+  /** Conteúdo da coluna `texto`, com os mesmos {campos} dos outros textos. */
+  text?: string;
+}
 
 export interface BillingTemplateSettings {
   slipTitle: string;
@@ -86,11 +97,19 @@ export interface BillingTemplateSettings {
   message: string;
   emailSubject: string;
   emailMessage: string;
-  exportFormat: 'csv' | 'txt' | 'fixo';
+  /** Nome do formato (ex.: o sistema da administradora), para reaproveitar em outros condomínios. */
+  exportName: string;
+  exportFormat: 'csv' | 'txt' | 'fixo' | 'xlsx';
   exportSeparator: ';' | ',' | '|' | 'tab';
   exportHeader: boolean;
   exportDecimal: ',' | '.' | 'centavos';
-  exportColumns: { key: ExportColumn; width: number }[];
+  /** Casas decimais de leituras e consumo. */
+  exportVolumeDigits: 0 | 1 | 2 | 3;
+  /** auto: UTF-8 com marca no CSV e Latin-1 no TXT. */
+  exportEncoding: 'auto' | 'utf8' | 'latin1';
+  /** Linhas fixas antes do cabeçalho, como no arquivo-modelo da administradora. */
+  exportIntro: string[][];
+  exportColumns: ExportColumnDef[];
   exportDescription: string;
 }
 
@@ -104,10 +123,14 @@ export const DEFAULT_TEMPLATE: BillingTemplateSettings = {
   message: '',
   emailSubject: '{servico} · {referencia} · Unidade {unidade}',
   emailMessage: 'Olá, {responsavel}.\n\nSegue o demonstrativo de {servico} da unidade {unidade}, referente a {referencia}.',
+  exportName: '',
   exportFormat: 'csv',
   exportSeparator: ';',
   exportHeader: true,
   exportDecimal: ',',
+  exportVolumeDigits: 3,
+  exportEncoding: 'auto',
+  exportIntro: [],
   exportColumns: [
     { key: 'referencia', width: 7 },
     { key: 'bloco', width: 10 },

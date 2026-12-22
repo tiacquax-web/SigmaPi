@@ -6,6 +6,7 @@ import { dateTime, roleLabel, utilityLabel } from './format';
 export const AUDIT_ENTITY: Record<string, [string, string, boolean?]> = {
   condominium: ['condomínio', 'condomínios'],
   unit: ['unidade', 'unidades', true],
+  resident: ['morador', 'moradores'],
   contact: ['responsável', 'responsáveis'],
   meter: ['medidor', 'medidores'],
   meter_replacement: ['troca de medidor', 'trocas de medidor', true],
@@ -51,6 +52,8 @@ const FIELD: Record<string, string> = {
   responsible_name: 'Responsável',
   email: 'E-mail',
   phone: 'Telefone',
+  starts_at: 'Mora na unidade desde',
+  ends_at: 'Acesso até',
   notify_alerts: 'Recebe alertas',
   notify_digest: 'Recebe resumo e relatórios',
   alert_topics: 'Tipos de alerta',
@@ -168,6 +171,10 @@ const FIELD: Record<string, string> = {
   'settings.message': 'Recado da filipeta',
   'settings.emailSubject': 'Assunto do e-mail',
   'settings.emailMessage': 'Mensagem do e-mail',
+  'settings.exportName': 'Nome do formato do arquivo',
+  'settings.exportVolumeDigits': 'Casas decimais do consumo no arquivo',
+  'settings.exportEncoding': 'Codificação do arquivo',
+  'settings.exportIntro': 'Linhas antes do cabeçalho',
   'settings.exportFormat': 'Formato do arquivo',
   'settings.exportSeparator': 'Separador do arquivo',
   'settings.exportHeader': 'Cabeçalho no arquivo',
@@ -182,7 +189,7 @@ const BILLING_VALUE: Record<string, Record<string, string>> = {
   'settings.modality': modalityLabel,
   'settings.averageBase': { conta: 'consumo da conta', unidades: 'soma das unidades' },
   'settings.differenceMode': { condominio: 'fica com o condomínio', igual: 'partes iguais', consumo: 'pelo consumo', excedente: 'por quem passou do mínimo', fracao: 'fração ideal' },
-  'settings.exportFormat': { csv: 'CSV', txt: 'TXT com separador', fixo: 'TXT de posição fixa' },
+  'settings.exportFormat': { csv: 'CSV', txt: 'TXT com separador', fixo: 'TXT de posição fixa', xlsx: 'Excel' },
   kind: { concessionaria: 'concessionária', propria: 'tarifa própria' },
 };
 
@@ -193,7 +200,7 @@ export function auditValue(field: string, v: unknown): string {
   if (typeof v === 'boolean') return v ? 'sim' : 'não';
   if (typeof v === 'number') return new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 6 }).format(v);
   if (field === 'versions' && Array.isArray(v)) return (v as TariffVersion[]).map((x) => `desde ${dayLabel(x.validFrom)}: ${x.definition.tiers.map((t) => brl(t.price)).join(', ')}`).join('; ');
-  if (field === 'settings.exportColumns' && Array.isArray(v)) return (v as { key: ExportColumn }[]).map((x) => EXPORT_COLUMNS[x.key] ?? x.key).join(', ');
+  if (field === 'settings.exportColumns' && Array.isArray(v)) return (v as { key: ExportColumn; title?: string }[]).map((x) => (x.title ? `${x.title} = ` : '') + (EXPORT_COLUMNS[x.key] ?? x.key)).join(', ');
   if (Array.isArray(v)) return v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ');
   if (typeof v === 'object') return JSON.stringify(v);
   const s = String(v);

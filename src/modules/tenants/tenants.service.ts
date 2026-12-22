@@ -11,10 +11,11 @@ import { CreateTenantDto, UpdateOwnTenantDto, UpdateTenantDto } from './dto/tena
 import { Tenant, TenantBranding } from './tenant.entity.js';
 
 export type LimitKind = 'maxMeters' | 'maxCondominiums' | 'maxUsers';
-const LIMIT_TABLE: Record<LimitKind, { table: string; label: string }> = {
+const LIMIT_TABLE: Record<LimitKind, { table: string; label: string; where?: string }> = {
   maxMeters: { table: 'meters', label: 'medidores' },
   maxCondominiums: { table: 'condominiums', label: 'condomínios' },
-  maxUsers: { table: 'users', label: 'usuários' },
+  // Morador não ocupa vaga de usuário do painel.
+  maxUsers: { table: 'users', label: 'usuários', where: `access_scope <> 'unit'` },
 };
 
 /** Remove chaves sem valor (o ValidationPipe cria propriedades undefined). */
@@ -135,7 +136,7 @@ export class TenantsService implements OnModuleInit {
     const t = await this.current();
     const max = t.limits?.[kind];
     if (max === undefined || max === null) return;
-    const [{ n }] = await this.db.query(`SELECT count(*)::int AS n FROM ${LIMIT_TABLE[kind].table}`);
+    const [{ n }] = await this.db.query(`SELECT count(*)::int AS n FROM ${LIMIT_TABLE[kind].table} WHERE ${LIMIT_TABLE[kind].where ?? 'true'}`);
     if (n + adding > max) throw new ForbiddenException(`Limite do plano atingido: ${max} ${LIMIT_TABLE[kind].label}. Fale com o suporte para ampliar.`);
   }
 
@@ -157,7 +158,7 @@ export class TenantsService implements OnModuleInit {
              (SELECT count(*)::int FROM meters m WHERE m.tenant_id = t.id) AS meters,
              (SELECT count(*)::int FROM devices d WHERE d.tenant_id = t.id) AS devices,
              (SELECT count(*)::int FROM condominiums c WHERE c.tenant_id = t.id) AS condominiums,
-             (SELECT count(*)::int FROM users u WHERE u.tenant_id = t.id) AS users,
+             (SELECT count(*)::int FROM users u WHERE u.tenant_id = t.id AND u.access_scope <> 'unit') AS users,
              (SELECT count(*)::int FROM readings r JOIN devices d ON d.id = r.device_id
                WHERE d.tenant_id = t.id AND r.time > now() - interval '24 hours') AS "readings24h"
         FROM tenants t ${only ? 'WHERE t.id = $1' : ''}`, only ? [only] : []);

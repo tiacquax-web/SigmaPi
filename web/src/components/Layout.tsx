@@ -13,6 +13,7 @@ import {
   FileBarChart,
   Gauge,
   History,
+  House,
   KeyRound,
   LayoutDashboard,
   Lightbulb,
@@ -82,6 +83,18 @@ export function PoweredBy({ className }: { className?: string }) {
   return <div className={clsx('text-[10.5px] text-ink-3', className)}>powered by <span className="font-semibold">SigmaPi</span></div>;
 }
 
+/** Toque num aviso com o painel já aberto: vai para a tela certa sem recarregar. */
+export function useNotificationLinks() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const h = (e: MessageEvent) => {
+      if (e.data?.type === 'open-url' && typeof e.data.path === 'string') navigate(e.data.path);
+    };
+    navigator.serviceWorker?.addEventListener('message', h);
+    return () => navigator.serviceWorker?.removeEventListener('message', h);
+  }, [navigate]);
+}
+
 export function Layout() {
   const { user, logout, can } = useAuth();
   const [theme, toggleTheme] = useTheme();
@@ -108,14 +121,7 @@ export function Layout() {
     [rt, toast, brand.productName],
   );
 
-  // Toque num aviso com o painel já aberto: vai para a tela certa sem recarregar.
-  useEffect(() => {
-    const h = (e: MessageEvent) => {
-      if (e.data?.type === 'open-url' && typeof e.data.path === 'string') navigate(e.data.path);
-    };
-    navigator.serviceWorker?.addEventListener('message', h);
-    return () => navigator.serviceWorker?.removeEventListener('message', h);
-  }, [navigate]);
+  useNotificationLinks();
 
   const groups: { title: string; items: NavItem[] }[] = scoped
     ? [
@@ -179,6 +185,9 @@ export function Layout() {
         ]
       : []),
   ];
+
+  // Síndico ou alguém da equipe que também mora em uma unidade.
+  if (user?.resident) groups.push({ title: 'Morador', items: [{ to: '/morador', label: 'Minha unidade', icon: <House size={17} /> }] });
 
   const sidebar = (
     <nav className="flex h-full flex-col">
