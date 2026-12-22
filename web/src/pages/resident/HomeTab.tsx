@@ -108,7 +108,7 @@ function UtilityCard({ stay, s }: { stay: Stay; s: ResidentSummary }) {
               <Target size={15} /> Meta de {amount(s.goal!.value, s.unit)}
             </span>
             {stay.current && (
-              <button className="-my-2 px-2 py-2 text-sm font-medium text-accent" onClick={() => setEditing(true)}>
+              <button className="-my-2 px-2 py-2 text-sm font-medium underline underline-offset-4" onClick={() => setEditing(true)}>
                 Mudar
               </button>
             )}

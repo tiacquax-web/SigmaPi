@@ -131,9 +131,16 @@ function Shell({ stays = [], stay, onPick, children }: { stays?: Stay[]; stay?: 
       <nav className="border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto grid max-w-2xl grid-cols-5">
           {TABS.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} end className={({ isActive }) => clsx('flex min-h-14 flex-col items-center justify-center gap-1 text-[11px]', isActive ? 'font-semibold text-accent' : 'text-ink-2')}>
-              <Icon size={20} />
-              {label}
+            <NavLink key={to} to={to} end className={({ isActive }) => clsx('flex min-h-15 flex-col items-center justify-center gap-0.5 text-[11px]', isActive ? 'font-semibold text-ink' : 'text-ink-2')}>
+              {({ isActive }) => (
+                <>
+                  {/* A cor da marca vai no fundo: como cor de texto ela pode sumir no tema claro ou no escuro. */}
+                  <span className={clsx('rounded-full px-3.5 py-1', isActive && 'bg-accent text-[var(--accent-ink)]')}>
+                    <Icon size={19} />
+                  </span>
+                  {label}
+                </>
+              )}
             </NavLink>
           ))}
         </div>

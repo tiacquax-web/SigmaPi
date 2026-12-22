@@ -424,6 +424,18 @@ Para outros sistemas: `GET /api/v1/billing/cycles`, `/billing/cycles/:id`, `/bil
 `/billing/cycles/:id/units/:lineId/filipeta.pdf`
 (escopo `reports:read`, só ciclos fechados) e o webhook `condominium.billing_closed`.
 
+## Área do morador
+
+Cada morador acompanha pelo celular, em `/morador`, a própria unidade: consumo do ciclo, previsão do valor, meta, contas fechadas com o demonstrativo em PDF, leituras com foto e avisos de vazamento ou consumo alto. A tela usa a marca do condomínio (ou a da empresa, quando ele não tem marca própria) e pode ser instalada como aplicativo.
+
+- **Convite**: aba **Moradores** do condomínio, por unidade ou para todas de uma vez. O link vai por e-mail ou é copiado, vale por tempo limitado e só funciona uma vez. O morador cria a senha ao abrir.
+- **Período**: o acesso é por período de moradia (`unit_residents`), não pela unidade. Toda consulta é cortada entre a entrada e a saída: quem se muda continua vendo só o que é do tempo dele, e quem entra não vê nada de antes. Conta fechada é de quem morava na unidade no fim do ciclo, e o gráfico do demonstrativo não traz ciclos de outro morador.
+- **Mais de um papel**: o síndico que mora no prédio usa a mesma conta e entra pela opção **Minha unidade**. Moradores não contam no limite de usuários da empresa.
+- **Previsão**: ritmo do ciclo misturado com a média dos anteriores. O valor vem das regras da cobrança individual (tarifa vigente ou preço do último fechamento, mais taxa e rateio) ou, sem cobrança configurada, da tarifa nos ajustes do condomínio. Sem nenhuma das duas, aparece só o volume.
+- **Meta**: conferida todo dia às 9h. Avisa quando a previsão passa da meta e quando o consumo passa, uma vez de cada por ciclo, no celular ou, sem aparelho ligado, por e-mail.
+
+Código em `src/modules/residents` e `web/src/pages/resident`. Teste de ponta a ponta: `scripts/smoke-morador.mjs`.
+
 ## Leitura em campo
 
 Para medidores sem telemetria (e para conferir o visor dos que têm).
