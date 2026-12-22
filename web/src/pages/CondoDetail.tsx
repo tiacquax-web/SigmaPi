@@ -10,6 +10,7 @@ import { Tank } from '../components/Tank';
 import { AddDevicesModal } from '../components/MeterBulk';
 import { ManualReadingsModal } from '../components/ManualReadings';
 import { initialPeriod, PeriodPicker, PeriodState, resolvePeriod } from '../components/PeriodPicker';
+import { BillingTab } from '../components/billing/BillingTab';
 import { AlertStatusBadge, Card, Empty, ErrorBox, Field, Modal, PageHeader, Segmented, SeverityBadge, Spinner, StatTile, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -24,7 +25,7 @@ import { PATTERN_TEMPLATE, RESERVOIR_TEMPLATES, RuleForm, ruleText, scopeText } 
 import { BandPill, ReservoirForm } from './Reservoirs';
 import { CondoForm, UNIT_NOTIF } from './Condominiums';
 
-type Tab = 'consumo' | 'unidades' | 'reservatorios' | 'responsaveis' | 'alertas' | 'personalizar' | 'marca' | 'envios';
+type Tab = 'consumo' | 'cobranca' | 'unidades' | 'reservatorios' | 'responsaveis' | 'alertas' | 'personalizar' | 'marca' | 'envios';
 
 const unitOf = (u: string) => (u === 'm3' ? 'm³' : u);
 
@@ -102,6 +103,7 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
           onChange={setTab}
           options={[
             { value: 'consumo', label: 'Consumo e rateio' },
+            { value: 'cobranca', label: 'Cobrança' },
             { value: 'unidades', label: `Unidades (${units.data?.length ?? 0})` },
             { value: 'reservatorios', label: `Reservatórios (${reservoirs.data?.length ?? 0})` },
             { value: 'responsaveis', label: 'Responsáveis' },
@@ -113,6 +115,7 @@ export function CondoDetailPage({ restrictedId }: { restrictedId?: string }) {
         />
       </div>
       {tab === 'consumo' && <ConsumptionTab condo={condo} />}
+      {tab === 'cobranca' && <BillingTab condo={condo} />}
       {tab === 'unidades' && <UnitsTab condo={condo} units={units.data} loading={units.isLoading} />}
       {tab === 'reservatorios' && <ReservoirsTab condo={condo} reservoirs={reservoirs.data} loading={reservoirs.isLoading} />}
       {tab === 'responsaveis' && <ContactsTab condoId={id} />}

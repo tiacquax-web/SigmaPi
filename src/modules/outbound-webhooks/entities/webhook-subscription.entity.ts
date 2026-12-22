@@ -8,6 +8,7 @@ export const WEBHOOK_EVENTS = [
   'insight.leak_suspected',
   'condominium.digest',
   'condominium.consumption_report',
+  'condominium.billing_closed',
 ] as const;
 export type WebhookEventName = (typeof WEBHOOK_EVENTS)[number];
 
