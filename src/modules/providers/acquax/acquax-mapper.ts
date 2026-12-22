@@ -108,6 +108,8 @@ export interface MeterForExport {
   deviceId: string;
   serialNumber: string;
   multiplier: number;
+  /** Medidor já retirado numa troca: só valem as leituras até este instante. */
+  until?: Date;
 }
 
 /**
@@ -119,7 +121,7 @@ export function buildMeterReadings(meters: MeterForExport[], rows: ReadingRow[])
   const last = new Map<string, { m: MeterForExport; row: ReadingRow }>();
   for (const row of rows) {
     const m = byDevice.get(row.deviceId);
-    if (!m || row.metric !== 'volume' || !Number.isFinite(row.value)) continue;
+    if (!m || row.metric !== 'volume' || !Number.isFinite(row.value) || (m.until && row.time > m.until)) continue;
     const key = `${row.deviceId}|${Math.floor(row.time.getTime() / 3600_000)}`;
     const prev = last.get(key);
     if (!prev || row.time > prev.row.time) last.set(key, { m, row });

@@ -17,6 +17,7 @@ import { CondominiumsService } from '../condominiums/condominiums.service.js';
 import { Condominium, resolveCondoSettings } from '../condominiums/entities/condominium.entity.js';
 import { InsightsService } from '../insights/insights.service.js';
 import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
+import { consumptionCsvRows } from '../condominiums/period-consumption.js';
 import { toCsv } from '../reports/csv.js';
 import { NotificationLogService } from './log/notification-log.service.js';
 import { MailerService } from './mailer.service.js';
@@ -281,12 +282,12 @@ export class NotificationsService implements OnApplicationBootstrap {
       ]) +
         table(
           ['Unidade', 'Medidor', 'Leitura inicial', 'Leitura final', 'Consumo', '%', 'Situação'],
-          report.rows.map((r) => [r.bloco ? `${r.bloco} · ${r.unidade}` : r.unidade, r.medidor_geral ? `${r.medidor} (geral)` : r.medidor, fmtNum(r.leitura_inicial, 3), fmtNum(r.leitura_final, 3), fmtNum(r.consumo, 3), r.participacao_pct === null ? '—' : fmtNum(r.participacao_pct, 1), STATUS[r.situacao] ?? r.situacao]),
+          report.rows.map((r) => [r.bloco ? `${r.bloco} · ${r.unidade}` : r.unidade, r.medidor_geral ? `${r.medidor} (geral)` : r.medidor, fmtNum(r.leitura_inicial, 3), fmtNum(r.leitura_final, 3), fmtNum(r.consumo, 3), r.participacao_pct === null ? '—' : fmtNum(r.participacao_pct, 1), `${STATUS[r.situacao] ?? r.situacao}${r.trocas.length ? ' (medidor trocado)' : ''}`]),
           [2, 3, 4, 5],
         ) +
         '<p style="color:#5f6368;font-size:13px">A planilha completa segue anexa (abre no Excel).</p>',
     );
-    const csv = toCsv(report.rows.map(({ unitId: _u, medidor_geral, ...r }) => ({ ...r, medidor_geral: medidor_geral ? 'sim' : 'não' })));
+    const csv = toCsv(consumptionCsvRows(report.rows));
     const results = [];
     for (const c of this.dedupe(contacts.map((c) => ({ email: c.email!, name: c.name })))) {
       results.push({
