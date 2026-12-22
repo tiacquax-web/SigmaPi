@@ -1027,7 +1027,7 @@ on('POST', '/admin/field/readings', (_m, _q, b) => {
   const u = unitsDemo.find((y) => y.id === x.unitId)!;
   const prev = Math.round(fieldPrevious(x) * 1000) / 1000;
   const issues = b.value === undefined ? [] : b.value < prev ? ['lower'] : b.value - prev > 60 ? ['too_high'] : [];
-  return add(fieldList, { ...b, unitId: u.id, condominiumId: u.condominiumId, source: 'reader', value: b.value ?? null, originalValue: null, receivedAt: iso(Date.now()), previousValue: prev, previousAt: iso(Date.now() - 30 * 24 * H), telemetryValue: null, occurrence: b.occurrence ?? null, note: b.note ?? null, issues, status: issues.length || b.occurrence ? 'review' : 'accepted', applied: !issues.length, hasPhoto: !!b.photo, readerName: 'Giulia', latitude: null, longitude: null, reviewedBy: null, reviewedAt: null, reviewNote: null, aiStatus: null, ai: null });
+  return add(fieldList, { ...b, unitId: u.id, condominiumId: u.condominiumId, source: 'reader', value: b.value ?? null, originalValue: null, receivedAt: iso(Date.now()), previousValue: prev, previousAt: iso(Date.now() - 30 * 24 * H), telemetryValue: null, occurrence: b.occurrence ?? null, note: b.note ?? null, issues, status: issues.length || b.occurrence ? 'review' : 'accepted', applied: !issues.length, hasPhoto: !!b.photo, readerName: 'Ana Souza', latitude: null, longitude: null, reviewedBy: null, reviewedAt: null, reviewNote: null, aiStatus: null, ai: null });
 });
 on('GET', '/admin/field/readings', (_m, q) => {
   const all = fieldList.filter((f) => (!q.get('status') || f.status === q.get('status')) && (!q.get('condominiumId') || f.condominiumId === q.get('condominiumId')));
@@ -1045,7 +1045,7 @@ on('GET', '/admin/field/readings/:id/photo', (m) => {
 on('POST', '/admin/field/readings/:id/review', (m, _q, b) => {
   const f = fieldList.find((x) => x.id === m[1]) ?? notFound();
   const corrected = b.action === 'accept' && b.value !== undefined && b.value !== f.value;
-  return Object.assign(f, { status: b.action === 'accept' ? 'accepted' : 'rejected', originalValue: corrected ? f.value : f.originalValue, value: corrected ? b.value : f.value, reviewedBy: 'Giulia', reviewedAt: iso(Date.now()) });
+  return Object.assign(f, { status: b.action === 'accept' ? 'accepted' : 'rejected', originalValue: corrected ? f.value : f.originalValue, value: corrected ? b.value : f.value, reviewedBy: 'Ana Souza', reviewedAt: iso(Date.now()) });
 });
 on('GET', '/admin/field/settings', () => fieldSettings);
 on('PATCH', '/admin/field/settings', (_m, _q, b) => Object.assign(fieldSettings, b));
