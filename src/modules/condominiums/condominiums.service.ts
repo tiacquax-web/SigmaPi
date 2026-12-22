@@ -19,7 +19,7 @@ import {
 import { CondoContact } from './entities/condo-contact.entity.js';
 import { Condominium } from './entities/condominium.entity.js';
 import { Unit, unitLabel } from './entities/unit.entity.js';
-import { periodConsumption, ReadingPoint, shares } from './period-consumption.js';
+import { consumptionTotals, periodConsumption, ReadingPoint, shares } from './period-consumption.js';
 import { splitUnit } from './unit-label.js';
 
 export { splitUnit };
@@ -419,17 +419,15 @@ export class CondominiumsService {
         unidade_medida: meter.unit,
         situacao: p?.status ?? 'sem_leituras',
         participacao_pct: null as number | null,
+        medidor_geral: !!meter.settings?.mainMeter,
       };
     });
     for (const t of new Set(rows.map((r) => r.tipo))) {
-      const group = rows.filter((r) => r.tipo === t);
+      const group = rows.filter((r) => r.tipo === t && !r.medidor_geral);
       shares(group.map((r) => r.consumo)).forEach((v, i) => (group[i].participacao_pct = v));
     }
-    const totals = [...new Set(rows.map((r) => `${r.tipo}|${r.unidade_medida}`))].map((k) => {
-      const [tipo, unidade] = k.split('|');
-      return { tipo, unidade, total: Math.round(rows.filter((r) => r.tipo === tipo && r.unidade_medida === unidade).reduce((s, r) => s + (r.consumo ?? 0), 0) * 1000) / 1000 };
-    });
-    return { condominium: { id: condo.id, name: condo.name, externalCode: condo.externalCode }, period, totals, rows };
+    const { totals, mainTotals } = consumptionTotals(rows);
+    return { condominium: { id: condo.id, name: condo.name, externalCode: condo.externalCode }, period, totals, mainTotals, rows };
   }
 }
 

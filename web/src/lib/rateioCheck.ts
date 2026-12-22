@@ -37,7 +37,7 @@ function median(values: number[]): number {
 export function rateioChecks(rows: CondoConsumptionRow[]): RateioCheckItem[] {
   const groups = new Map<string, number[]>();
   for (const r of rows) {
-    if (r.consumo === null || r.consumo <= 0 || r.situacao === 'virada' || r.situacao === 'sem_leituras') continue;
+    if (r.medidor_geral || r.consumo === null || r.consumo <= 0 || r.situacao === 'virada' || r.situacao === 'sem_leituras') continue;
     const k = `${r.tipo}|${r.unidade_medida}`;
     groups.set(k, [...(groups.get(k) ?? []), r.consumo]);
   }
@@ -49,6 +49,8 @@ export function rateioChecks(rows: CondoConsumptionRow[]): RateioCheckItem[] {
       out.push({ row, issue: row.situacao });
       continue;
     }
+    // O medidor geral soma o prédio todo, então é sempre muito maior que uma unidade.
+    if (row.medidor_geral) continue;
     const g = medians.get(`${row.tipo}|${row.unidade_medida}`);
     // Precisa de alguns medidores para comparar, senão qualquer coisa vira "fora do padrão".
     if (g && g.n >= 5 && g.median > 0 && row.consumo !== null && row.consumo > g.median * OUTLIER_FACTOR) {

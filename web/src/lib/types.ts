@@ -457,12 +457,15 @@ export interface CondoConsumptionRow {
   unidade_medida: string;
   situacao: PeriodStatus;
   participacao_pct: number | null;
+  /** Medidor geral do condomínio: fora da soma e da participação das unidades. */
+  medidor_geral: boolean;
 }
 
 export interface CondoConsumption {
   condominium: { id: string; name: string; externalCode: string | null };
   period: { from: string; to: string };
   totals: { tipo: string; unidade: string; total: number }[];
+  mainTotals: { tipo: string; unidade: string; total: number }[];
   rows: CondoConsumptionRow[];
 }
 

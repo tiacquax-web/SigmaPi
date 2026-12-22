@@ -30,6 +30,37 @@ export function periodConsumption(
   return { initial, final, consumption, status: initial.time > from ? 'parcial' : 'ok' };
 }
 
+export interface ConsumptionLine {
+  tipo: string;
+  unidade_medida: string;
+  consumo: number | null;
+  medidor_geral: boolean;
+}
+
+export interface ConsumptionTotal {
+  tipo: string;
+  unidade: string;
+  total: number;
+}
+
+/**
+ * Soma o consumo por tipo e unidade de medida, separando os medidores gerais: a água que passa
+ * pelo geral já é a mesma das unidades, então somar os dois contaria o consumo em dobro.
+ */
+export function consumptionTotals(rows: ConsumptionLine[]): { totals: ConsumptionTotal[]; mainTotals: ConsumptionTotal[] } {
+  const sum = (list: ConsumptionLine[]) => {
+    const groups = new Map<string, ConsumptionTotal>();
+    for (const r of list) {
+      const key = `${r.tipo}|${r.unidade_medida}`;
+      const g = groups.get(key) ?? { tipo: r.tipo, unidade: r.unidade_medida, total: 0 };
+      g.total += r.consumo ?? 0;
+      groups.set(key, g);
+    }
+    return [...groups.values()].map((g) => ({ ...g, total: Math.round(g.total * 1000) / 1000 }));
+  };
+  return { totals: sum(rows.filter((r) => !r.medidor_geral)), mainTotals: sum(rows.filter((r) => r.medidor_geral)) };
+}
+
 /** Participação de cada valor no total (em %), com 1 casa. */
 export function shares(values: (number | null)[]): (number | null)[] {
   const total = values.reduce<number>((s, v) => s + (v ?? 0), 0);

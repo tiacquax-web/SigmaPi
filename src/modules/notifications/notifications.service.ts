@@ -22,6 +22,7 @@ import { NotificationLogService } from './log/notification-log.service.js';
 import { MailerService } from './mailer.service.js';
 import { applyBrand, esc, fmtDate, fmtNum, kpis, layout, MailBrand, section, table, textVersion, unitOf } from './templates.js';
 
+const UTILITY: Record<string, string> = { water: 'água', energy: 'energia', gas: 'gás' };
 const SEV = { critical: 'Crítico', warning: 'Atenção', info: 'Informativo' } as Record<string, string>;
 const STATUS = { ok: 'OK', parcial: 'Parcial', sem_leituras: 'Sem leituras', virada: 'Conferir (virada)' } as Record<string, string>;
 
@@ -180,14 +181,14 @@ export class NotificationsService implements OnApplicationBootstrap {
           [deviceIds, condominiumId],
         )
       : [];
-    const top = [...consumption.rows].filter((r) => r.consumo !== null).sort((a, b) => (b.consumo ?? 0) - (a.consumo ?? 0)).slice(0, 10);
+    const top = [...consumption.rows].filter((r) => r.consumo !== null && !r.medidor_geral).sort((a, b) => (b.consumo ?? 0) - (a.consumo ?? 0)).slice(0, 10);
     return {
       condominium: consumption.condominium,
       sections: sec,
       settings: { leakMinLitersPerHour: settings.leakMinLitersPerHour, anomalyHighPercent: settings.anomalyHighPercent, anomalyLowPercent: settings.anomalyLowPercent },
       date: from,
       period: { from, to },
-      consumption: { totals: consumption.totals, topUnits: top },
+      consumption: { totals: consumption.totals, mainTotals: consumption.mainTotals, topUnits: top },
       leaks,
       anomalies,
       reservoirs,
@@ -197,7 +198,8 @@ export class NotificationsService implements OnApplicationBootstrap {
 
   private digestEmail(d: Awaited<ReturnType<NotificationsService['buildDigest']>>) {
     const day = new Date(d.date).toLocaleDateString('pt-BR', { timeZone: APP_TIMEZONE });
-    const water = d.consumption.totals.find((t) => t.tipo === 'water');
+    // Condomínio só com o medidor geral cadastrado: mostra o consumo dele.
+    const water = d.consumption.totals.find((t) => t.tipo === 'water') ?? d.consumption.mainTotals.find((t) => t.tipo === 'water');
     const s = d.sections;
     const body =
       kpis([
@@ -273,20 +275,26 @@ export class NotificationsService implements OnApplicationBootstrap {
     const html = layout(
       'Consumo por unidade',
       `${esc(report.condominium.name)} · ${esc(p)}`,
-      kpis(report.totals.map((t) => ({ label: `Total ${({ water: 'água', energy: 'energia', gas: 'gás' } as Record<string, string>)[t.tipo] ?? t.tipo}`, value: `${fmtNum(t.total)} ${unitOf(t.unidade)}` }))) +
+      kpis([
+        ...report.totals.map((t) => ({ label: `Total das unidades (${UTILITY[t.tipo] ?? t.tipo})`, value: `${fmtNum(t.total)} ${unitOf(t.unidade)}` })),
+        ...report.mainTotals.map((t) => ({ label: `Medidor geral (${UTILITY[t.tipo] ?? t.tipo})`, value: `${fmtNum(t.total)} ${unitOf(t.unidade)}` })),
+      ]) +
         table(
           ['Unidade', 'Medidor', 'Leitura inicial', 'Leitura final', 'Consumo', '%', 'Situação'],
-          report.rows.map((r) => [r.bloco ? `${r.bloco} · ${r.unidade}` : r.unidade, r.medidor, fmtNum(r.leitura_inicial, 3), fmtNum(r.leitura_final, 3), fmtNum(r.consumo, 3), r.participacao_pct === null ? '—' : fmtNum(r.participacao_pct, 1), STATUS[r.situacao] ?? r.situacao]),
+          report.rows.map((r) => [r.bloco ? `${r.bloco} · ${r.unidade}` : r.unidade, r.medidor_geral ? `${r.medidor} (geral)` : r.medidor, fmtNum(r.leitura_inicial, 3), fmtNum(r.leitura_final, 3), fmtNum(r.consumo, 3), r.participacao_pct === null ? '—' : fmtNum(r.participacao_pct, 1), STATUS[r.situacao] ?? r.situacao]),
           [2, 3, 4, 5],
         ) +
         '<p style="color:#5f6368;font-size:13px">A planilha completa segue anexa (abre no Excel).</p>',
     );
-    const csv = toCsv(report.rows.map(({ unitId: _u, ...r }) => r));
+    const csv = toCsv(report.rows.map(({ unitId: _u, medidor_geral, ...r }) => ({ ...r, medidor_geral: medidor_geral ? 'sim' : 'não' })));
     const results = [];
     for (const c of this.dedupe(contacts.map((c) => ({ email: c.email!, name: c.name })))) {
       results.push({
         to: c.email,
-        status: await this.mail(Events.CONSUMPTION_REPORT, condominiumId, c, subject, html, textVersion(subject, report.totals.map((t) => `${t.tipo}: ${fmtNum(t.total)} ${unitOf(t.unidade)}`)), [
+        status: await this.mail(Events.CONSUMPTION_REPORT, condominiumId, c, subject, html, textVersion(subject, [
+            ...report.totals.map((t) => `Unidades, ${UTILITY[t.tipo] ?? t.tipo}: ${fmtNum(t.total)} ${unitOf(t.unidade)}`),
+            ...report.mainTotals.map((t) => `Medidor geral, ${UTILITY[t.tipo] ?? t.tipo}: ${fmtNum(t.total)} ${unitOf(t.unidade)}`),
+          ]), [
           { filename: `consumo-${report.condominium.name.replace(/[^\w-]+/g, '-')}.csv`, content: csv, contentType: 'text/csv; charset=utf-8' },
         ]),
       });

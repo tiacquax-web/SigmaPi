@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { periodConsumption, shares } from './period-consumption.js';
+import { consumptionTotals, periodConsumption, shares } from './period-consumption.js';
 
 const from = new Date('2026-11-01T03:00:00Z');
 const p = (iso: string, value: number) => ({ time: new Date(iso), value });
@@ -15,6 +15,14 @@ describe('consumo do período', () => {
   it('virada do medidor e falta de leituras', () => {
     expect(periodConsumption(p('2026-10-31T00:00:00Z', 9999), p('2026-11-30T00:00:00Z', 3), from)).toMatchObject({ consumption: null, status: 'virada' });
     expect(periodConsumption(null, null, from).status).toBe('sem_leituras');
+  });
+  it('medidor geral fica fora da soma das unidades', () => {
+    const l = (consumo: number | null, medidor_geral = false, tipo = 'water') => ({ tipo, unidade_medida: 'm3', consumo, medidor_geral });
+    expect(consumptionTotals([l(10.5), l(4.5), l(null), l(20, true), l(3, false, 'gas')])).toEqual({
+      totals: [{ tipo: 'water', unidade: 'm3', total: 15 }, { tipo: 'gas', unidade: 'm3', total: 3 }],
+      mainTotals: [{ tipo: 'water', unidade: 'm3', total: 20 }],
+    });
+    expect(consumptionTotals([l(20, true)])).toEqual({ totals: [], mainTotals: [{ tipo: 'water', unidade: 'm3', total: 20 }] });
   });
   it('participação no total', () => {
     expect(shares([30, 10, null])).toEqual([75, 25, null]);

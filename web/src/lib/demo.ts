@@ -562,12 +562,13 @@ function condoConsumption(id: string, q: URLSearchParams) {
     .flatMap((u) =>
       metersOfUnit(u).map((m) => {
         const p = meterPeriod(m, from, to);
-        return { unitId: u.id, meterId: m.id, bloco: u.block, unidade: u.number, codigo_unidade: u.externalCode, responsavel: u.responsibleName, medidor: m.code, tipo: m.utility, leitura_inicial: p.initial.value, data_leitura_inicial: p.initial.time, leitura_final: p.final.value, data_leitura_final: p.final.time, consumo: p.consumption, unidade_medida: m.unit, situacao: p.status, participacao_pct: 0 as number | null };
+        return { unitId: u.id, meterId: m.id, bloco: u.block, unidade: u.number, codigo_unidade: u.externalCode, responsavel: u.responsibleName, medidor: m.code, tipo: m.utility, leitura_inicial: p.initial.value, data_leitura_inicial: p.initial.time, leitura_final: p.final.value, data_leitura_final: p.final.time, consumo: p.consumption, unidade_medida: m.unit, situacao: p.status, participacao_pct: 0 as number | null, medidor_geral: !!m.settings?.mainMeter };
       }),
     );
-  const total = rows.reduce((n, r) => n + (r.consumo ?? 0), 0);
-  rows.forEach((r) => (r.participacao_pct = total ? Math.round(((r.consumo ?? 0) / total) * 1000) / 10 : null));
-  return { condominium: { id: c.id, name: c.name, externalCode: c.externalCode }, period: { from: iso(from), to: iso(to) }, totals: [{ tipo: 'water', unidade: 'm3', total: round(total) }], rows };
+  const sum = (main: boolean) => rows.filter((r) => r.medidor_geral === main).reduce((n, r) => n + (r.consumo ?? 0), 0);
+  const total = sum(false);
+  rows.forEach((r) => (r.participacao_pct = total && !r.medidor_geral ? Math.round(((r.consumo ?? 0) / total) * 1000) / 10 : null));
+  return { condominium: { id: c.id, name: c.name, externalCode: c.externalCode }, period: { from: iso(from), to: iso(to) }, totals: [{ tipo: 'water', unidade: 'm3', total: round(total) }], mainTotals: rows.some((r) => r.medidor_geral) ? [{ tipo: 'water', unidade: 'm3', total: round(sum(true)) }] : [], rows };
 }
 function unitConsumption(id: string, q: URLSearchParams) {
   const u = unitsDemo.find((x) => x.id === id) ?? notFound();

@@ -317,7 +317,7 @@ grupo do medidor e unidades pela unidade consumidora (ex.: "Bloco A - Apto 101")
 - `GET /api/admin/units/:id/consumption?from=&to=`: leitura inicial (última até o início), leitura final
   (última até o fim), consumo com o multiplicador do medidor e série por hora/dia/semana.
 - `GET /api/admin/condominiums/:id/consumption?from=&to=&format=csv`: uma linha por medidor de cada unidade,
-  com % do total (base para o rateio). Sem datas, usa o ciclo atual a partir do **dia de corte** do condomínio.
+  com % do total (base para o rateio). O medidor geral aparece à parte (`mainTotals`, `medidor_geral`) e não entra na soma nem no %. Sem datas, usa o ciclo atual a partir do **dia de corte** do condomínio.
 - Situação de cada linha: `ok`, `parcial` (medidor começou depois do início), `sem_leituras` e `virada`
   (leitura final menor que a inicial: conferir antes do rateio).
 
@@ -350,7 +350,7 @@ os webhooks continuam funcionando e os e-mails ficam no histórico como "não en
 **Padrões e ajustes por condomínio e por medidor.** O que não for ajustado segue o padrão.
 - Regras de alerta: padrão (todos os dispositivos ou todos de um tipo), só de um condomínio (`condominiumId`)
   ou de um dispositivo. Regras de consumo, conferidas a cada 5 minutos: `consumption_today` (consumo de cada
-  medidor desde a meia-noite) e `condo_consumption_today` (soma do condomínio; o alerta não tem dispositivo e
+  medidor desde a meia-noite) e `condo_consumption_today` (soma das unidades, sem o medidor geral; o alerta não tem dispositivo e
   traz `condominiumId`). `GET /api/admin/condominiums/:id/alert-rules` devolve as específicas e as padrão.
 - `settings` do condomínio: seções do resumo diário (`digest.consumption|leaks|anomalies|reservoirs|alerts`),
   `leakMinLitersPerHour` (padrão 1), `anomalyHighPercent` (50) e `anomalyLowPercent` (30).

@@ -142,7 +142,7 @@ function ConsumptionTab({ condo }: { condo: Condominium }) {
   });
   const rows = data?.rows ?? [];
   const issues = rateioChecks(rows);
-  const water = rows.filter((x) => x.tipo === 'water' && x.consumo !== null).sort((a, b) => (b.consumo ?? 0) - (a.consumo ?? 0));
+  const water = rows.filter((x) => x.tipo === 'water' && x.consumo !== null && !x.medidor_geral).sort((a, b) => (b.consumo ?? 0) - (a.consumo ?? 0));
 
   return (
     <div className="space-y-4">
@@ -193,7 +193,10 @@ function ConsumptionTab({ condo }: { condo: Condominium }) {
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {data!.totals.map((t) => (
-              <StatTile key={t.tipo + t.unidade} label={`Total de ${(utilityLabel as Record<string, string>)[t.tipo]?.toLowerCase() ?? t.tipo} no período`} value={num(t.total, 3)} unit={unitOf(t.unidade)} />
+              <StatTile key={t.tipo + t.unidade} label={`Total de ${(utilityLabel as Record<string, string>)[t.tipo]?.toLowerCase() ?? t.tipo} das unidades`} value={num(t.total, 3)} unit={unitOf(t.unidade)} />
+            ))}
+            {data!.mainTotals.map((t) => (
+              <StatTile key={`geral-${t.tipo}${t.unidade}`} label={`Medidor geral de ${(utilityLabel as Record<string, string>)[t.tipo]?.toLowerCase() ?? t.tipo}`} value={num(t.total, 3)} unit={unitOf(t.unidade)} hint="Não entra na soma das unidades" />
             ))}
             {issues.length > 0 && (
               <StatTile
@@ -232,7 +235,10 @@ function ConsumptionTab({ condo }: { condo: Condominium }) {
                         <div className="font-medium">{x.bloco ? `${x.bloco} · ${x.unidade}` : x.unidade}</div>
                         {x.responsavel && <div className="text-xs text-ink-3">{x.responsavel}</div>}
                       </td>
-                      <td className="whitespace-nowrap text-ink-2">{x.medidor}</td>
+                      <td className="whitespace-nowrap text-ink-2">
+                        {x.medidor}
+                        {x.medidor_geral && <div className="text-xs text-ink-3">Medidor geral</div>}
+                      </td>
                       <td className="tabular text-right">
                         {num(x.leitura_inicial, 3)}
                         <div className="whitespace-nowrap text-[11px] text-ink-3">{dateTime(x.data_leitura_inicial)}</div>

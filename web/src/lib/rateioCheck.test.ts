@@ -19,9 +19,16 @@ const row = (unidade: string, consumo: number | null, situacao: CondoConsumption
   unidade_medida: 'm3',
   situacao,
   participacao_pct: null,
+  medidor_geral: false,
 });
 
 describe('rateioChecks', () => {
+  it('medidor geral não é apontado como consumo alto nem muda a comparação', () => {
+    const rows = ['1', '2', '3', '4', '5'].map((u) => row(u, 2));
+    expect(rateioChecks([...rows, { ...row('Geral', 500), medidor_geral: true }])).toEqual([]);
+    expect(rateioChecks([{ ...row('Geral', null, 'sem_leituras'), medidor_geral: true }])).toHaveLength(1);
+  });
+
   it('lista sem leituras, virada e consumo fora do padrão', () => {
     const rows = [row('101', 5), row('102', 6), row('103', 4), row('104', 5), row('105', 7), row('106', 9000), row('107', null, 'sem_leituras'), row('108', -3, 'virada')];
     const r = rateioChecks(rows);
