@@ -17,6 +17,8 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   // Toda requisição começa sem empresa (não enxerga dados) até o guard identificar quem chamou.
   app.use((_req: Request, _res: Response, next: NextFunction) => runRequest(next));
+  // O padrão (100 KB) recusava logos e planilhas grandes de leituras.
+  app.useBodyParser('json', { limit: '5mb' });
   app.setGlobalPrefix('api');
   app.enableCors();
   app.enableShutdownHooks();
