@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { createHash } from 'crypto';
 import { DataSource, Repository } from 'typeorm';
 import { currentTenantId, runAsSystem, runWithTenant } from '../../common/tenancy/tenant-context.js';
 import { enableTenantRole } from '../../common/tenancy/tenant-db.js';
@@ -35,6 +36,10 @@ export interface PublicBranding {
   name: string;
   productName: string;
   logoUrl: string | null;
+  /** Ícone quadrado do aplicativo; sem ele, usa a logo. */
+  iconUrl: string | null;
+  /** Muda quando o ícone do aplicativo muda (entra na URL, para não ficar preso em cache). */
+  iconVersion: string;
   primaryColor: string | null;
   supportEmail: string | null;
   isPlatform: boolean;
@@ -94,6 +99,12 @@ export class TenantsService implements OnModuleInit {
     return rows[0] ?? null;
   }
 
+  /** Marca antes do login: pelo identificador, pelo endereço acessado ou a da plataforma. */
+  async brandingFor(ref?: string, host?: string): Promise<PublicBranding> {
+    const t = (ref ? await this.findBySlugOrId(String(ref)) : null) ?? (await this.byHost(String(host ?? '').split(',')[0].trim())) ?? (await this.platformTenant());
+    return this.publicBranding(t.active ? t : await this.platformTenant());
+  }
+
   publicBranding(t: Tenant): PublicBranding {
     const b: TenantBranding = t.branding ?? {};
     return {
@@ -102,6 +113,8 @@ export class TenantsService implements OnModuleInit {
       name: t.name,
       productName: b.productName || t.name,
       logoUrl: b.logoUrl ?? null,
+      iconUrl: b.iconUrl ?? null,
+      iconVersion: createHash('sha256').update(JSON.stringify([b.productName || t.name, b.logoUrl, b.iconUrl, b.primaryColor])).digest('hex').slice(0, 10),
       primaryColor: b.primaryColor ?? null,
       supportEmail: b.supportEmail ?? null,
       isPlatform: t.isPlatform,

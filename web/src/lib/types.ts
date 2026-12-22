@@ -28,6 +28,9 @@ export interface Brand {
   name: string;
   productName: string;
   logoUrl: string | null;
+  iconUrl?: string | null;
+  /** Versão do ícone do aplicativo (vai na URL). */
+  iconVersion?: string;
   primaryColor: string | null;
   supportEmail: string | null;
   isPlatform: boolean;
@@ -37,6 +40,8 @@ export interface Brand {
 export interface TenantBranding {
   productName?: string;
   logoUrl?: string;
+  /** Ícone quadrado do aplicativo no celular (padrão: a logo). */
+  iconUrl?: string;
   primaryColor?: string;
   emailFromName?: string;
   emailFrom?: string;
@@ -491,7 +496,7 @@ export interface UnitConsumption {
 
 export interface NotificationEntry {
   id: string;
-  channel: 'email' | 'webhook';
+  channel: 'email' | 'webhook' | 'push';
   kind: string;
   recipient: string;
   recipientName: string | null;

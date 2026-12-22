@@ -15,6 +15,13 @@ export class TenantBrandingDto {
   @Matches(/^(https:\/\/|data:image\/(png|jpeg|svg\+xml|webp);base64,)/, { message: 'Logo deve ser uma URL https ou uma imagem' })
   logoUrl?: string;
 
+  @ApiPropertyOptional({ description: 'Ícone quadrado do aplicativo: URL https ou data URL (até ~300 KB)' })
+  @filled
+  @IsString()
+  @MaxLength(400_000)
+  @Matches(/^(https:\/\/|data:image\/(png|jpeg|svg\+xml|webp);base64,)/, { message: 'Ícone deve ser uma URL https ou uma imagem' })
+  iconUrl?: string;
+
   @ApiPropertyOptional({ example: '#2f80ed' })
   @filled
   @Matches(/^#[0-9a-fA-F]{6}$/, { message: 'Cor no formato #RRGGBB' })

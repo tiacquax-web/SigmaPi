@@ -1,5 +1,6 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
 import { api } from './api';
+import { applyAppLinks } from './appLinks';
 import { useAuth } from './auth';
 import type { Brand } from './types';
 
@@ -15,6 +16,8 @@ export const DEFAULT_BRAND: Brand = {
   isPlatform: true,
 };
 
+const LAST_BRAND = 'sigmapi.brand';
+
 const Ctx = createContext<Brand>(DEFAULT_BRAND);
 
 /**
@@ -27,14 +30,21 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (user?.tenant) return;
-    const ref = new URLSearchParams(window.location.search).get('empresa');
+    // Sessão vencida: volta para o login com a marca da última empresa usada neste aparelho.
+    const ref = new URLSearchParams(window.location.search).get('empresa') ?? localStorage.getItem(LAST_BRAND);
     api
       .get<Brand>('/public/branding', { tenant: ref })
       .then(setPublicBrand)
       .catch(() => setPublicBrand(null));
   }, [user?.tenant]);
 
+  useEffect(() => {
+    if (user?.tenant && !user.actingAsTenant) localStorage.setItem(LAST_BRAND, user.tenant.slug);
+  }, [user]);
+
   const brand = user?.tenant ?? publicBrand ?? DEFAULT_BRAND;
+
+  useEffect(() => applyAppLinks(brand), [brand]);
 
   useEffect(() => {
     document.title = brand.productName;

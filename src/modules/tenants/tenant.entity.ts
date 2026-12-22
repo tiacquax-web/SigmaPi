@@ -6,6 +6,8 @@ export interface TenantBranding {
   productName?: string;
   /** Logo (URL https ou imagem em data URL). */
   logoUrl?: string;
+  /** Ícone quadrado do aplicativo instalado no celular (padrão: a logo). */
+  iconUrl?: string;
   /** Cor principal (#RRGGBB). */
   primaryColor?: string;
   /** Nome do remetente dos e-mails. */
