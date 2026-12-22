@@ -60,6 +60,11 @@ export class RealtimeGateway implements OnGatewayConnection {
         client.disconnect(true);
         return;
       }
+      // O leiturista só usa a tela de campo: não acompanha as leituras da empresa.
+      if (user.role === UserRole.READER) {
+        client.disconnect(true);
+        return;
+      }
       let tenantId = user.tenantId;
       const ref = client.handshake.auth?.tenant as string | undefined;
       if (ref && home.isPlatform && user.role === UserRole.ADMIN && !user.condominiumId) {

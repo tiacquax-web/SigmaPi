@@ -85,3 +85,4 @@ jobs:
           node scripts/smoke-troca.mjs
           # Nada visível a clientes pode citar quem opera a plataforma nem os outros sistemas dela.
           node scripts/smoke-sigilo.mjs
+          node scripts/smoke-campo.mjs
