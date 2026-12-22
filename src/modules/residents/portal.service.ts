@@ -294,7 +294,7 @@ export class PortalService {
   async readings(id: string, actor: PortalActor) {
     const s = await this.stay(id, actor);
     return this.db.query(
-      `SELECT f.id, f.value, f.read_at AS "readAt", f.status, f.source, f.has_photo AS "hasPhoto", f.previous_value AS "previousValue", f.occurrence, m.code AS "meterCode", m.utility, m.unit
+      `SELECT f.id, f.value, f.read_at AS "readAt", f.status, f.source, f.has_photo AS "hasPhoto", f.occurrence, m.code AS "meterCode", m.utility, m.unit
          FROM field_readings f JOIN meters m ON m.id = f.meter_id
         WHERE ${READING_SCOPE} ORDER BY f.read_at DESC LIMIT 60`,
       [s.unit.id, s.row.startsAt, s.row.endsAt],

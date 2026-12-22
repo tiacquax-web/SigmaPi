@@ -6,6 +6,7 @@ import { dateTime, roleLabel, utilityLabel } from './format';
 export const AUDIT_ENTITY: Record<string, [string, string, boolean?]> = {
   condominium: ['condomínio', 'condomínios'],
   unit: ['unidade', 'unidades', true],
+  resident: ['morador', 'moradores'],
   contact: ['responsável', 'responsáveis'],
   meter: ['medidor', 'medidores'],
   meter_replacement: ['troca de medidor', 'trocas de medidor', true],
@@ -49,6 +50,8 @@ const FIELD: Record<string, string> = {
   responsible_name: 'Responsável',
   email: 'E-mail',
   phone: 'Telefone',
+  starts_at: 'Mora na unidade desde',
+  ends_at: 'Acesso até',
   notify_alerts: 'Recebe alertas',
   notify_digest: 'Recebe resumo e relatórios',
   alert_topics: 'Tipos de alerta',

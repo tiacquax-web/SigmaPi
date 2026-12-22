@@ -10,6 +10,8 @@ interface AuthCtx {
   needsSetup: boolean;
   login: (email: string, password: string) => Promise<void>;
   setup: (name: string, email: string, password: string) => Promise<void>;
+  /** Entra com uma sessão já criada pelo servidor (convite do morador). */
+  enter: (r: { token: string; user: SessionUser }) => Promise<void>;
   logout: () => void;
   /** Recarrega o usuário (e a marca da empresa). */
   refresh: () => Promise<void>;
@@ -100,6 +102,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     needsSetup,
     login: async (email, password) => accept(await api.post('/auth/login', { email, password })),
     setup: async (name, email, password) => accept(await api.post('/auth/setup', { name, email, password })),
+    enter: async (r) => {
+      // Outra pessoa podia estar conectada neste navegador. O convite aberto na tela já foi usado: não consultar de novo.
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'invite' });
+      await accept(r);
+    },
     logout,
     refresh: async () => setUser(await api.get<SessionUser>('/auth/me')),
     can: (role) => !!user && RANK[user.role] >= RANK[role],

@@ -24,7 +24,7 @@ export function AccountPage() {
   });
   return (
     <>
-      <PageHeader title="Minha conta" subtitle={`${user?.name} · ${user?.email ?? ''} · ${user ? roleLabel[user.role] : ''}`} />
+      <PageHeader title="Minha conta" subtitle={`${user?.name} · ${user?.email ?? ''} · ${!user ? '' : user.accessScope === 'unit' ? 'Morador' : roleLabel[user.role]}`} />
       <div className="grid max-w-5xl grid-cols-1 items-start gap-4 lg:grid-cols-2">
         {user?.role !== 'reader' && <MobileAlertsCard />}
         <Card title="Trocar senha">
