@@ -1,5 +1,5 @@
 // Teste de fumaça da troca de medidor (usado no CI): cria uma empresa, simula leituras do medidor
-// antigo e do novo e confere que o consumo do período sai certo em todas as consultas.
+// antigo e do novo e confere que o consumo do período sai certo em todas as consultas e na API v1.
 import assert from 'node:assert/strict';
 
 const API = process.env.API ?? 'http://localhost:3000/api';
@@ -108,4 +108,36 @@ near(cmp.items[0].totals[0], 14, 'comparar consumo');
 const an = await get(`/admin/insights/analysis?${period}&condominiumId=${condo.id}`);
 near(an.ranking.find((r) => r.meterId === meter.id).total, 14, 'análises');
 
-console.log('troca de medidor: ok');
+// API pública: condomínios, unidades e consumo, com escopo próprio e isolados por empresa.
+const v1 = async (key, path) => {
+  const res = await fetch(`${API}/v1${path}`, { headers: { 'x-api-key': key } });
+  const text = await res.text();
+  return { status: res.status, body: res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text };
+};
+const { key } = await post('/admin/api-keys', { name: 'ERP', scopes: ['condominiums:read', 'reports:read'] });
+const { key: semEscopo } = await post('/admin/api-keys', { name: 'Só medidores', scopes: ['devices:read'] });
+await call('PATCH', `/admin/units/${unit.id}`, { externalCode: 'ERP-101', responsibleName: 'Ana' });
+const list = (await v1(key, '/condominiums')).body;
+assert.equal(list.length, 1);
+assert.equal(list[0].unitCount, 2);
+assert.equal(list[0].settings, undefined);
+const found = (await v1(key, `/condominiums/${condo.id}/units?externalCode=ERP-101`)).body;
+assert.equal(found.length, 1);
+assert.equal(found[0].meters[0].code, 'NOVO');
+const apiRows = (await v1(key, `/condominiums/${condo.id}/consumption?${period}`)).body.rows;
+near(apiRows.find((r) => r.codigo_unidade === 'ERP-101').consumo, 14, 'consumo na API');
+near((await v1(key, `/units/${unit.id}/consumption?${period}`)).body.meters[0].consumption, 14, 'consumo da unidade na API');
+assert.match((await v1(key, `/condominiums/${condo.id}/consumption?${period}&format=csv`)).body, /troca_medidor/);
+assert.equal((await v1(key, `/condominiums/${condo.id}`)).body.name, 'Cond Troca');
+assert.equal((await v1(key, `/condominiums/${condo.id}/branding`)).status, 200);
+assert.equal((await v1(key, `/condominiums/${condo.id}/reservoirs`)).status, 200);
+assert.equal((await v1(key, `/condominiums/${condo.id}/consumption?from=2026-02-31`)).status, 400);
+assert.equal((await v1(semEscopo, '/condominiums')).status, 403);
+assert.equal((await v1(semEscopo, `/meters/${meter.id}/replacements`)).body.length, 1);
+headers = { 'x-admin-key': KEY };
+const { key: outra } = await post('/admin/api-keys', { name: `Outra empresa ${slug}`, scopes: ['condominiums:read', 'reports:read'] });
+for (const p of [`/condominiums/${condo.id}`, `/units/${unit.id}`, `/units/${unit.id}/consumption`, `/condominiums/${condo.id}/consumption`]) {
+  assert.equal((await v1(outra, p)).status, 404, `isolamento em ${p}`);
+}
+
+console.log('troca de medidor e API de condomínios: ok');

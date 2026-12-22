@@ -85,3 +85,8 @@ export function shares(values: (number | null)[]): (number | null)[] {
   const total = values.reduce<number>((s, v) => s + (v ?? 0), 0);
   return values.map((v) => (v === null || total <= 0 ? null : Math.round((v / total) * 1000) / 10));
 }
+
+/** Linhas do relatório prontas para a planilha: sem ids e com a troca de medidor em texto. */
+export function consumptionCsvRows<T extends { unitId: string; meterId: string; medidor_geral: boolean; trocas: SwapSummary[] }>(rows: T[]) {
+  return rows.map(({ unitId: _u, meterId: _m, medidor_geral, trocas, ...r }) => ({ ...r, medidor_geral: medidor_geral ? 'sim' : 'não', troca_medidor: swapText(trocas) }));
+}

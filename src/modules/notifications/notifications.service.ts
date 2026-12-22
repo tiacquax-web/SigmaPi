@@ -17,7 +17,7 @@ import { CondominiumsService } from '../condominiums/condominiums.service.js';
 import { Condominium, resolveCondoSettings } from '../condominiums/entities/condominium.entity.js';
 import { InsightsService } from '../insights/insights.service.js';
 import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
-import { swapText } from '../condominiums/period-consumption.js';
+import { consumptionCsvRows } from '../condominiums/period-consumption.js';
 import { toCsv } from '../reports/csv.js';
 import { NotificationLogService } from './log/notification-log.service.js';
 import { MailerService } from './mailer.service.js';
@@ -287,7 +287,7 @@ export class NotificationsService implements OnApplicationBootstrap {
         ) +
         '<p style="color:#5f6368;font-size:13px">A planilha completa segue anexa (abre no Excel).</p>',
     );
-    const csv = toCsv(report.rows.map(({ unitId: _u, medidor_geral, trocas, ...r }) => ({ ...r, medidor_geral: medidor_geral ? 'sim' : 'não', troca_medidor: swapText(trocas) })));
+    const csv = toCsv(consumptionCsvRows(report.rows));
     const results = [];
     for (const c of this.dedupe(contacts.map((c) => ({ email: c.email!, name: c.name })))) {
       results.push({

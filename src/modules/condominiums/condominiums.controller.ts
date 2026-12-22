@@ -7,7 +7,7 @@ import { CondoScoped, MinRole, UserRole } from '../auth/roles.js';
 import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
 import { Actor, CondominiumsService } from './condominiums.service.js';
 import { MeterAssignDto } from './dto/meter-assign.dto.js';
-import { swapText } from './period-consumption.js';
+import { consumptionCsvRows } from './period-consumption.js';
 import { MeterAssignService } from './meter-assign.service.js';
 import {
   CreateCondominiumDto,
@@ -148,7 +148,7 @@ export class CondominiumsController {
     if (q.format === 'csv') {
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="consumo-${report.condominium.name.replace(/[^\w-]+/g, '-')}.csv"`);
-      res.send(toCsv(report.rows.map(({ unitId: _u, meterId: _m, medidor_geral, trocas, ...r }) => ({ ...r, medidor_geral: medidor_geral ? 'sim' : 'não', troca_medidor: swapText(trocas) }))));
+      res.send(toCsv(consumptionCsvRows(report.rows)));
       return;
     }
     res.json(report);
