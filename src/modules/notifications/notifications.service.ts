@@ -82,7 +82,8 @@ export class NotificationsService implements OnApplicationBootstrap {
     return this.mailer.ready();
   }
 
-  private async mail(...args: Parameters<NotificationsService['deliver']>) {
+  /** Envia com a marca do condomínio (ou da empresa) e registra no histórico de envios. */
+  async mail(...args: Parameters<NotificationsService['deliver']>) {
     return (await this.deliver(...args)).status;
   }
 

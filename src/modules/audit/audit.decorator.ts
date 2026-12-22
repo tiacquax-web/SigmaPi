@@ -14,6 +14,8 @@ export interface AuditOptions {
   param?: string;
   /** O parâmetro é o id do condomínio: aparece também no histórico dele. */
   condominium?: boolean;
+  /** Id do condomínio na resposta, quando a rota não o traz (ex.: ação em um fechamento). */
+  condominiumOf?: (result: unknown) => string | null | undefined;
   /** Complemento do texto, a partir do pedido e da resposta (ex.: quantidade). */
   detail?: (req: AuditReq, result: unknown) => string | null | undefined;
 }
@@ -39,7 +41,9 @@ export class AuditInterceptor implements NestInterceptor {
       mergeMap(async (result) => {
         const id = req.params[o.param ?? 'id'] ?? null;
         let extra: string | null | undefined;
+        let condo: string | null | undefined;
         try {
+          condo = o.condominium ? id : o.condominiumOf?.(result);
           extra = o.detail?.(req, result);
         } catch {
           /* o complemento é opcional */
@@ -48,7 +52,7 @@ export class AuditInterceptor implements NestInterceptor {
           action: 'action',
           entity: o.entity,
           entityId: id,
-          condominiumId: o.condominium ? id : null,
+          condominiumId: condo ?? null,
           label: extra ? `${o.label}: ${extra}` : o.label,
         });
         return result;

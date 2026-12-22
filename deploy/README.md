@@ -190,6 +190,9 @@ para isso, o Resend, que atende em outra porta. Leva uns 15 minutos:
 6. Volte ao SigmaPi e clique em **Já criei, verificar**. Pode levar de minutos a algumas horas.
 7. Com o domínio confirmado, clique em **Usar esta opção** e mande um teste no quadro ao lado.
 
+O plano grátis para em **100 e-mails por dia**: serve para testes, alertas e resumos. Para enviar filipetas
+a um condomínio inteiro, passe para o plano Pro antes.
+
 O endereço `avisos@` só envia; as respostas de quem recebe vão para o e-mail de suporte da empresa.
 As empresas clientes já saem por ele e, se quiserem, trocam para o próprio na mesma tela, no login delas.
 

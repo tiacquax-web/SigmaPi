@@ -1,4 +1,5 @@
 import type { AuditChange, AuditItem } from './types';
+import { brl, dayLabel, EXPORT_COLUMNS, ExportColumn, modalityLabel, TariffVersion } from './billing';
 import { dateTime, roleLabel, utilityLabel } from './format';
 
 /** Tipo do registro: [singular, plural, feminino?]. */
@@ -20,6 +21,11 @@ export const AUDIT_ENTITY: Record<string, [string, string, boolean?]> = {
   metam: ['equipamento Metam', 'equipamentos Metam'],
   tenant: ['empresa', 'empresas', true],
   mail_settings: ['configuração de e-mail', 'configurações de e-mail', true],
+  billing_cycle: ['fechamento da cobrança', 'fechamentos da cobrança'],
+  billing_tariff: ['tarifa', 'tarifas', true],
+  billing_config: ['regra de cobrança', 'regras de cobrança', true],
+  billing_unit: ['unidade na cobrança', 'unidades na cobrança', true],
+  billing_template: ['modelo da filipeta', 'modelos da filipeta'],
 };
 
 const FIELD: Record<string, string> = {
@@ -134,9 +140,49 @@ const FIELD: Record<string, string> = {
   'limits.maxUsers': 'Limite de usuários',
   'limits.aiPhotosPerMonth': 'Fotos lidas por IA por mês',
   'notify.emails': 'E-mails avisados',
+  versions: 'Tabelas de preço',
+  kind: 'Tipo de tarifa',
+  common_area: 'Área comum',
+  ideal_fraction: 'Fração ideal',
+  'settings.modality': 'Modalidade de cobrança',
+  'settings.averageBase': 'Conta dividida por',
+  'settings.differenceMode': 'Destino da diferença',
+  'settings.excessFrom': 'Mínimo fora da divisão',
+  'settings.shareCredit': 'Devolver diferença a mais',
+  'settings.rounding': 'Arredondamento do consumo',
+  'settings.conversionFactor': 'Conversão do consumo',
+  'settings.serviceFee': 'Taxa por unidade',
+  'settings.serviceFeeLabel': 'Nome da taxa',
+  'settings.chargedUnit': 'Unidade cobrada',
+  'settings.toleranceDays': 'Tolerância da última leitura (dias)',
+  'settings.averageCycles': 'Fechamentos na média',
+  'settings.includeWithoutMeter': 'Incluir unidades sem medidor',
+  'settings.slipTitle': 'Título da filipeta',
+  'settings.slipsPerPage': 'Filipetas por folha',
+  'settings.showHistory': 'Mostrar histórico',
+  'settings.showBreakdown': 'Mostrar composição do valor',
+  'settings.showBill': 'Mostrar conta da concessionária',
+  'settings.showResponsible': 'Mostrar responsável',
+  'settings.message': 'Recado da filipeta',
+  'settings.emailSubject': 'Assunto do e-mail',
+  'settings.emailMessage': 'Mensagem do e-mail',
+  'settings.exportFormat': 'Formato do arquivo',
+  'settings.exportSeparator': 'Separador do arquivo',
+  'settings.exportHeader': 'Cabeçalho no arquivo',
+  'settings.exportDecimal': 'Valores no arquivo',
+  'settings.exportColumns': 'Colunas do arquivo',
+  'settings.exportDescription': 'Descrição no arquivo',
 };
 
 const READING_STATUS: Record<string, string> = { review: 'para conferir', accepted: 'aceita', rejected: 'descartada' };
+
+const BILLING_VALUE: Record<string, Record<string, string>> = {
+  'settings.modality': modalityLabel,
+  'settings.averageBase': { conta: 'consumo da conta', unidades: 'soma das unidades' },
+  'settings.differenceMode': { condominio: 'fica com o condomínio', igual: 'partes iguais', consumo: 'pelo consumo', excedente: 'por quem passou do mínimo', fracao: 'fração ideal' },
+  'settings.exportFormat': { csv: 'CSV', txt: 'TXT com separador', fixo: 'TXT de posição fixa' },
+  kind: { concessionaria: 'concessionária', propria: 'tarifa própria' },
+};
 
 export const auditField = (f: string) => FIELD[f] ?? f;
 
@@ -144,9 +190,12 @@ export function auditValue(field: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return 'vazio';
   if (typeof v === 'boolean') return v ? 'sim' : 'não';
   if (typeof v === 'number') return new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 6 }).format(v);
+  if (field === 'versions' && Array.isArray(v)) return (v as TariffVersion[]).map((x) => `desde ${dayLabel(x.validFrom)}: ${x.definition.tiers.map((t) => brl(t.price)).join(', ')}`).join('; ');
+  if (field === 'settings.exportColumns' && Array.isArray(v)) return (v as { key: ExportColumn }[]).map((x) => EXPORT_COLUMNS[x.key] ?? x.key).join(', ');
   if (Array.isArray(v)) return v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ');
   if (typeof v === 'object') return JSON.stringify(v);
   const s = String(v);
+  if (BILLING_VALUE[field]?.[s]) return BILLING_VALUE[field][s];
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:/.test(s)) return dateTime(s);
   if (field === 'role') return (roleLabel as Record<string, string>)[s] ?? s;
   if (field === 'status') return READING_STATUS[s] ?? s;

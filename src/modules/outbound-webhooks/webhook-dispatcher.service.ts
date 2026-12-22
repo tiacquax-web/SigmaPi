@@ -80,6 +80,11 @@ export class WebhookDispatcherService {
     return this.dispatch(Events.CONSUMPTION_REPORT, d, d.condominium.id, `Consumo por unidade · ${d.condominium.name}`);
   }
 
+  @OnEvent(Events.BILLING_CLOSED, { async: true })
+  onBillingClosed(d: { condominium: { id: string; name: string }; reference: string }) {
+    return this.dispatch(Events.BILLING_CLOSED, d, d.condominium.id, `Cobrança individual ${d.reference} · ${d.condominium.name}`);
+  }
+
   @OnEvent(Events.DEVICE_STATUS_CHANGED, { async: true })
   onDeviceStatus(e: DeviceStatusEvent) {
     return this.dispatch(Events.DEVICE_STATUS_CHANGED, e);
