@@ -79,6 +79,12 @@ near((await packed()).previous.value, 4, 'leitura atrasada não vira a anterior'
 near((await consumption()).consumo, 17, 'consumo com leitura atrasada do aparelho antigo');
 assert.equal((await send(reading(a.meter, 111, 5.5))).issues[0], 'lower');
 
+// Registro de alterações: a conferência entra; o cadastro interno do medidor, não.
+const log = (await call(admin, 'GET', '/admin/audit?limit=200')).items;
+const fixed = log.find((x) => x.entity === 'field_reading' && x.changes.some((c) => c.field === 'value' && c.from === 1130 && c.to === 113));
+assert.deepEqual([fixed?.entityName, fixed?.actorName, fixed?.condominiumId], ['C-101', 'Teste', a.condo.id]);
+assert.ok(!log.some((x) => x.actorName === 'Leo'), 'cadastro interno em nome do leiturista');
+
 // Autoleitura: o link vale só para a própria unidade e só com o período aberto.
 const pub = (method, token, body, expected) => call({}, method, `/public/autoleitura/${token}`, body, expected);
 const s = await makeCondo('Cond Morador', 'M-101');

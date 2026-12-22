@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { currentTenantId, runAsSystem, runWithTenant } from '../../common/tenancy/tenant-context.js';
+import { currentActor, currentTenantId, runAsSystem, runWithTenant } from '../../common/tenancy/tenant-context.js';
 import { enableTenantRole } from '../../common/tenancy/tenant-db.js';
 import { hashPassword } from '../../common/utils/password.js';
 import { User } from '../auth/entities/user.entity.js';
@@ -166,6 +166,7 @@ export class TenantsService implements OnModuleInit {
 
   async create(dto: CreateTenantDto) {
     const email = dto.adminEmail.trim().toLowerCase();
+    const actor = currentActor();
     return runAsSystem(async () => {
       if (await this.repo.findOne({ where: { slug: dto.slug } })) throw new ConflictException('Já existe uma empresa com esse identificador');
       if (await this.users.findOne({ where: { email } })) throw new ConflictException('Já existe um usuário com esse e-mail');
@@ -190,7 +191,7 @@ export class TenantsService implements OnModuleInit {
         ),
       );
       return tenant;
-    });
+    }, actor);
   }
 
   async update(id: string, dto: UpdateTenantDto) {
@@ -217,7 +218,7 @@ export class TenantsService implements OnModuleInit {
 
   private async save(id: string, patch: Partial<Tenant>) {
     const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<Tenant>;
-    await runAsSystem(() => this.repo.update(id, clean));
+    await runAsSystem(() => this.repo.update(id, clean), currentActor());
     this.cache.delete(id);
     if (this.platform?.id === id) this.platform = null;
     return this.get(id);

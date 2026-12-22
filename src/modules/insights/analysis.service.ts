@@ -1,9 +1,10 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import { Metrics, MeterUtility } from '../../common/enums.js';
 import { APP_TIMEZONE } from '../../common/utils/timezone.js';
 import { cycleStart, startOfLocalDay, zonedMidnight } from '../../common/utils/zoned.js';
+import { AccessActor, scopeCondos } from '../auth/access.js';
 import { Condominium, resolveCondoSettings } from '../condominiums/entities/condominium.entity.js';
 import { Unit, unitLabel } from '../condominiums/entities/unit.entity.js';
 import { Meter } from '../meters/entities/meter.entity.js';
@@ -52,11 +53,10 @@ export class AnalysisService {
     private readonly insights: InsightsService,
   ) {}
 
-  async analysis(p: AnalysisParams, actor?: { condominiumId?: string | null }) {
-    if (actor?.condominiumId) {
-      if (p.condominiumId && p.condominiumId !== actor.condominiumId) throw new ForbiddenException('Acesso restrito ao seu condomínio');
-      p = { ...p, condominiumId: actor.condominiumId };
-    }
+  async analysis(p: AnalysisParams, actor?: AccessActor) {
+    // Condomínios da análise (null = empresa inteira, inclusive medidores sem unidade).
+    const scope = scopeCondos(actor, p.condominiumId);
+    if (scope?.length === 1) p = { ...p, condominiumId: scope[0] };
     const utility = p.utility ?? MeterUtility.WATER;
     const now = new Date();
     const to = p.to && p.to < now ? p.to : now;
@@ -67,14 +67,14 @@ export class AnalysisService {
     const periodDays = Math.max(len / DAY, 1 / 24);
 
     // ---------------------------------------------------------------- escopo
-    const condoList = await this.condos.find({ where: p.condominiumId ? { id: p.condominiumId } : {} });
+    const condoList = await this.condos.find({ where: scope ? { id: In(scope) } : {} });
     if (p.condominiumId && !condoList.length) throw new NotFoundException('Condomínio não encontrado');
     const condoById = new Map(condoList.map((c) => [c.id, c]));
     const unitList = condoList.length ? await this.units.find({ where: { condominiumId: In(condoList.map((c) => c.id)) } }) : [];
     const unitById = new Map(unitList.map((u) => [u.id, u]));
     const allMeters = await this.meters.find({ where: { active: true, utility } });
     const scoped: Scoped[] = allMeters
-      .filter((m) => m.deviceId && (!p.condominiumId || (m.unitId && unitById.has(m.unitId))))
+      .filter((m) => m.deviceId && (!scope || (m.unitId && unitById.has(m.unitId))))
       .map((m) => {
         const unit = m.unitId ? unitById.get(m.unitId) : undefined;
         const k = (m.multiplier ?? 1) * (m.unit?.toLowerCase() === 'l' ? 0.001 : 1);
@@ -199,7 +199,7 @@ export class AnalysisService {
     const leakLossDaily = round(sum(ranking.filter((r) => r.flags.includes('vazamento')).map((r) => (r.nightBase ?? 0) * 24)));
 
     // ---------------------------------------------------------------- reservatórios
-    const reservoirs = await this.reservoirAnalysis(p.condominiumId, from, to);
+    const reservoirs = await this.reservoirAnalysis(scope, from, to);
 
     const unitCount = new Set(units.map((s) => s.unit?.id ?? s.meter.id)).size;
     return {
@@ -325,8 +325,8 @@ export class AnalysisService {
    * Reservatórios no período: nível médio/mín./máx., tempo abaixo do mínimo, quantas vezes
    * encheu, volume que saiu e entrou (pela variação do nível × capacidade) e autonomia atual.
    */
-  private async reservoirAnalysis(condominiumId: string | undefined, from: Date, to: Date) {
-    const list = (await this.reservoirs.find({ where: condominiumId ? { condominiumId, active: true } : { active: true } })).filter((r) => r.deviceId);
+  private async reservoirAnalysis(condominiumIds: string[] | null, from: Date, to: Date) {
+    const list = (await this.reservoirs.find({ where: condominiumIds ? { condominiumId: In(condominiumIds), active: true } : { active: true } })).filter((r) => r.deviceId);
     if (!list.length) return [];
     const [ids, heights, offsets] = levelParams(list);
     const rows: Record<string, number | string>[] = await this.db.query(

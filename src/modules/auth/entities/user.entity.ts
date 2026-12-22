@@ -1,4 +1,5 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import { AccessScope } from '../access.js';
 import { UserRole } from '../roles.js';
 
 /** Usuário do painel web. */
@@ -22,13 +23,17 @@ export class User {
   @Column({ default: true })
   active: boolean;
 
-  /** Se preenchido, o usuário (síndico, administradora) só acessa este condomínio. */
   /** Empresa dona do registro. Preenchida pelo banco a partir da empresa da operação. */
   @Column({ name: 'tenant_id', type: 'uuid', insert: false, update: false })
   tenantId: string;
 
-  @Column({ name: 'condominium_id', type: 'uuid', nullable: true })
-  condominiumId: string | null;
+  /** Onde o usuário atua: empresa inteira ou só os condomínios/unidades de user_access. */
+  @Column({ name: 'access_scope', type: 'varchar', length: 20, default: AccessScope.COMPANY })
+  accessScope: AccessScope;
+
+  /** Sessões abertas antes deste momento não valem mais (senha redefinida). */
+  @Column({ name: 'sessions_valid_from', type: 'timestamptz', nullable: true, select: false })
+  sessionsValidFrom: Date | null;
 
   @Column({ name: 'last_login_at', type: 'timestamptz', nullable: true })
   lastLoginAt: Date | null;

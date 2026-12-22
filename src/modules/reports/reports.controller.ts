@@ -2,6 +2,7 @@ import { Controller, Get, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
+import type { AccessActor } from '../auth/access.js';
 import { CondoScoped } from '../auth/roles.js';
 import { DocumentsService } from '../branding/documents/documents.service.js';
 import { CompareService } from './compare.service.js';
@@ -36,7 +37,7 @@ export class ReportsController {
   /** Compara o consumo entre dias (hora a hora) ou períodos (dia a dia), de medidores ou de reservatórios. */
   @CondoScoped()
   @Get('compare')
-  async compare(@Query() q: CompareQueryDto, @Req() req: { user?: { condominiumId?: string | null } }, @Res() res: Response) {
+  async compare(@Query() q: CompareQueryDto, @Req() req: { user?: AccessActor }, @Res() res: Response) {
     const r = await this.comparison.compare({ kind: q.kind, periods: q.periods, ids: q.ids, condominiumId: q.condominiumId, utility: q.utility, bucket: q.bucket }, req.user);
     if (q.format === 'csv') {
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -45,7 +46,9 @@ export class ReportsController {
     }
     if (q.format === 'xlsx' || q.format === 'pdf') {
       const name = `comparativo-${q.kind === 'meter' ? 'medidores' : 'reservatorios'}`;
-      return this.documents.send(res, q.format, name, compareDocument(q.kind, this.comparison.csvRows(r)), q.condominiumId ?? req.user?.condominiumId);
+      // Quem acessa vários condomínios recebe o arquivo com a marca da empresa.
+      const own = req.user?.condominiumIds?.length === 1 ? req.user.condominiumIds[0] : null;
+      return this.documents.send(res, q.format, name, compareDocument(q.kind, this.comparison.csvRows(r)), q.condominiumId ?? own);
     }
     return res.json(r);
   }

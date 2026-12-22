@@ -1,5 +1,6 @@
 import { Activity, Bell, Lock, Waves } from 'lucide-react';
 import { FormEvent, useState } from 'react';
+import { Link } from 'react-router';
 import { Logo, PoweredBy } from '../components/Layout';
 import { useBrand } from '../lib/branding';
 import { ErrorBox } from '../components/ui';
@@ -68,7 +69,14 @@ export function LoginPage() {
             <input className="input h-10" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus={!needsSetup} autoComplete="username" />
           </label>
           <label className="mb-5 block">
-            <span className="label">Senha</span>
+            <span className="flex items-baseline justify-between">
+              <span className="label">Senha</span>
+              {!needsSetup && (
+                <Link to={`/esqueci-senha${window.location.search}`} className="text-xs text-accent hover:underline">
+                  Esqueci minha senha
+                </Link>
+              )}
+            </span>
             <input
               className="input h-10"
               type="password"

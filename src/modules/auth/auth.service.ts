@@ -9,14 +9,17 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InjectRepository } from '@nestjs/typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'crypto';
-import { Repository } from 'typeorm';
-import { runAsSystem, runWithTenant } from '../../common/tenancy/tenant-context.js';
+import { DataSource, In, Repository } from 'typeorm';
+import { AuditActor, currentActor, runAsSystem, runWithTenant } from '../../common/tenancy/tenant-context.js';
 import { hashPassword, verifyPassword } from '../../common/utils/password.js';
 import { signToken, TokenPayload, verifyToken } from '../../common/utils/token.js';
 import { ChangePasswordDto, CreateUserDto, LoginDto, SetupDto, UpdateUserDto } from './dto/auth.dto.js';
 import { TenantsService } from '../tenants/tenants.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import { AccessScope, NO_CONDO } from './access.js';
+import { UserAccess } from './entities/user-access.entity.js';
 import { User } from './entities/user.entity.js';
 import { UserRole } from './roles.js';
 
@@ -25,8 +28,13 @@ export interface SessionUser {
   name: string;
   email: string;
   role: UserRole;
-  /** Preenchido para usuários restritos a um condomínio. */
-  condominiumId?: string | null;
+  accessScope: AccessScope;
+  /** Primeiro condomínio de quem tem acesso restrito (compatibilidade; ver access.ts). */
+  condominiumId: string | null;
+  /** Condomínios liberados; null = todos. */
+  condominiumIds: string[] | null;
+  /** Unidades liberadas (morador); null = não se aplica. */
+  unitIds: string[] | null;
   /** Empresa do usuário. */
   tenantId: string;
 }
@@ -37,10 +45,13 @@ export class AuthService implements OnApplicationBootstrap {
   private readonly secret: string;
   private readonly ttl: number;
   /** Cache curto para não consultar o banco a cada requisição. */
-  private readonly cache = new Map<string, { user: SessionUser | null; until: number }>();
+  private readonly cache = new Map<string, { user: SessionUser | null; validFrom: number; until: number }>();
 
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
+    @InjectRepository(UserAccess) private readonly access: Repository<UserAccess>,
+    @InjectDataSource() private readonly db: DataSource,
+    private readonly audit: AuditService,
     private readonly config: ConfigService,
     private readonly tenants: TenantsService,
   ) {
@@ -88,7 +99,7 @@ export class AuthService implements OnApplicationBootstrap {
     const user = await runAsSystem(() =>
       this.users.findOne({
         where: { email: dto.email.trim().toLowerCase() },
-        select: { id: true, name: true, email: true, role: true, active: true, passwordHash: true, condominiumId: true, tenantId: true },
+        select: { id: true, name: true, email: true, role: true, active: true, passwordHash: true, accessScope: true, tenantId: true },
       }),
     );
     if (!user || !user.active || !(await verifyPassword(dto.password, user.passwordHash))) {
@@ -100,15 +111,26 @@ export class AuthService implements OnApplicationBootstrap {
     return this.issue(user);
   }
 
-  private issue(user: Pick<User, 'id' | 'name' | 'email' | 'role' | 'tenantId'> & { condominiumId?: string | null }) {
-    const session: SessionUser = {
+  private async sessionOf(user: Pick<User, 'id' | 'name' | 'email' | 'role' | 'tenantId' | 'accessScope'>): Promise<SessionUser> {
+    const links = user.accessScope === AccessScope.COMPANY ? [] : await runAsSystem(() => this.access.find({ where: { userId: user.id }, order: { id: 'ASC' } }));
+    const restricted = user.accessScope !== AccessScope.COMPANY;
+    const condominiumIds = restricted ? [...new Set(links.map((l) => l.condominiumId))] : null;
+    return {
       id: user.id,
       name: user.name,
       email: user.email,
       role: user.role,
-      condominiumId: user.condominiumId ?? null,
+      accessScope: user.accessScope,
+      condominiumIds,
+      // Sempre preenchido para quem é restrito: código que só olha este campo nunca libera tudo.
+      condominiumId: restricted ? (condominiumIds?.[0] ?? NO_CONDO) : null,
+      unitIds: user.accessScope === AccessScope.UNIT ? links.map((l) => l.unitId).filter((x): x is string => !!x) : null,
       tenantId: user.tenantId,
     };
+  }
+
+  private async issue(user: Pick<User, 'id' | 'name' | 'email' | 'role' | 'tenantId' | 'accessScope'>) {
+    const session = await this.sessionOf(user);
     const token = signToken({ sub: user.id, role: user.role, name: user.name }, this.secret, this.ttl);
     return { token, expiresIn: this.ttl, user: session };
   }
@@ -118,22 +140,81 @@ export class AuthService implements OnApplicationBootstrap {
     const payload: TokenPayload | null = verifyToken(token, this.secret);
     if (!payload) return null;
     const hit = this.cache.get(payload.sub);
-    if (hit && hit.until > Date.now()) return hit.user;
-    const u = await runAsSystem(() => this.users.findOne({ where: { id: payload.sub } }));
-    const user = u && u.active ? { id: u.id, name: u.name, email: u.email, role: u.role, condominiumId: u.condominiumId, tenantId: u.tenantId } : null;
-    this.cache.set(payload.sub, { user, until: Date.now() + 30_000 });
-    return user;
+    const current = hit && hit.until > Date.now() ? hit : await this.loadSession(payload.sub);
+    // Sessão aberta antes da última troca de senha não vale mais (iat é em segundos).
+    if ((payload.iat ?? 0) < Math.floor(current.validFrom / 1000)) return null;
+    return current.user;
+  }
+
+  private async loadSession(id: string) {
+    const u = await runAsSystem(() =>
+      this.users.findOne({
+        where: { id },
+        select: { id: true, name: true, email: true, role: true, active: true, accessScope: true, tenantId: true, sessionsValidFrom: true },
+      }),
+    );
+    const entry = { user: u && u.active ? await this.sessionOf(u) : null, validFrom: u?.sessionsValidFrom?.getTime() ?? 0, until: Date.now() + 30_000 };
+    this.cache.set(id, entry);
+    return entry;
   }
 
   // ---- Gestão de usuários ----
-  listUsers() {
-    return this.users.find({ order: { name: 'ASC' } });
+  async listUsers() {
+    const list = await this.users.find({ order: { name: 'ASC' } });
+    const links = await this.access.find();
+    return list.map((u) => ({ ...u, condominiumIds: u.accessScope === AccessScope.COMPANY ? null : [...new Set(links.filter((l) => l.userId === u.id).map((l) => l.condominiumId))] }));
+  }
+
+  /** Condomínios pedidos no cadastro: undefined = não mexer; null = empresa inteira. */
+  private wantedCondos(dto: { condominiumIds?: string[] | null; condominiumId?: string | null }): string[] | null | undefined {
+    if (dto.condominiumIds !== undefined) return dto.condominiumIds && [...new Set(dto.condominiumIds)];
+    if (dto.condominiumId !== undefined) return dto.condominiumId ? [dto.condominiumId] : null;
+    return undefined;
+  }
+
+  /** Nomes dos condomínios, conferindo que todos são da empresa atual (a FK sozinha não confere). */
+  private async condoNames(ids: string[]): Promise<Map<string, string>> {
+    const rows: { id: string; name: string }[] = ids.length ? await this.db.query(`SELECT id, name FROM condominiums WHERE id = ANY($1::uuid[]) ORDER BY name`, [ids]) : [];
+    return new Map(rows.map((r) => [r.id, r.name]));
+  }
+
+  private async assertCondos(ids: string[] | null | undefined) {
+    if (ids && (await this.condoNames(ids)).size !== ids.length) throw new BadRequestException('Condomínio não encontrado');
+  }
+
+  /** Grava o alcance do usuário e registra a mudança com os nomes dos condomínios. */
+  private async saveAccess(user: User, ids: string[] | null) {
+    const before = user.accessScope === AccessScope.COMPANY ? null : (await this.access.find({ where: { userId: user.id } })).map((l) => l.condominiumId);
+    const same = before === null || ids === null ? before === ids : before.length === ids.length && ids.every((x) => before.includes(x));
+    const scope = ids ? AccessScope.CONDOMINIUMS : AccessScope.COMPANY;
+    if (same && user.accessScope === scope) return;
+    const names = await this.condoNames([...new Set([...(before ?? []), ...(ids ?? [])])]);
+    await this.db.transaction(async (m) => {
+      const keep = new Set(ids ?? []);
+      const gone = (before ?? []).filter((x) => !keep.has(x));
+      if (gone.length) await m.delete(UserAccess, { userId: user.id, condominiumId: In(gone) });
+      const added = (ids ?? []).filter((x) => !before?.includes(x));
+      if (added.length) await m.insert(UserAccess, added.map((condominiumId) => ({ userId: user.id, condominiumId, unitId: null })));
+      await m.update(User, user.id, { accessScope: scope });
+    });
+    user.accessScope = scope;
+    const text = (l: string[] | null) => (l === null ? 'Empresa inteira' : l.map((x) => names.get(x) ?? 'condomínio excluído').sort().join(', ') || 'Nenhum condomínio');
+    await this.audit.record({ action: 'update', entity: 'user', entityId: user.id, entityName: user.name, changes: [{ field: 'condominium_ids', from: text(before), to: text(ids) }] });
+  }
+
+  private assertRoleFits(role: UserRole, ids: string[] | null) {
+    if (ids && role === UserRole.ADMIN) {
+      throw new BadRequestException('Administrador tem acesso à empresa inteira. Para limitar os condomínios, escolha outro perfil.');
+    }
   }
 
   /** Cria o usuário na empresa atual. */
   async createUser(dto: CreateUserDto, checkLimit = true) {
     const email = dto.email.trim().toLowerCase();
+    const condos = this.wantedCondos(dto) ?? null;
+    this.assertRoleFits(dto.role ?? UserRole.VIEWER, condos);
     await this.assertEmailFree(email);
+    await this.assertCondos(condos);
     if (checkLimit) await this.tenants.assertLimit('maxUsers');
     const saved = await this.users.save(
       this.users.create({
@@ -141,30 +222,43 @@ export class AuthService implements OnApplicationBootstrap {
         email,
         role: dto.role ?? UserRole.VIEWER,
         active: dto.active ?? true,
-        condominiumId: dto.condominiumId ?? null,
+        // Já nasce restrito: se algo falhar no meio, o usuário não fica com acesso a tudo.
+        accessScope: condos ? AccessScope.CONDOMINIUMS : AccessScope.COMPANY,
         passwordHash: await hashPassword(dto.password),
       }),
     );
-    const { passwordHash: _omit, ...safe } = saved;
-    return safe as User;
+    if (condos) await this.saveAccess(saved, condos);
+    const { passwordHash: _omit, sessionsValidFrom: _s, ...safe } = saved;
+    return { ...safe, condominiumIds: condos } as User & { condominiumIds: string[] | null };
   }
 
   async updateUser(id: string, dto: UpdateUserDto, actorId?: string) {
     const user = await this.users.findOne({ where: { id } });
     if (!user) throw new NotFoundException('Usuário não encontrado');
-    if (actorId === id && (dto.active === false || (dto.role && dto.role !== UserRole.ADMIN) || dto.condominiumId)) {
+    const condos = this.wantedCondos(dto);
+    if (actorId === id && (dto.active === false || (dto.role && dto.role !== UserRole.ADMIN) || condos)) {
       throw new BadRequestException('Você não pode remover o seu próprio acesso de administrador');
     }
-    const { password, ...rest } = dto;
+    const restricted = condos === undefined ? user.accessScope !== AccessScope.COMPANY : !!condos;
+    if (dto.role || condos) this.assertRoleFits(dto.role ?? user.role, restricted ? (condos ?? []) : null);
+    await this.assertCondos(condos);
+    const { password, condominiumId: _c, condominiumIds: _cs, ...rest } = dto;
     if (rest.email) {
       rest.email = rest.email.trim().toLowerCase();
       if (rest.email !== user.email) await this.assertEmailFree(rest.email);
     }
-    Object.assign(user, rest);
-    if (password) user.passwordHash = await hashPassword(password);
+    Object.assign(user, Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)));
+    if (password) {
+      user.passwordHash = await hashPassword(password);
+      // Quem estava usando a senha antiga precisa entrar de novo (menos a própria pessoa).
+      if (actorId !== id) user.sessionsValidFrom = new Date();
+    }
+    // Perde acesso antes de ganhar perfil: nunca passa por um estado com mais acesso que o pedido.
+    if (condos) await this.saveAccess(user, condos);
     await this.users.save(user);
+    if (condos === null) await this.saveAccess(user, null);
     this.cache.delete(id);
-    const { passwordHash: _omit, ...safe } = user;
+    const { passwordHash: _omit, sessionsValidFrom: _s, ...safe } = user;
     return safe;
   }
 
@@ -184,8 +278,16 @@ export class AuthService implements OnApplicationBootstrap {
     if (!user || !(await verifyPassword(dto.currentPassword, user.passwordHash))) {
       throw new BadRequestException('Senha atual incorreta');
     }
-    const passwordHash = await hashPassword(dto.newPassword);
-    await runAsSystem(() => this.users.update(userId, { passwordHash }));
-    return { ok: true };
+    await this.setPassword(userId, dto.newPassword, currentActor());
+    // As outras sessões caem; esta continua com um token novo.
+    const fresh = await runAsSystem(() => this.users.findOneOrFail({ where: { id: userId } }));
+    return { ok: true, token: (await this.issue(fresh)).token };
+  }
+
+  /** Troca a senha e encerra as sessões abertas com a anterior. */
+  async setPassword(userId: string, password: string, actor?: AuditActor) {
+    const passwordHash = await hashPassword(password);
+    await runAsSystem(() => this.users.update(userId, { passwordHash, sessionsValidFrom: new Date() }), actor);
+    this.cache.delete(userId);
   }
 }

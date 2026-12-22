@@ -62,6 +62,7 @@ jobs:
           DB_HOST: localhost
           ADMIN_EMAIL: ci@sigmapi.local
           ADMIN_PASSWORD: senha-do-ci-123
+          SMTP_URL: smtp://localhost:2525
           ANTHROPIC_API_KEY: teste
           ANTHROPIC_BASE_URL: http://localhost:3999
         run: |
@@ -83,6 +84,8 @@ jobs:
           curl -sf http://localhost:3000/api/platform/orcamentos -H "Authorization: Bearer $TOKEN" | grep -q 'Teste CI'
           # Isolamento entre empresas (row-level security), inclusive gravando leituras na hypertable.
           ./scripts/smoke-tenants.sh
+          # Administradora com vários condomínios, recuperação de senha e registro de alterações.
+          node scripts/smoke-access.mjs
           # Troca de medidor no meio do ciclo: consumo, leituras e reaproveitamento do rádio.
           node scripts/smoke-troca.mjs
           # Conector configurável: webhook, planilha, bloqueio da rede interna e isolamento.

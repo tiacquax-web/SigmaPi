@@ -22,6 +22,8 @@ import { SelfReadingPage } from './pages/SelfReading';
 import { DashboardPage } from './pages/Dashboard';
 import { DeviceDetailPage } from './pages/DeviceDetail';
 import { DevicesPage } from './pages/Devices';
+import { AuditPage } from './pages/Audit';
+import { ForgotPasswordPage, ResetPasswordPage } from './pages/ResetPassword';
 import { AnalysesPage } from './pages/Analyses';
 import { IntegrationsPage } from './pages/Integrations';
 import { LivePage } from './pages/Live';
@@ -62,7 +64,9 @@ function Shell() {
     );
   }
   if (loading) return <Spinner label="Carregando…" />;
-  if (!user) return <LoginPage />;
+  // O link do e-mail vale mesmo com outra pessoa conectada neste navegador.
+  if (pathname === '/redefinir-senha') return <ResetPasswordPage />;
+  if (!user) return pathname === '/esqueci-senha' ? <ForgotPasswordPage /> : <LoginPage />;
   if (user.role === 'reader') {
     // Leiturista: só a tela de leitura no celular.
     return (
@@ -74,14 +78,16 @@ function Shell() {
     );
   }
   if (user.condominiumId) {
-    // Acesso de síndico: só o próprio condomínio, suas unidades e a conta.
+    // Acesso restrito: síndico entra direto no condomínio; administradora vê a lista dos seus.
+    const single = user.condominiumIds?.length === 1 ? user.condominiumIds[0] : null;
     return (
       <RealtimeProvider enabled>
         <Routes>
           {user.role !== 'viewer' && <Route path="leitura/*" element={<FieldReaderApp />} />}
           <Route element={<Layout />}>
             <Route path="leituras" element={<FieldReadingsPage />} />
-            <Route index element={<CondoDetailPage restrictedId={user.condominiumId} />} />
+            <Route index element={single ? <CondoDetailPage restrictedId={single} /> : <CondominiumsPage />} />
+            {!single && <Route path="condominios/:id" element={<CondoDetailPage />} />}
             <Route path="unidades/:id" element={<UnitDetailPage />} />
             <Route path="conta" element={<AccountPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
@@ -114,6 +120,7 @@ function Shell() {
           <Route path="integracoes" element={<Guard role="admin"><IntegrationsPage /></Guard>} />
           <Route path="api-e-webhooks" element={<Guard role="admin"><ApiPage /></Guard>} />
           <Route path="usuarios" element={<Guard role="admin"><UsersPage /></Guard>} />
+          <Route path="alteracoes" element={<Guard role="admin"><AuditPage /></Guard>} />
           <Route path="empresa" element={<Guard role="admin"><CompanyPage /></Guard>} />
           {user.isPlatformAdmin && !user.actingAsTenant && <Route path="plataforma/empresas" element={<TenantsPage />} />}
           {user.isPlatformAdmin && !user.actingAsTenant && <Route path="plataforma/orcamentos" element={<LeadsPage />} />}

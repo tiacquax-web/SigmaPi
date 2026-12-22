@@ -10,6 +10,7 @@ import { SyncService } from './sync.service.js';
 import { BatchImportService } from './batch/batch-import.service.js';
 import { MqttIngestService } from './mqtt/mqtt-ingest.service.js';
 import { AcquaxExportService } from './acquax/acquax-export.service.js';
+import { Audit } from '../audit/audit.decorator.js';
 
 type PanelRequest = { user?: { isPlatformAdmin?: boolean } };
 
@@ -91,6 +92,7 @@ export class ProvidersController {
     return { ok: true, ...(report ?? {}) };
   }
 
+  @Audit('Sincronizou a integração', { entity: 'connection' })
   @Post('connections/:id/sync')
   async syncNow(@Param('id', ParseUUIDPipe) id: string, @Req() req: PanelRequest) {
     try {
@@ -106,6 +108,7 @@ export class ProvidersController {
   }
 
   /** Integração de saída: envia agora os medidores dos condomínios ligados (fora das 7h e 19h). */
+  @Audit('Enviou os medidores', { entity: 'connection' })
   @Post('connections/:id/outbound/meters')
   async outboundMeters(@Param('id', ParseUUIDPipe) id: string, @Req() req: PanelRequest) {
     try {
@@ -126,6 +129,7 @@ export class ProvidersController {
   }
 
   /** Integração Batch: busca agora os arquivos novos no bucket da conexão. */
+  @Audit('Importou os arquivos do bucket', { entity: 'connection' })
   @Post('connections/:id/batch/import')
   async batchImport(@Param('id', ParseUUIDPipe) id: string, @Req() req: PanelRequest) {
     await this.visibleConnection(id, req);
@@ -140,6 +144,7 @@ export class ProvidersController {
   }
 
   /** Esquece um arquivo para reimportá-lo na próxima rodada. */
+  @Audit('Liberou um arquivo para nova importação', { entity: 'connection' })
   @Delete('connections/:id/batch/files/:fileId')
   async batchForget(@Param('id', ParseUUIDPipe) id: string, @Param('fileId', ParseUUIDPipe) fileId: string, @Req() req: PanelRequest) {
     await this.visibleConnection(id, req);
@@ -153,6 +158,7 @@ export class ProvidersController {
   }
 
   /** Importação manual (planilhas, leituras de campo, testes). */
+  @Audit('Importou leituras', { entity: 'connection', detail: (req) => `${(req.body?.readings as unknown[]).length} leituras` })
   @Post('connections/:id/readings')
   async importReadings(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ManualReadingsBatchDto, @Req() req: PanelRequest) {
     await this.visibleConnection(id, req);

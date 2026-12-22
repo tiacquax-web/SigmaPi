@@ -5,6 +5,7 @@ import { IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Length
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
 import { MinRole, UserRole } from '../auth/roles.js';
 import { Actor, MetamActionsService } from './metam-actions.service.js';
+import { Audit } from '../audit/audit.decorator.js';
 
 class RelayDto {
   @IsBoolean() on: boolean;
@@ -70,36 +71,43 @@ export class MetamActionsController {
     return this.metam.config(deviceId);
   }
 
+  @Audit('Comandou uma saída (bomba ou relé)', { entity: 'metam', param: 'deviceId', detail: (req) => `canal ${req.params.channel}, ${req.body?.on ? 'ligar' : 'desligar'}` })
   @Put('devices/:deviceId/relays/:channel')
   relay(@Param('deviceId', ParseUUIDPipe) deviceId: string, @Param('channel', ParseIntPipe) channel: number, @Body() dto: RelayDto, @Req() req: never) {
     return this.metam.setRelay(deviceId, channel, dto.on, actor(req));
   }
 
+  @Audit('Renomeou uma saída da Metam', { entity: 'metam', param: 'deviceId' })
   @Put('devices/:deviceId/relays/:channel/name')
   relayName(@Param('deviceId', ParseUUIDPipe) deviceId: string, @Param('channel', ParseIntPipe) channel: number, @Body() dto: NameDto, @Req() req: never) {
     return this.metam.nameRelay(deviceId, channel, dto.description, actor(req));
   }
 
+  @Audit('Alterou uma regra da Metam', { entity: 'metam', param: 'deviceId' })
   @Put('devices/:deviceId/rules/:ruleId')
   rule(@Param('deviceId', ParseUUIDPipe) deviceId: string, @Param('ruleId', ParseIntPipe) ruleId: number, @Body() dto: RuleDto, @Req() req: never) {
     return this.metam.updateRule(deviceId, ruleId, dto, actor(req));
   }
 
+  @Audit('Alterou uma entrada da Metam', { entity: 'metam', param: 'deviceId' })
   @Put('devices/:deviceId/inputs/:inputId')
   input(@Param('deviceId', ParseUUIDPipe) deviceId: string, @Param('inputId', ParseIntPipe) inputId: number, @Body() dto: InputDto, @Req() req: never) {
     return this.metam.updateInput(deviceId, inputId, dto, actor(req));
   }
 
+  @Audit('Incluiu um contato da Metam', { entity: 'metam', param: 'deviceId' })
   @Post('devices/:deviceId/contacts')
   createContact(@Param('deviceId', ParseUUIDPipe) deviceId: string, @Body() dto: ContactDto, @Req() req: never) {
     return this.metam.saveContact(deviceId, null, dto, actor(req));
   }
 
+  @Audit('Alterou um contato da Metam', { entity: 'metam', param: 'deviceId' })
   @Put('devices/:deviceId/contacts/:contactId')
   updateContact(@Param('deviceId', ParseUUIDPipe) deviceId: string, @Param('contactId', ParseIntPipe) contactId: number, @Body() dto: ContactDto, @Req() req: never) {
     return this.metam.saveContact(deviceId, contactId, dto, actor(req));
   }
 
+  @Audit('Excluiu um contato da Metam', { entity: 'metam', param: 'deviceId' })
   @Delete('devices/:deviceId/contacts/:contactId')
   deleteContact(@Param('deviceId', ParseUUIDPipe) deviceId: string, @Param('contactId', ParseIntPipe) contactId: number, @Req() req: never) {
     return this.metam.deleteContact(deviceId, contactId, actor(req));
@@ -110,21 +118,25 @@ export class MetamActionsController {
     return this.metam.links(deviceId, supervisoryId);
   }
 
+  @Audit('Criou um vínculo da Metam', { entity: 'metam', param: 'deviceId' })
   @Post('devices/:deviceId/supervisories/:supervisoryId/links')
   createLink(@Param('deviceId', ParseUUIDPipe) deviceId: string, @Param('supervisoryId', ParseIntPipe) supervisoryId: number, @Body() dto: LinkDto, @Req() req: never) {
     return this.metam.createLink(deviceId, supervisoryId, dto, actor(req));
   }
 
+  @Audit('Excluiu um vínculo da Metam', { entity: 'metam', param: 'deviceId' })
   @Delete('devices/:deviceId/links/:linkId')
   deleteLink(@Param('deviceId', ParseUUIDPipe) deviceId: string, @Param('linkId', ParseIntPipe) linkId: number, @Req() req: never) {
     return this.metam.deleteLink(deviceId, linkId, actor(req));
   }
 
+  @Audit('Tratou um alerta da Metam', { entity: 'alert', param: 'alertId' })
   @Post('alerts/:alertId')
   alert(@Param('alertId', ParseUUIDPipe) alertId: string, @Body() dto: AlertActionDto, @Req() req: never) {
     return this.metam.alertAction(alertId, dto, actor(req));
   }
 
+  @Audit('Enviou os limites do reservatório à Metam', { entity: 'reservoir', param: 'reservoirId' })
   @Post('reservoirs/:reservoirId/push')
   push(@Param('reservoirId', ParseUUIDPipe) reservoirId: string, @Req() req: never) {
     return this.metam.pushReservoir(reservoirId, actor(req));
