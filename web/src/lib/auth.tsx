@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { actingTenant, api, ApiError, DEMO, session, setUnauthorizedHandler } from './api';
+import { disablePush, syncPush } from './push';
 import type { Role, SessionUser } from './types';
 
 interface AuthCtx {
@@ -44,7 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [needsSetup, setNeedsSetup] = useState(false);
 
-  const logout = useCallback(() => {
+  const clear = useCallback(() => {
     session.set(null);
     actingTenant.set(null);
     savedUser.set(null);
@@ -52,8 +53,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     qc.clear();
   }, [qc]);
 
+  // Sair de propósito desliga os avisos deste aparelho; sessão vencida não (eles continuam chegando).
+  const logout = useCallback(() => {
+    const limit = new Promise((r) => setTimeout(r, 3000));
+    void Promise.race([disablePush().catch(() => {}), limit]).then(clear);
+  }, [clear]);
+
+  const userId = user?.id;
   useEffect(() => {
-    setUnauthorizedHandler(logout);
+    if (userId) syncPush(userId).catch(() => {});
+  }, [userId]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(clear);
     (async () => {
       try {
         if (DEMO && !session.token) session.set('demo');
@@ -68,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     })();
-  }, [logout]);
+  }, [clear]);
 
   useEffect(() => {
     if (user && !DEMO) savedUser.set(user);
