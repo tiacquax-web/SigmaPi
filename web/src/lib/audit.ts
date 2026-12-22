@@ -1,5 +1,5 @@
 import type { AuditChange, AuditItem } from './types';
-import { roleLabel, utilityLabel } from './format';
+import { dateTime, roleLabel, utilityLabel } from './format';
 
 /** Tipo do registro: [singular, plural, feminino?]. */
 export const AUDIT_ENTITY: Record<string, [string, string, boolean?]> = {
@@ -7,6 +7,7 @@ export const AUDIT_ENTITY: Record<string, [string, string, boolean?]> = {
   unit: ['unidade', 'unidades', true],
   contact: ['responsável', 'responsáveis'],
   meter: ['medidor', 'medidores'],
+  meter_replacement: ['troca de medidor', 'trocas de medidor', true],
   reservoir: ['reservatório', 'reservatórios'],
   device: ['dispositivo', 'dispositivos'],
   alert_rule: ['regra de alerta', 'regras de alerta', true],
@@ -51,6 +52,16 @@ const FIELD: Record<string, string> = {
   unit: 'Unidade de medida',
   consumer_unit: 'Unidade consumidora',
   multiplier: 'Multiplicador',
+  replaced_at: 'Data da troca',
+  old_device_id: 'Dispositivo retirado',
+  new_device_id: 'Dispositivo instalado',
+  old_code: 'Código retirado',
+  new_code: 'Código instalado',
+  old_multiplier: 'Multiplicador retirado',
+  new_multiplier: 'Multiplicador instalado',
+  old_final_reading: 'Leitura final do retirado',
+  new_initial_reading: 'Leitura inicial do instalado',
+  reason: 'Motivo',
   capacity_liters: 'Capacidade (L)',
   height_cm: 'Altura (cm)',
   min_level_percent: 'Nível mínimo (%)',
@@ -115,6 +126,7 @@ export function auditValue(field: string, v: unknown): string {
   if (Array.isArray(v)) return v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ');
   if (typeof v === 'object') return JSON.stringify(v);
   const s = String(v);
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:/.test(s)) return dateTime(s);
   if (field === 'role') return (roleLabel as Record<string, string>)[s] ?? s;
   if (field === 'utility' || field === 'meter_utility') return (utilityLabel as Record<string, string>)[s] ?? s;
   return s;

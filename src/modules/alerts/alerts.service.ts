@@ -1,9 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository, IsNull } from 'typeorm';
 import { AlertSeverity, AlertStatus } from '../../common/enums.js';
-import { AlertEvent, Events } from '../../common/events.js';
+import { AlertEvent, Events, MeterReplacedEvent } from '../../common/events.js';
 import { AcknowledgeAlertDto, AlertQueryDto, CreateAlertRuleDto, UpdateAlertRuleDto } from './dto/alert.dto.js';
 import { AlertRule } from './entities/alert-rule.entity.js';
 import { Alert } from './entities/alert.entity.js';
@@ -171,6 +171,14 @@ export class AlertsService {
     alert.status = AlertStatus.RESOLVED;
     alert.resolvedAt = new Date();
     return this.saveAndEmit(alert);
+  }
+
+  /** Medidor retirado não volta a comunicar: os alertas dele não têm mais o que resolver. */
+  @OnEvent(Events.METER_REPLACED, { async: true })
+  async onMeterReplaced(e: MeterReplacedEvent): Promise<void> {
+    if (!e.retiredDeviceId) return;
+    const active = await this.alerts.find({ where: { deviceId: e.retiredDeviceId, status: In([AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED]) } });
+    for (const alert of active) await this.resolve(alert.id);
   }
 
   private async saveAndEmit(alert: Alert) {

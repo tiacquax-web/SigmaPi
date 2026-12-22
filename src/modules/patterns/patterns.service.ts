@@ -1,8 +1,10 @@
 import { ForbiddenException, Injectable, Logger, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import { Cron } from '@nestjs/schedule';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Metrics } from '../../common/enums.js';
+import { Events, MeterReplacedEvent } from '../../common/events.js';
 import { forEachTenant } from '../../common/tenancy/tenant-db.js';
 import { withClusterLock } from '../../common/utils/cluster-lock.js';
 import { APP_TIMEZONE } from '../../common/utils/timezone.js';
@@ -11,6 +13,7 @@ import { AlertsService } from '../alerts/alerts.service.js';
 import { AlertRule } from '../alerts/entities/alert-rule.entity.js';
 import { allowedCondos } from '../auth/access.js';
 import { Actor, CondominiumsService } from '../condominiums/condominiums.service.js';
+import { loadSegments, seriesSql } from '../meters/meter-series.js';
 import { DevicePattern } from './device-pattern.entity.js';
 import { describeReason, DevicePatternProfile, evaluatePattern, HourValue, learnPattern, PATTERN_DEFAULTS, PatternEvaluation } from './pattern-math.js';
 
@@ -159,12 +162,12 @@ export class PatternsService implements OnApplicationBootstrap {
   private async hourly(deviceIds: string[], metric: string, from: Date, to: Date): Promise<Map<string, HourRow[]>> {
     const out = new Map<string, HourRow[]>();
     if (!deviceIds.length) return out;
+    const segments = await loadSegments(this.db, deviceIds, metric);
+    const source = seriesSql({ segments: '$1', metric: '$2', time: (c) => `${c} >= $3::timestamptz - interval '1 hour' AND ${c} < $4` });
     const rows: { device_id: string; bucket: Date; v: number; diff: number | null; consecutive: boolean | null }[] = await this.db.query(
       `WITH b AS (
          SELECT device_id, time_bucket('1 hour'::interval, time, $5) AS bucket, last(value, time) AS v
-           FROM readings
-          WHERE device_id IN (SELECT id FROM devices) AND device_id = ANY($1::uuid[]) AND metric = $2
-            AND time >= $3::timestamptz - interval '1 hour' AND time < $4
+           FROM ${source} r
           GROUP BY 1, 2
        )
        SELECT device_id, bucket, v,
@@ -172,7 +175,7 @@ export class PatternsService implements OnApplicationBootstrap {
               (bucket - lag(bucket) OVER w) = interval '1 hour' AS consecutive
          FROM b WINDOW w AS (PARTITION BY device_id ORDER BY bucket)
         ORDER BY device_id, bucket`,
-      [deviceIds, metric, from, to, TZ],
+      [JSON.stringify(segments), metric, from, to, TZ],
     );
     for (const r of rows) {
       const t = new Date(r.bucket);
@@ -239,6 +242,17 @@ export class PatternsService implements OnApplicationBootstrap {
     }
     this.logger.log(`Padrões aprendidos: ${targets.length} dispositivo(s)`);
     return targets.length;
+  }
+
+  /** Trocou o aparelho: o padrão é da unidade, então o novo dispositivo já herda o histórico emendado. */
+  @OnEvent(Events.METER_REPLACED, { async: true })
+  async onMeterReplaced(e: MeterReplacedEvent): Promise<void> {
+    try {
+      if (e.retiredDeviceId) await this.db.getRepository(DevicePattern).delete({ deviceId: e.retiredDeviceId });
+      if (e.deviceId) await this.learnTenant([e.deviceId]);
+    } catch (err) {
+      this.logger.error(`Padrão após troca de medidor: ${err}`);
+    }
   }
 
   // ------------------------------------------------------------ avaliação

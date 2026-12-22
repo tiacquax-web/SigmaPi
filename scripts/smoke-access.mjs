@@ -147,6 +147,11 @@ await ok('PATCH', `/admin/condominiums/${a.id}`, { token: admin, body: { name: "
 await ok('POST', `/admin/condominiums/${a.id}/digest/send`, { token: admin });
 const conn = await ok('POST', '/admin/connections', { token: admin, body: { name: 'GL', providerCode: 'grouplink', settings: { webhookAuth: 'none' }, credentials: { secretAccessKey: 'SEGREDO-NAO-PODE-APARECER' } } });
 await ok('PATCH', `/admin/users/${mgr.id}`, { key: KEY, tenant: id, body: { name: 'Lar Adm.' } });
+const meter = await ok('POST', '/admin/meters', { token: admin, body: { code: 'HID-1', name: 'HID-1', utility: 'water' } });
+await ok('PATCH', `/admin/units/${unitA.id}`, { token: admin, body: { meterIds: [meter.id] } });
+await ok('POST', `/admin/connections/${conn.id}/readings`, { token: admin, body: { readings: [{ externalDeviceId: 'RADIO-2', time: new Date().toISOString(), metric: 'volume', value: 1 }] } });
+const radio = (await ok('GET', '/admin/devices', { token: admin })).items[0];
+await ok('POST', `/admin/meters/${meter.id}/replacements`, { token: admin, body: { deviceId: radio.id, replacedAt: new Date(Date.now() - 1000).toISOString(), code: 'HID-2', newInitialReading: 0 } });
 const log = await ok('GET', '/admin/audit?limit=200', { token: admin });
 const find = (f) => log.items.find(f) ?? assert.fail(`não registrado: ${f}`);
 const rename = find((x) => x.entity === 'condominium' && x.action === 'update');
@@ -158,6 +163,8 @@ find((x) => x.entity === 'condominium' && x.action === 'delete' && x.entityName 
 find((x) => x.entity === 'connection' && x.entityId === conn.id && x.changes.some((y) => y.secret && y.field === 'credentials'));
 find((x) => x.entity === 'user' && x.actorName === 'Lar Administradora' && x.changes.some((y) => y.field === 'password_hash' && y.secret));
 find((x) => x.entity === 'user' && x.changes.some((y) => y.field === 'condominium_ids' && y.from === 'Jardins, Paulista' && y.to === 'Moema, Paulista'));
+find((x) => x.entity === 'meter_replacement' && x.entityName === 'HID-2' && x.condominiumId === a.id);
+find((x) => x.label === 'Importou leituras: 1 leituras' && x.entityName === 'GL');
 find((x) => x.actorSupport && x.entityName === 'Lar Adm.');
 const dump = JSON.stringify(log) + JSON.stringify(await ok('GET', '/admin/audit?format=csv', { token: admin }));
 for (const secret of ['SEGREDO-NAO', 'scrypt$', token]) assert(!dump.includes(secret), `segredo no registro: ${secret}`);

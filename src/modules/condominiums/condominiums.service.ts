@@ -3,10 +3,11 @@ import { TenantsService } from '../tenants/tenants.service.js';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, IsNull, Repository } from 'typeorm';
 import { AccessActor, assertCondoAccess, assertUnitAccess, scopeCondos } from '../auth/access.js';
-import { MeterUtility, Metrics } from '../../common/enums.js';
+import { MeterUtility } from '../../common/enums.js';
 import { APP_TIMEZONE } from '../../common/utils/timezone.js';
 import { cycleStart } from '../../common/utils/zoned.js';
 import { Meter } from '../meters/entities/meter.entity.js';
+import { loadReplacements, loadSegments, ReplacementView, segmentAt, SeriesSegment, seriesSql, totalizerMetric } from '../meters/meter-series.js';
 import { ConsumptionService } from '../reports/consumption.service.js';
 import { Reservoir } from '../reservoirs/entities/reservoir.entity.js';
 import {
@@ -20,7 +21,7 @@ import {
 import { CondoContact } from './entities/condo-contact.entity.js';
 import { Condominium } from './entities/condominium.entity.js';
 import { Unit, unitLabel } from './entities/unit.entity.js';
-import { consumptionTotals, periodConsumption, ReadingPoint, shares } from './period-consumption.js';
+import { consumptionTotals, PeriodConsumption, periodConsumption, ReadingPoint, shares, SwapSummary } from './period-consumption.js';
 import { splitUnit } from './unit-label.js';
 
 export { splitUnit };
@@ -151,9 +152,13 @@ export class CondominiumsService {
          FROM alerts a
          LEFT JOIN devices d ON d.id = a.device_id
          LEFT JOIN reservoirs r ON r.device_id = a.device_id
-         LEFT JOIN meters m ON m.device_id = a.device_id
+         -- Alerta de um aparelho já trocado continua no histórico da unidade onde ele estava.
+         LEFT JOIN meters m ON m.id = coalesce(
+           (SELECT s.meter_id FROM meter_replacements s WHERE s.old_device_id = a.device_id AND s.replaced_at >= a.triggered_at
+             ORDER BY s.replaced_at LIMIT 1),
+           (SELECT x.id FROM meters x WHERE x.device_id = a.device_id))
          LEFT JOIN units u ON u.id = m.unit_id
-        WHERE (a.device_id = ANY($1::uuid[]) OR a.condominium_id = $3) AND ($2::text IS NULL OR a.status = $2)
+        WHERE (u.condominium_id = $3 OR a.condominium_id = $3 OR (u.id IS NULL AND a.device_id = ANY($1::uuid[]))) AND ($2::text IS NULL OR a.status = $2)
         ORDER BY a.triggered_at DESC LIMIT 300`,
       [ids, status ?? null, condominiumId],
     );
@@ -254,50 +259,50 @@ export class CondominiumsService {
   }
 
   /** Leitura do totalizador em `at`: a última até `at` ou, se não houver, a primeira depois (até `limit`). */
-  async readingsAt(deviceIds: string[], metric: string, at: Date, limit: Date, edge: 'start' | 'end') {
-    const out = new Map<string, ReadingPoint>();
-    if (!deviceIds.length) return out;
-    const before: { device_id: string; time: Date; value: number }[] = await this.db.query(
-      `SELECT DISTINCT ON (device_id) device_id, time, value FROM readings
-        WHERE metric = $1 AND device_id = ANY($2::uuid[]) AND time <= $3 AND time > $3::timestamptz - interval '60 days'
-        ORDER BY device_id, time DESC`,
-      [metric, deviceIds, at],
-    );
-    before.forEach((r) => out.set(r.device_id, { time: new Date(r.time), value: Number(r.value) }));
+  private async seriesAt(segments: SeriesSegment[], metric: string, at: Date, limit: Date, edge: 'start' | 'end') {
+    const out = new Map<string, SeriesPoint>();
+    const load = async (list: SeriesSegment[], time: (col: string) => string, order: 'ASC' | 'DESC', args: Date[]) => {
+      const rows: { device_id: string; time: Date; value: number; dial: number }[] = await this.db.query(
+        `SELECT DISTINCT ON (device_id) device_id, time, value, dial FROM ${seriesSql({ segments: '$2', metric: '$1', time })} r
+          ORDER BY device_id, time ${order}`,
+        [metric, JSON.stringify(list), ...args],
+      );
+      rows.forEach((r) => out.set(r.device_id, { time: new Date(r.time), value: Number(r.value), dial: Number(r.dial) }));
+    };
+    await load(segments, (c) => `${c} <= $3 AND ${c} > $3::timestamptz - interval '60 days'`, 'DESC', [at]);
     if (edge === 'start') {
-      const missing = deviceIds.filter((id) => !out.has(id));
-      if (missing.length) {
-        const after: { device_id: string; time: Date; value: number }[] = await this.db.query(
-          `SELECT DISTINCT ON (device_id) device_id, time, value FROM readings
-            WHERE metric = $1 AND device_id = ANY($2::uuid[]) AND time > $3 AND time <= $4
-            ORDER BY device_id, time ASC`,
-          [metric, missing, at, limit],
-        );
-        after.forEach((r) => out.set(r.device_id, { time: new Date(r.time), value: Number(r.value) }));
-      }
+      const missing = segments.filter((x) => !out.has(x.device));
+      if (missing.length) await load(missing, (c) => `${c} > $3 AND ${c} <= $4`, 'ASC', [at, limit]);
     }
     return out;
   }
 
-  /** Leitura inicial, final e consumo de cada medidor no período. */
+  /**
+   * Leitura inicial, final e consumo de cada medidor no período. Com troca de medidor no meio, a
+   * leitura inicial é a do visor antigo, a final a do novo, e o consumo soma os dois trechos.
+   */
   async meterPeriod(meters: Meter[], from: Date, to: Date) {
     const byMetric = new Map<string, Meter[]>();
     for (const m of meters.filter((x) => x.deviceId)) {
-      const metric = m.utility === 'energy' ? Metrics.ENERGY : Metrics.VOLUME;
+      const metric = totalizerMetric(m.utility);
       byMetric.set(metric, [...(byMetric.get(metric) ?? []), m]);
     }
-    const result = new Map<string, ReturnType<typeof periodConsumption>>();
+    const result = new Map<string, MeterPeriod>();
+    const swaps = await loadReplacements(this.db, meters.map((m) => m.id));
     for (const [metric, list] of byMetric) {
       const ids = list.map((m) => m.deviceId!);
-      const [start, end] = await Promise.all([this.readingsAt(ids, metric, from, to, 'start'), this.readingsAt(ids, metric, to, to, 'end')]);
+      const segments = await loadSegments(this.db, ids, metric);
+      const [start, end] = await Promise.all([this.seriesAt(segments, metric, from, to, 'start'), this.seriesAt(segments, metric, to, to, 'end')]);
       for (const m of list) {
-        const raw = periodConsumption(start.get(m.deviceId!) ?? null, end.get(m.deviceId!) ?? null, from, 1);
+        const [first, last] = [start.get(m.deviceId!) ?? null, end.get(m.deviceId!) ?? null];
+        const raw = periodConsumption(first, last, from, 1);
         const k = m.multiplier ?? 1;
         result.set(m.id, {
           ...raw,
-          initial: raw.initial && { ...raw.initial, value: r3(raw.initial.value * k)! },
-          final: raw.final && { ...raw.final, value: r3(raw.final.value * k)! },
+          initial: first && { time: first.time, value: r3(first.dial)! },
+          final: last && { time: last.time, value: r3(last.dial)! },
           consumption: raw.consumption === null ? null : Math.round(raw.consumption * k * 1000) / 1000,
+          replacements: swaps.filter((s) => s.meterId === m.id && s.replacedAt > from && s.replacedAt <= to).map(swapSummary),
         });
       }
     }
@@ -309,10 +314,9 @@ export class CondominiumsService {
     const unit = await this.getUnit(unitId, actor);
     const period = this.defaultPeriod(unit.condominium!, from, to);
     const per = await this.meterPeriod(unit.meters, period.from, period.to);
-    const deviceIds = unit.meters.map((m) => m.deviceId).filter((x): x is string => !!x);
     const spanDays = (period.to.getTime() - period.from.getTime()) / 86400_000;
     const bucket = spanDays <= 2 ? '1 hour' : spanDays <= 120 ? '1 day' : '1 week';
-    const points = await this.consumption.byBucket(deviceIds, period.from, period.to, bucket);
+    const points = await this.consumption.byMeters(unit.meters.filter((m): m is Meter & { deviceId: string } => !!m.deviceId), period.from, period.to, bucket);
     return {
       unit: { id: unit.id, label: unit.label, block: unit.block, number: unit.number, externalCode: unit.externalCode, responsibleName: unit.responsibleName },
       condominium: { id: unit.condominiumId, name: unit.condominium?.name },
@@ -357,6 +361,12 @@ export class CondominiumsService {
     const units = await this.listUnits(condominiumId);
     const meters = new Map(units.flatMap((u) => u.meters.map((m) => [m.id, { meter: m, unit: u }] as const)));
     const errors: string[] = [];
+    // Leitura anterior a uma troca vai para o aparelho que estava instalado naquele momento.
+    const wanted = items.map((it) => meters.get(it.meterId)?.meter).filter((m): m is Meter & { deviceId: string } => !!m?.deviceId);
+    const segments: SeriesSegment[] = [];
+    for (const metric of new Set(wanted.map((m) => totalizerMetric(m.utility)))) {
+      segments.push(...(await loadSegments(this.db, wanted.filter((m) => totalizerMetric(m.utility) === metric).map((m) => m.deviceId), metric)));
+    }
     const rows: { time: Date; deviceId: string; metric: string; value: number; unit: string; raw: string }[] = [];
     for (const it of items) {
       const found = meters.get(it.meterId);
@@ -369,11 +379,16 @@ export class CondominiumsService {
         errors.push(`${unit.label}: o medidor ${meter.code} não está ligado a um dispositivo`);
         continue;
       }
-      const k = meter.multiplier || 1;
+      const segment = segmentAt(segments, meter.deviceId, it.time);
+      if (!segment?.source) {
+        errors.push(`${unit.label}: o medidor ${meter.code} não tinha dispositivo nesse horário (veja a troca de medidor)`);
+        continue;
+      }
+      const k = segment.k || 1;
       rows.push({
         time: it.time,
-        deviceId: meter.deviceId,
-        metric: meter.utility === 'energy' ? Metrics.ENERGY : Metrics.VOLUME,
+        deviceId: segment.source,
+        metric: totalizerMetric(meter.utility),
         value: it.value / k,
         unit: meter.unit,
         raw: JSON.stringify({ source: 'manual', by: actor?.name ?? null, at: new Date().toISOString(), displayed: it.value }),
@@ -422,6 +437,7 @@ export class CondominiumsService {
         situacao: p?.status ?? 'sem_leituras',
         participacao_pct: null as number | null,
         medidor_geral: !!meter.settings?.mainMeter,
+        trocas: p?.replacements ?? [],
       };
     });
     for (const t of new Set(rows.map((r) => r.tipo))) {
@@ -433,7 +449,23 @@ export class CondominiumsService {
   }
 }
 
-/** "Torre A - 101", "Bloco 2 Apto 34", "101" → bloco e número. */
+/** Ponto da série: `value` é o totalizador contínuo, `dial` o que o visor mostrava. */
+interface SeriesPoint extends ReadingPoint {
+  dial: number;
+}
+
+export interface MeterPeriod extends PeriodConsumption {
+  replacements: SwapSummary[];
+}
+
+const swapSummary = (s: ReplacementView): SwapSummary => ({
+  data: s.replacedAt,
+  medidor_retirado: s.oldCode,
+  leitura_retirada: r3(s.oldFinalReading),
+  medidor_instalado: s.newCode,
+  leitura_instalacao: r3(s.newInitialReading)!,
+});
+
 /** Leituras com 3 casas (litros), como no visor do hidrômetro. */
 function r3(v: number | null | undefined) {
   return v === null || v === undefined ? null : Math.round(v * 1000) / 1000;

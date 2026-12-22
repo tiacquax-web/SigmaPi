@@ -52,7 +52,7 @@ export class AuditLog1766755100000 implements MigrationInterface {
         t := v #>> '{}';
         IF field = 'condominium_id' THEN SELECT name INTO label FROM condominiums WHERE id = t::uuid;
         ELSIF field = 'unit_id' THEN SELECT CASE WHEN block = '' THEN number ELSE block || ' · ' || number END INTO label FROM units WHERE id = t::uuid;
-        ELSIF field = 'device_id' THEN SELECT name INTO label FROM devices WHERE id = t::uuid;
+        ELSIF field IN ('device_id', 'old_device_id', 'new_device_id') THEN SELECT name INTO label FROM devices WHERE id = t::uuid;
         END IF;
         IF label IS NOT NULL THEN RETURN to_jsonb(label); END IF;
         IF t LIKE 'data:%' THEN RETURN to_jsonb('(imagem)'::text); END IF;
@@ -100,6 +100,8 @@ export class AuditLog1766755100000 implements MigrationInterface {
         ELSIF r ? 'condominium_id' THEN condo := coalesce(n ->> 'condominium_id', o ->> 'condominium_id')::uuid;
         ELSIF r ? 'unit_id' THEN
           SELECT condominium_id INTO condo FROM units WHERE id = coalesce(n ->> 'unit_id', o ->> 'unit_id')::uuid;
+        ELSIF r ? 'meter_id' THEN
+          SELECT u.condominium_id INTO condo FROM meters m JOIN units u ON u.id = m.unit_id WHERE m.id = (r ->> 'meter_id')::uuid;
         END IF;
         INSERT INTO audit_log (tenant_id, request_id, actor_id, actor_name, actor_email, actor_support, ip, action, entity, entity_id, entity_name, condominium_id, changes)
         VALUES (
@@ -108,7 +110,7 @@ export class AuditLog1766755100000 implements MigrationInterface {
           coalesce((actor ->> 'support')::boolean, false), left(actor ->> 'ip', 64),
           CASE TG_OP WHEN 'INSERT' THEN 'create' WHEN 'UPDATE' THEN 'update' ELSE 'delete' END,
           TG_ARGV[0], r ->> 'id',
-          left(coalesce(r ->> 'name', CASE WHEN r ? 'number' THEN concat_ws(' · ', nullif(r ->> 'block', ''), r ->> 'number') END, r ->> 'code', r ->> 'label'), 300),
+          left(coalesce(r ->> 'name', CASE WHEN r ? 'number' THEN concat_ws(' · ', nullif(r ->> 'block', ''), r ->> 'number') END, r ->> 'code', r ->> 'new_code', r ->> 'label'), 300),
           condo, diff);
         RETURN NULL;
       EXCEPTION WHEN OTHERS THEN
@@ -131,6 +133,7 @@ export class AuditLog1766755100000 implements MigrationInterface {
       ['units', 'unit'],
       ['condo_contacts', 'contact'],
       ['meters', 'meter'],
+      ['meter_replacements', 'meter_replacement', ['meter_id', 'created_by']],
       ['reservoirs', 'reservoir', ['provider_data']],
       // Dispositivos nascem das integrações; só interessa o que alguém mudou ou excluiu.
       ['devices', 'device', ['status', 'last_seen_at', 'metadata'], 'UPDATE OR DELETE'],
