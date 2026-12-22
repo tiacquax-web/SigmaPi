@@ -15,7 +15,7 @@ export interface AcquaxSettings {
   reservoirs?: { enabled?: boolean };
   /**
    * Medidores: a API do AcquaX pede a leitura acumulada, então só vão os condomínios ligados aqui
-   * (a Giulia liga cada um quando as leituras estiverem ajustadas). 7h e 19h + alertas na hora.
+   * (liga-se cada um quando as leituras estiverem ajustadas). 7h e 19h + alertas na hora.
    */
   meters?: { condominiumIds?: string[] };
   /** Até onde os medidores já foram enviados (received_at), gravado pelo próprio envio. */
@@ -36,6 +36,16 @@ export function acquaxClient(ctx: ProviderContext, fetchFn?: typeof fetch): Acqu
 export class AcquaxAdapter implements ProviderAdapter {
   readonly code = 'acquax';
   readonly displayName = 'AcquaX Control (envio)';
+  readonly platformOnly = true;
+  readonly panel = {
+    title: 'AcquaX Control: envio dos dados',
+    intro:
+      'Aqui o SigmaPi envia, não coleta. Crie a chave no AcquaX em API (Gerenciador de API) com as permissões Reservatórios → Criação e Leituras → Criação e cole abaixo. O nível de cada reservatório vai em metros a cada 5 minutos, com temperatura, bateria e sinal quando o sensor informa. O reservatório é encontrado no AcquaX pelo nome, então os nomes precisam ser iguais nos dois sistemas.',
+    keyLabel: 'Chave da API do AcquaX (ak_...)',
+    baseUrl: ACQUAX_DEFAULT_BASE_URL,
+    metersIntro:
+      'O AcquaX recebe a leitura acumulada (totalizador) de cada hora, e os alertas vão na hora, junto com a última leitura. Ligue um condomínio só depois de conferir que as leituras dele batem com as dos moradores. O medidor é encontrado no AcquaX pelo número de série (GL Id ou Registro/Chassi). Medidores de energia não vão.',
+  };
   readonly capabilities = { pull: false, webhook: false, outbound: true };
   readonly defaultSettings: AcquaxSettings = { reservoirs: { enabled: true }, meters: { condominiumIds: [] } };
 

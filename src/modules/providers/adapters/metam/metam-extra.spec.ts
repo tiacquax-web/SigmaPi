@@ -17,13 +17,13 @@ import { MetamLocation } from './metam-mapper.js';
 import { resolveMetamSettings } from './metam-settings.js';
 
 const s = { ...resolveMetamSettings({}), timezone: 'America/Sao_Paulo' };
-const loc: MetamLocation = { id: 72, name: 'Porto Mare', clientId: 20, clientName: 'Cliente', imei: 'RB56', lastReport: null, raw: {} };
+const loc: MetamLocation = { id: 72, name: 'Torre Azul', clientId: 20, clientName: 'Cliente', imei: 'RB56', lastReport: null, raw: {} };
 
 // Formatos reais da Metam (valores trocados).
 const analogConfig = [
   {
     id: 4405,
-    description: 'Porto Mare 1',
+    description: 'Torre Azul 1',
     channel: 1,
     min_value: 0,
     max_value: 10,
@@ -40,7 +40,7 @@ const analogConfig = [
 
 const reservoirWidget = (field: string, extra: Record<string, unknown> = {}) => ({
   id: 13821,
-  description: 'Porto Mare 1 - Sensor - 1',
+  description: 'Torre Azul 1 - Sensor - 1',
   widget_type: 'reservoir',
   widget_settings: {
     settings: {
@@ -94,7 +94,7 @@ describe('Metam: dados além do último envio', () => {
   it('cadastro das entradas: canal, altura e capacidade do reservatório', () => {
     const channels: ChannelMap = new Map();
     const devices = mapAnalogConfig(analogConfig, 72, channels);
-    expect(channels.get(72)?.get(1)).toEqual({ inputId: 4405, unit: 'mca', description: 'Porto Mare 1', capacityLiters: 180000, height: 3 });
+    expect(channels.get(72)?.get(1)).toEqual({ inputId: 4405, unit: 'mca', description: 'Torre Azul 1', capacityLiters: 180000, height: 3 });
     expect(devices[0]).toMatchObject({ externalId: 'loc-72-ai-4405', metadata: { inputConfig: { maxValue: 10, measures: 'Agua', reservoirHeight: 3 } } });
   });
 
@@ -113,8 +113,8 @@ describe('Metam: dados além do último envio', () => {
     const res = r.reservoirs[0];
     expect(res).toMatchObject({
       externalDeviceId: 'loc-72-ai-4405',
-      name: 'Porto Mare 1',
-      groupName: 'Porto Mare',
+      name: 'Torre Azul 1',
+      groupName: 'Torre Azul',
       capacityLiters: 180000,
       heightCm: 300,
       thresholds: { criticalPercent: 30, lowPercent: 60, highPercent: 90, overflowPercent: 95 },
@@ -139,9 +139,9 @@ describe('Metam: dados além do último envio', () => {
 
   it('histórico: valores por canal (em cm) e relés', () => {
     const channels: ChannelMap = new Map();
-    channelsFromDetail({ analogic_inputs: [{ id: 4405, channel: 1, unit: 'mca', description: 'Porto Mare 1' }] }, 72, channels);
+    channelsFromDetail({ analogic_inputs: [{ id: 4405, channel: 1, unit: 'mca', description: 'Torre Azul 1' }] }, 72, channels);
     const readings = mapEvents(
-      { events: [{ timestamp_dispositivo: '1797343613', data_hora_dispositivo: '2026-12-15 11:06:53', rele: ['1', '0'], 'Porto Mare 1 (1)': 2.74, 'Sem cadastro (9)': 1 }] },
+      { events: [{ timestamp_dispositivo: '1797343613', data_hora_dispositivo: '2026-12-15 11:06:53', rele: ['1', '0'], 'Torre Azul 1 (1)': 2.74, 'Sem cadastro (9)': 1 }] },
       72,
       channels,
       s,
@@ -171,7 +171,7 @@ describe('Metam: dados além do último envio', () => {
     };
     const alarms = mapLocationAlerts(payload, loc, new Map([[12330, 13821], [9632, null]]), new Map([[13821, 'loc-72-ai-4405']]), s, new Date('2026-12-16T00:00:00Z'));
     expect(alarms).toHaveLength(2);
-    expect(alarms[0]).toMatchObject({ externalDeviceId: 'loc-72-ai-4405', code: 'metam_u1', resolved: true, severity: AlertSeverity.CRITICAL, message: 'CUIDADO TRANSBORDO (Porto Mare)' });
+    expect(alarms[0]).toMatchObject({ externalDeviceId: 'loc-72-ai-4405', code: 'metam_u1', resolved: true, severity: AlertSeverity.CRITICAL, message: 'CUIDADO TRANSBORDO (Torre Azul)' });
     expect(alarms[0].time.toISOString()).toBe('2026-12-16T04:58:23.000Z');
     expect(alarms[1]).toMatchObject({ externalDeviceId: 'loc-72', code: 'metam_u2', resolved: false });
   });

@@ -89,3 +89,5 @@ jobs:
           FIELD_AI_SMOKE=1 node scripts/smoke-campo.mjs
           # E-mail por empresa: do SigmaPi, do próprio domínio ou do próprio servidor (serviços simulados).
           ./scripts/smoke-email.sh
+          # Nada visível a clientes pode citar quem opera a plataforma nem os outros sistemas dela.
+          node scripts/smoke-sigilo.mjs

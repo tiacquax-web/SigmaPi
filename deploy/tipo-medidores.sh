@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tipo dos medidores (água, gás, energia) por condomínio.
 #   sudo /opt/sigmapi/deploy/tipo-medidores.sh                      mostra cada condomínio, o tipo fixo e quantos medidores de cada tipo
-#   sudo /opt/sigmapi/deploy/tipo-medidores.sh "east side" gas      deixa fixo como gás todo condomínio cujo nome contém "east side"
+#   sudo /opt/sigmapi/deploy/tipo-medidores.sh "jardim" gas      deixa fixo como gás todo condomínio cujo nome contém "jardim"
 #                                                                   e corrige os medidores dele (inclusive os ainda sem unidade)
 set -euo pipefail
 cd /opt/sigmapi

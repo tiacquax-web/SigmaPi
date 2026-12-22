@@ -48,7 +48,7 @@ export interface ProviderCapabilities {
   batch?: boolean;
   /** O provedor publica mensagens num broker MQTT que o SigmaPi assina. */
   mqtt?: boolean;
-  /** Integração de saída: o SigmaPi ENVIA dados a outro sistema (ex.: AcquaX Control), não coleta. */
+  /** Integração de saída: o SigmaPi ENVIA dados a outro sistema, não coleta. */
   outbound?: boolean;
 }
 
@@ -156,6 +156,10 @@ export interface ProviderAdapter {
   readonly code: string;
   readonly displayName: string;
   readonly capabilities: ProviderCapabilities;
+  /** Só a administração da plataforma vê e usa; para as empresas clientes é como se não existisse. */
+  readonly platformOnly?: boolean;
+  /** Textos do painel (integrações de saída). */
+  readonly panel?: OutboundPanelText;
   /** Configurações padrão, mescladas com `connection.settings`. */
   readonly defaultSettings: object;
 
@@ -194,6 +198,15 @@ export interface ProviderAdapter {
 
   /** Converte uma mensagem recebida do broker MQTT. */
   parseMqttMessage?(ctx: ProviderContext, topic: string, payload: Buffer): WebhookParseResult;
+}
+
+/** Textos do formulário de uma integração de saída. Vêm da API para não irem no código do painel. */
+export interface OutboundPanelText {
+  title: string;
+  intro: string;
+  keyLabel: string;
+  baseUrl: string;
+  metersIntro: string;
 }
 
 export const PROVIDER_ADAPTERS = Symbol('PROVIDER_ADAPTERS');
