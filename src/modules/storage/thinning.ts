@@ -1,7 +1,10 @@
 import { Metrics } from '../../common/enums.js';
 
-/** Menor prazo aceito: o padrão de consumo aprende com 56 dias de leituras. */
-export const MIN_RAW_DAYS = 60;
+/**
+ * Menor prazo aceito. O padrão de consumo olha 56 dias, mas usa só a última leitura de cada hora, que
+ * é exatamente o resumo que fica: com prazo menor que 56 dias ele aprende os mesmos números.
+ */
+export const MIN_RAW_DAYS = 30;
 export const MAX_RAW_DAYS = 3650;
 export const DEFAULT_RAW_DAYS = 90;
 
@@ -23,6 +26,8 @@ export const KEEP_EVERY: Record<string, string> = {
 };
 
 const HUMAN = `coalesce(r.raw->>'source', '') IN ('manual', 'field')`;
+/** Leitura do arquivo da GroupLink (Batch), o histórico oficial; depois do prazo, só com a marca. */
+const FROM_FILE = `((r.raw ? 'device_id' AND r.raw->>'source' IS NULL) OR r.raw->>'source' = 'batch') AND r.metric IN ('${Metrics.VOLUME}', '${Metrics.ENERGY}')`;
 /** Chegou há pouco (arquivo atrasado, reenvio): ainda pode estar na fila de um envio para fora. */
 const SETTLED = `r.received_at < now() - interval '7 days'`;
 const SCOPE = `r.device_id = ANY($1::uuid[]) AND r.time >= $2 AND r.time < $3`;
@@ -30,23 +35,23 @@ const SCOPE = `r.device_id = ANY($1::uuid[]) AND r.time >= $2 AND r.time < $3`;
 /**
  * Chaves das leituras que podem sair de um dia. Ficam sempre: a última do intervalo, a primeira do
  * dispositivo, a do totalizador na hora exata (corte de ciclo ou de período), as da hora de uma troca de medidor e as
- * informadas por pessoas (à mão ou em campo).
+ * informadas por pessoas (à mão ou em campo) e as do arquivo da GroupLink.
  * Parâmetros: $1 dispositivos, $2 e $3 início e fim do dia, $4 KEEP_EVERY em JSON.
  */
 const REMOVABLE = `
   SELECT k.time, k.device_id, k.metric FROM (
-    SELECT r.time, r.device_id, r.metric, ${HUMAN} AS human, ${SETTLED} AS settled, e.value = '1 hour' AS hourly,
+    SELECT r.time, r.device_id, r.metric, ${HUMAN} OR (coalesce(r.raw, '{}') <> '{}' AND ${FROM_FILE}) AS official, ${SETTLED} AS settled, e.value = '1 hour' AS hourly,
            row_number() OVER (PARTITION BY r.device_id, r.metric, date_bin(e.value::interval, r.time, timestamptz '2000-01-01 00:00+00') ORDER BY r.time DESC) AS n,
            row_number() OVER (PARTITION BY r.device_id, r.metric ORDER BY r.time) AS nth
       FROM readings r JOIN jsonb_each_text($4::jsonb) e ON e.key = r.metric
      WHERE ${SCOPE}) k
-   WHERE k.n > 1 AND NOT k.human AND k.settled
+   WHERE k.n > 1 AND NOT k.official AND k.settled
      AND NOT (k.hourly AND k.time = date_trunc('hour', k.time))
      AND (k.nth > 1 OR EXISTS (SELECT 1 FROM readings p WHERE p.device_id = k.device_id AND p.metric = k.metric AND p.time < $2))
      AND NOT EXISTS (SELECT 1 FROM meter_replacements s
                       WHERE k.device_id IN (s.old_device_id, s.new_device_id) AND date_trunc('hour', s.replaced_at) = date_trunc('hour', k.time))`;
 
-const STRIPPABLE = `r.raw IS NOT NULL AND NOT ${HUMAN} AND ${SETTLED} AND r.metric IN (SELECT jsonb_object_keys($4::jsonb))`;
+const STRIPPABLE = `r.raw IS NOT NULL AND r.raw <> '{"source":"batch"}' AND NOT ${HUMAN} AND ${SETTLED} AND r.metric IN (SELECT jsonb_object_keys($4::jsonb))`;
 
 export const countSql = `SELECT (SELECT count(*) FROM (${REMOVABLE}) x)::int AS removable,
   EXISTS (SELECT 1 FROM readings r WHERE ${SCOPE} AND ${STRIPPABLE}) AS strippable`;
@@ -57,8 +62,8 @@ export const deleteSql = `WITH gone AS (
     RETURNING 1)
   SELECT count(*)::int AS removed FROM gone`;
 
-/** A mensagem original do provedor (maior parte do espaço) sai das leituras que ficam. */
-export const stripSql = `UPDATE readings r SET raw = NULL WHERE ${SCOPE} AND ${STRIPPABLE}`;
+/** A mensagem original do provedor (maior parte do espaço) sai das leituras que ficam; a do arquivo guarda só a origem. */
+export const stripSql = `UPDATE readings r SET raw = CASE WHEN ${FROM_FILE} THEN '{"source":"batch"}'::jsonb END WHERE ${SCOPE} AND ${STRIPPABLE}`;
 
 const DAY = 86_400_000;
 export const dayStart = (d: Date) => new Date(Math.floor(d.getTime() / DAY) * DAY);

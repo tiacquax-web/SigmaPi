@@ -48,21 +48,26 @@ export const storedDuplicatesSql = `
                     AND date_trunc('hour', r.time) = date_trunc('hour', x.t))`;
 
 /**
- * Com MQTT e Batch na mesma conexão, o MQTT é a fonte principal: uma leitura do arquivo só entra se
- * o medidor não tiver nenhuma do MQTT a até 30 minutos dela, seja qual for o valor. O MQTT chega a
- * cada 10 minutos, com até 15 de atraso; faltou isso, o arquivo assume sozinho.
+ * Com MQTT e Batch na mesma conexão, o arquivo (Batch) é o histórico oficial e o MQTT serve para
+ * alarme e tempo real. Quando o arquivo traz uma leitura que o MQTT já tinha gravado, ela não entra
+ * de novo: passa a valer como do arquivo (troca a mensagem original), e assim não é descartada quando
+ * o detalhe do MQTT sai (ver storage/thinning.ts).
+ * Só no que ainda não foi compactado; mais antigo que isso, a leitura segue marcada como MQTT.
  */
-export const COVERED_MS = 30 * 60_000;
+export const ADOPT_WINDOW_MS = 60 * HOUR;
 
-export const canBeCovered = (r: { time: Date; metric: string }, now = Date.now()) =>
-  (r.metric === Metrics.VOLUME || r.metric === Metrics.ENERGY) && r.time.getTime() > now - DEDUPE_WINDOW_MS;
+export const canAdopt = (r: { time: Date; metric: string }, now = Date.now()) =>
+  (r.metric === Metrics.VOLUME || r.metric === Metrics.ENERGY) && r.time.getTime() > now - ADOPT_WINDOW_MS;
 
-/** Posições (a partir de 1) das leituras já cobertas pelo MQTT. $1 a $3 em colunas; $4 a conexão; $5 e $6 limitam as partições. */
-export const coveredByMqttSql = `
-  SELECT x.i::int AS i
-    FROM unnest($1::timestamptz[], $2::text[], $3::text[]) WITH ORDINALITY AS x(t, e, m, i)
-    JOIN devices d ON d.connection_id = $4 AND d.external_id = x.e
-   WHERE EXISTS (SELECT 1 FROM readings r
-                  WHERE r.device_id = d.id AND r.metric = x.m AND r.raw->>'source' = 'mqtt'
-                    AND r.time >= $5 AND r.time <= $6
-                    AND r.time >= x.t - interval '${COVERED_MS / 60_000} minutes' AND r.time <= x.t + interval '${COVERED_MS / 60_000} minutes')`;
+/** Posições (a partir de 1) das leituras do arquivo já gravadas pelo MQTT. $1 a $4 e $7 em colunas; $5 a conexão; $6 limita as partições. */
+export const adoptFromMqttSql = `
+  WITH u AS (
+    UPDATE readings r SET raw = x.raw
+      FROM unnest($1::timestamptz[], $2::text[], $3::text[], $4::float8[], $7::jsonb[]) WITH ORDINALITY AS x(t, e, m, v, raw, i)
+      JOIN devices d ON d.connection_id = $5 AND d.external_id = x.e
+     WHERE r.device_id = d.id AND r.metric = x.m AND r.raw->>'source' = 'mqtt' AND r.time > $6
+       AND (r.time = x.t
+            OR (r.value = x.v AND r.time > x.t - interval '${DUPLICATE_MS / 1000} seconds' AND r.time < x.t + interval '${DUPLICATE_MS / 1000} seconds'
+                AND date_trunc('hour', r.time) = date_trunc('hour', x.t)))
+    RETURNING x.i)
+  SELECT DISTINCT i::int AS i FROM u`;

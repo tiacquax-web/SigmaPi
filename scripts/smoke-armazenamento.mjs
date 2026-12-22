@@ -99,10 +99,10 @@ assert.equal(await count(`device_id = $1`, [dev]), total, 'limpeza desligada nã
 const mine = async () => (await as(admin, () => call('GET', '/platform/storage'))).connections.find((c) => c.id === conn.id);
 assert.equal((await mine()).enabled, false);
 
-// 4. Só a plataforma mexe no prazo, e nunca abaixo do que o padrão de consumo usa.
+// 4. Só a plataforma mexe no prazo, e nunca abaixo do mínimo.
 await call('GET', '/platform/storage', undefined, 403);
 await call('PUT', `/platform/storage/connections/${conn.id}`, { enabled: true, rawDays: 90 }, 403);
-await as(admin, () => call('PUT', `/platform/storage/connections/${conn.id}`, { enabled: true, rawDays: 30 }, 400));
+await as(admin, () => call('PUT', `/platform/storage/connections/${conn.id}`, { enabled: true, rawDays: 29 }, 400));
 await as(admin, () => call('PUT', `/platform/storage/connections/${conn.id}`, { enabled: true, rawDays: 90 }));
 
 // 5. Ligada: resume o que passou do prazo e o consumo continua igual.
@@ -123,25 +123,103 @@ assert.equal((await mine()).removedTotal, run.removed);
 assert.equal((await as(admin, () => call('POST', '/platform/storage/run'))).removed, 0);
 assert.equal(await snapshot(), before);
 
-// 7. GroupLink com MQTT e arquivo de hora em hora: o arquivo só preenche o que o MQTT não trouxe.
+// 7. GroupLink com MQTT e arquivo de hora em hora: o arquivo é o histórico, sem repetir o que o MQTT já trouxe.
 const dir = mkdtempSync(join(tmpdir(), 'gl-'));
 const gl = await call('POST', '/admin/connections', { name: 'GL', providerCode: 'grouplink', settings: { batch: { driver: 'local', path: dir } } });
 await call('POST', `/admin/connections/${gl.id}/readings`, { readings: ['A', 'B'].map((externalDeviceId) => ({ externalDeviceId, time: t(-7200_000), metric: 'volume', value: 1 })) });
 const ids = Object.fromEntries((await call('GET', '/admin/devices?limit=100')).items.filter((d) => d.connectionId === gl.id).map((d) => [d.externalId, d.id]));
-await db.query(`INSERT INTO readings (time, device_id, metric, value, raw) VALUES ($1, $2, 'volume', 10, '{"source":"mqtt"}')`, [t(0), ids.A]);
+const mqtt = (time, value) => db.query(`INSERT INTO readings (time, device_id, metric, value, raw) VALUES ($1, $2, 'volume', $3, '{"source":"mqtt"}')`, [time, ids.A, value]);
+await mqtt(t(420_300), 10);
+await mqtt(t(900_000), 10.1);
 writeFileSync(
   join(dir, 'leituras.csv'),
-  ['device_id;channel;reading;reading_date;battery', `A;1;10.02;${t(420_000)};90`, `A;1;10.5;${t(2700_000)};90`, `B;1;5;${t(420_000)};90`].join('\n'),
+  ['device_id;channel;reading;reading_date;battery', `A;1;10;${t(420_000)};90`, `A;1;10.5;${t(2700_000)};90`, `B;1;5;${t(420_000)};90`].join('\n'),
 );
 writeFileSync(join(dir, 'alarm.csv'), ['device_id;alarm_code;alarm_date;alarm_criticality', `A;LEAKAGE;${t(420_000)};HIGH`].join('\n'));
 const batch = await call('POST', `/admin/connections/${gl.id}/batch/import`);
 assert.deepEqual(batch.errors, []);
 assert.equal(batch.alarms, 1, 'alarme do arquivo entra');
-assert.equal(await count(`device_id = $1 AND metric = 'volume' AND time = $2`, [ids.A, t(420_000)]), 0, 'o MQTT já tinha trazido, mesmo com valor e horário um pouco diferentes');
-assert.equal(await count(`device_id = $1 AND metric = 'volume' AND time = $2`, [ids.A, t(2700_000)]), 1, 'sem MQTT há 45 minutos: o arquivo preenche');
-assert.equal(await count(`device_id = $1 AND metric = 'volume' AND time = $2`, [ids.B, t(420_000)]), 1, 'medidor que não chega pelo MQTT vem do arquivo');
+const volumesOf = async (id) =>
+  (await db.query(`SELECT value, coalesce(raw->>'source', 'arquivo') AS source FROM readings WHERE device_id = $1 AND metric = 'volume' AND time >= $2 ORDER BY time`, [id, t(0)])).rows.map((r) => `${r.value} ${r.source}`);
+assert.deepEqual(await volumesOf(ids.A), ['10 arquivo', '10.1 mqtt', '10.5 arquivo'], 'a repetida vira do arquivo; o resto do MQTT continua');
+assert.deepEqual(await volumesOf(ids.B), ['5 arquivo'], 'medidor que não chega pelo MQTT vem do arquivo');
 assert.equal(await count(`device_id = $1 AND metric = 'battery'`, [ids.A]), 2, 'bateria só vem pelo arquivo');
 const files = await call('GET', `/admin/connections/${gl.id}/batch/files`);
 assert.equal(files.find((f) => f.fileKey === 'leituras.csv').readingsCovered, 1);
+
+// 8. GroupLink com 30 dias: 62 dias de histórico (MQTT a cada 10 min, arquivo aos 20 min de cada hora, falha do
+// arquivo e troca de medidor). Padrão, vazamento, análises, consumo e cobrança têm de dar o mesmo com o resumo.
+const [{ m0 }] = (await db.query(`SELECT (date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') - interval '62 days') AT TIME ZONE 'America/Sao_Paulo' AS m0`)).rows;
+const hourOf = (day, h) => new Date(m0.getTime() + (day * 24 + h) * 3600_000);
+const iso = (day, h = 0) => hourOf(day, h).toISOString();
+await db.query(`DELETE FROM readings WHERE device_id = ANY($1::uuid[])`, [[ids.A, ids.B]]);
+// Consumo com jeito de unidade: varia por hora e dia da semana, e pinga a noite toda.
+await db.query(
+  `INSERT INTO readings (time, device_id, metric, value, unit, raw, received_at)
+   WITH p AS (
+     SELECT d, t, sum(0.002 + CASE WHEN extract(hour FROM t AT TIME ZONE 'America/Sao_Paulo') BETWEEN 6 AND 22
+                                   THEN 0.004 * (1 + mod(abs(hashtext(d::text || t::text)), 100) / 60.0) * CASE WHEN extract(isodow FROM t) > 5 THEN 1.6 ELSE 1 END
+                                   ELSE 0 END) OVER (PARTITION BY d ORDER BY t) AS v
+       FROM unnest($1::uuid[]) d, generate_series($2::timestamptz, now() - interval '10 minutes', interval '10 minutes') t)
+   SELECT t + s.off, d, 'volume', round((v + 5)::numeric, 3), 'm3', s.raw, t + s.off
+     FROM p, (VALUES (interval '7 seconds', '{"source":"mqtt","name":"x"}'::jsonb), (interval '13 seconds', '{"device_id":"A","city":"x"}')) s(off, raw)
+    WHERE s.raw ? 'source' OR (extract(minute FROM t) = 20 AND NOT (t >= $3 AND t < $4))`,
+  [[ids.A, ids.B], m0, hourOf(10, 0), hourOf(10, 12)],
+);
+const mk = async (code, number) => {
+  const m = await call('POST', '/admin/meters', { code, name: code, deviceId: ids[code] });
+  return { m, u: await call('POST', `/admin/condominiums/${condo.id}/units`, { number, meterIds: [m.id] }) };
+};
+const [a226, b227] = [await mk('A', '226'), await mk('B', '227')];
+await db.query(`INSERT INTO devices (connection_id, external_id, name, kind, tenant_id) SELECT connection_id, 'C', 'C', kind, tenant_id FROM devices WHERE id = $1`, [ids.B]);
+const [{ c }] = (await db.query(`SELECT id AS c FROM devices WHERE connection_id = $1 AND external_id = 'C'`, [gl.id])).rows;
+// O medidor da 227 foi trocado às 10h30 do 21º dia; dali em diante valem as leituras do novo.
+const swapAt = new Date(hourOf(20, 10).getTime() + 1800_000);
+await db.query(`UPDATE readings SET device_id = $2, value = value - 5 WHERE device_id = $1 AND time > $3`, [ids.B, c, swapAt]);
+await call('POST', `/admin/meters/${b227.m.id}/replacements`, { replacedAt: swapAt.toISOString(), code: 'C', deviceId: c, multiplier: 1, newInitialReading: 0 });
+
+const cycle = await call('POST', `/admin/condominiums/${condo.id}/billing/cycles`, { utility: 'water', reference: '2026-01', from: iso(3), to: iso(31), bill: { total: 500, volume: 50 } });
+const views = async () => {
+  const out = {};
+  for (const { m, u } of [a226, b227]) {
+    // Dia a dia e ciclos com corte à meia-noite de Brasília.
+    for (const [x, y] of [[0, 1], [3, 31], [9, 12], [20, 21], [15, 45], [0, 62]]) {
+      const r = await call('GET', `/admin/units/${u.id}/consumption?from=${iso(x)}&to=${iso(y)}`);
+      out[`consumo ${m.code} ${x}-${y}`] = r.meters.map((k) => [k.consumption, k.initial, k.final, k.series]);
+    }
+  }
+  await call('POST', '/admin/patterns/learn');
+  const rows = (await db.query(`SELECT device_id, status, valid_days, adapted_since, profile FROM device_patterns WHERE device_id = ANY($1::uuid[]) ORDER BY device_id`, [[ids.A, c]])).rows;
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every((r) => r.valid_days >= 50), `padrão usa a janela inteira (${rows.map((r) => r.valid_days)})`);
+  out.padrao = rows;
+  out.avaliacao = (await db.query(`SELECT evaluation - 'at' - 'evaluatedAt' AS e FROM device_patterns WHERE device_id = ANY($1::uuid[]) ORDER BY device_id`, [[ids.A, c]])).rows;
+  out.vazamento = await call('GET', '/admin/insights/leaks');
+  assert.equal(out.vazamento.length, 2, 'as duas unidades pingam a noite toda');
+  out.fora = await call('GET', '/admin/insights/consumption-anomalies');
+  const x = await call('GET', `/admin/insights/analysis?condominiumId=${condo.id}&from=${iso(2)}&to=${iso(32)}`);
+  out.analise = x;
+  const bill = await call('POST', `/admin/billing/cycles/${cycle.id}/recalculate`);
+  out.cobranca = bill.lines.map((l) => [l.unit.number, l.consumption, l.meters.map((k) => [k.initial, k.final, k.consumption])]);
+  return out;
+};
+const clean = (v) => JSON.stringify(v, (k, x) => (['generatedAt', 'learnedAt', 'computedAt'].includes(k) ? undefined : x));
+const isMqtt = `device_id = ANY($1::uuid[]) AND raw->>'source' = 'mqtt'`;
+const all = [ids.A, ids.B, c];
+const fileRows = await count(`device_id = ANY($1::uuid[]) AND raw ? 'device_id'`, [all]);
+const viewBefore = await views();
+await as(admin, () => call('PUT', `/platform/storage/connections/${gl.id}`, { enabled: true, rawDays: 30 }));
+const drop = await as(admin, () => call('POST', '/platform/storage/run'));
+assert.deepEqual(drop.errors, []);
+assert.ok(drop.removed > 2 * 30 * 100, `descartou o detalhe do MQTT (${drop.removed})`);
+const viewAfter = await views();
+for (const k of Object.keys(viewBefore)) assert.ok(clean(viewAfter[k]) === clean(viewBefore[k]), `${k}: resultado mudou com o resumo\n${clean(viewBefore[k]).slice(0, 600)}\n${clean(viewAfter[k]).slice(0, 600)}`);
+const early = `device_id = ANY($1::uuid[]) AND time < now() - interval '32 days'`;
+assert.equal(await count(`${isMqtt} AND time < now() - interval '32 days'`, [all]), 0, 'a mensagem original do MQTT sai');
+assert.equal(await count(`device_id = ANY($1::uuid[]) AND (raw ? 'device_id' OR raw->>'source' = 'batch')`, [all]), fileRows, 'as leituras do arquivo ficam');
+assert.equal(await count(`device_id = $1 AND time >= $2 AND time < $3`, [ids.A, hourOf(10, 0), hourOf(10, 12)]), 12, 'sem arquivo, fica o resumo por hora do MQTT');
+assert.ok((await count(early, [all])) <= 2 * 31 * 48 + 20, 'no máximo duas por hora');
+assert.equal(await count(`${isMqtt} AND time > now() - interval '29 days'`, [all]), await count(`${isMqtt} AND time > now() - interval '29 days' AND raw ? 'name'`, [all]), 'os últimos 30 dias ficam inteiros');
+assert.equal((await as(admin, () => call('POST', '/platform/storage/run'))).removed, 0, 'rodar de novo não apaga as do arquivo');
 await db.end();
-console.log(`armazenamento: ${run.removed} leituras antigas resumidas, consumo igual antes e depois`);
+console.log(`armazenamento: ${run.removed} leituras resumidas aos 90 dias e ${drop.removed} aos 30; consumo, padrão, vazamento e cobrança iguais`);

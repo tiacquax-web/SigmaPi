@@ -9,7 +9,7 @@ export class UpdateRetentionDto {
 
   @ApiProperty({ minimum: MIN_RAW_DAYS, maximum: MAX_RAW_DAYS, description: 'Dias em que todas as leituras ficam guardadas' })
   @IsInt()
-  @Min(MIN_RAW_DAYS, { message: `O prazo mínimo é de ${MIN_RAW_DAYS} dias: o padrão de consumo aprende com esse período` })
+  @Min(MIN_RAW_DAYS, { message: `O prazo mínimo é de ${MIN_RAW_DAYS} dias` })
   @Max(MAX_RAW_DAYS)
   rawDays: number;
 }

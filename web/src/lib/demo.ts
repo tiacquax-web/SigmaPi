@@ -1034,7 +1034,7 @@ const storage = {
   readingsBytes: 318_000_000,
   hotBytes: 96_000_000,
   compressedBytes: 222_000_000,
-  minRawDays: 60,
+  minRawDays: 30,
   connections: connections.map((c, i) => {
     const devs = devices.filter((d) => d.connectionId === c.id).length;
     const oldest = Date.now() - (i ? 45 : 130) * 24 * H;
