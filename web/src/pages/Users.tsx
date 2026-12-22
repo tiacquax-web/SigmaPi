@@ -9,6 +9,7 @@ import type { Role, User } from '../lib/types';
 import { useCondos } from './Condominiums';
 
 const ROLE_HELP: Record<Role, string> = {
+  reader: 'Só a tela de leitura no celular: lê os medidores e envia as fotos.',
   viewer: 'Vê painéis, mapas, alertas e relatórios.',
   operator: 'Tudo da leitura, mais reconhecer e resolver alertas.',
   admin: 'Acesso total: cadastros, regras, integrações, chaves e usuários.',
@@ -31,7 +32,7 @@ export function UsersPage() {
           </button>
         }
       />
-      <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
         {(Object.keys(ROLE_HELP) as Role[]).map((r) => (
           <div key={r} className="card p-4">
             <div className="text-sm font-semibold">{roleLabel[r]}</div>

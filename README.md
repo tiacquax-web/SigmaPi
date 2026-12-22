@@ -380,6 +380,27 @@ Aba **Cobrança** de cada condomínio (`src/modules/billing`). Água, gás e ene
 Para outros sistemas: `GET /api/v1/billing/cycles`, `/billing/cycles/:id` e `/billing/cycles/:id/units/:lineId/filipeta.pdf`
 (escopo `reports:read`, só ciclos fechados) e o webhook `condominium.billing_closed`.
 
+## Leitura em campo
+
+Para medidores sem telemetria (e para conferir o visor dos que têm).
+
+- **Leiturista:** crie um usuário com o perfil *Leiturista*. Ele entra no mesmo endereço pelo celular e só vê a
+  tela `/leitura`, com a marca do condomínio. Operadores e administradores também podem usá-la.
+- **Sem internet:** abrir o condomínio uma vez com sinal guarda unidades e leituras anteriores no celular. As
+  leituras e fotos ficam no aparelho até o servidor confirmar; reenvios não duplicam (o `id` nasce no celular).
+- **Trava:** leitura menor que a anterior, ou consumo muito acima do normal do medidor, precisa ser digitada
+  duas vezes, com foto, e vai para conferência. O servidor confere de novo (`src/modules/field/check-reading.ts`,
+  igual a `web/src/lib/checkReading.ts`).
+- **Conferência:** em *Leituras em campo* (`/leituras`) o operador vê a foto, corrige, aceita ou descarta. Só as
+  aceitas entram no consumo.
+- **Medidor com telemetria:** a leitura do visor fica só como conferência, sem misturar com o totalizador da integração.
+- Fotos ficam no banco (`field_photos`), com cerca de 150 KB cada.
+- **IA (opcional):** com `ANTHROPIC_API_KEY` no servidor, a plataforma libera uma cota de fotos por mês em
+  *Plataforma › Empresas* e a empresa liga em *Leituras em campo › Ajustes*. O Claude lê a foto sem saber o valor
+  digitado; se não bater ou a foto estiver ruim, a leitura vai para conferência. Se a IA falhar, valem só as regras
+  acima. Vão para a Anthropic apenas a foto, o tipo do medidor e a unidade de medida. `FIELD_AI_MODEL` troca o
+  modelo (padrão `claude-opus-5-6`, que exige retenção de dados de 30 dias na conta da Anthropic).
+
 ## Alertas
 
 Exemplo: avisar quando qualquer reservatório ficar abaixo de 20%:
