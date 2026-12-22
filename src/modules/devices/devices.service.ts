@@ -146,7 +146,7 @@ export class DevicesService {
     let changed = 0;
     for (const device of candidates) {
       const settings = device.connection?.settings as Record<string, unknown> | undefined;
-      if (!(settings?.batch as { driver?: string } | undefined)?.driver) continue;
+      if (!(settings?.batch as { driver?: string } | undefined)?.driver && !settings?.offlineAfterMinutes) continue;
       const silence = Date.now() - (device.lastSeenAt?.getTime() ?? 0);
       if (silence > offlineAfterMs(settings, defaultMs)) continue;
       device.status = DeviceStatus.ONLINE;
@@ -172,6 +172,9 @@ export const BATCH_OFFLINE_AFTER_MIN = 240;
 
 /** Tempo sem leitura até ficar offline, conforme o tipo da conexão. */
 export function offlineAfterMs(settings: Record<string, unknown> | null | undefined, defaultMs: number): number {
+  // Conector configurável: o prazo é escolhido na conexão.
+  const own = Number(settings?.offlineAfterMinutes);
+  if (own > 0) return Math.max(defaultMs, own * 60_000);
   const batch = settings?.batch as { driver?: string; offlineAfterMinutes?: number } | undefined;
   // Também com MQTT: os medidores da GroupLink só transmitem algumas vezes por dia.
   if (!batch?.driver) return defaultMs;

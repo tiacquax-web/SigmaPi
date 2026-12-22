@@ -778,7 +778,15 @@ on('GET', '/admin/providers', () => [
   { code: 'grouplink', name: 'GroupLink (Dataoris)', pull: true, webhook: true },
   { code: 'tim', name: 'TIM · SPC Manager (Nouvenn)', pull: true, webhook: false },
   { code: 'metam', name: 'Metam (reservatórios)', pull: true, webhook: false },
+  { code: 'generico', name: 'Outra marca ou sistema (configurável)', pull: true, webhook: true },
 ]);
+on('GET', '/admin/connectors/templates', () => [{ code: 'livre', name: 'Qualquer marca ou sistema', description: '', sources: ['api', 'webhook', 'mqtt', 'file', 'sheet'], config: {} }]);
+on('POST', '/admin/connectors/preview', () => ({ map: { list: '', deviceId: '', values: [] }, fields: [], lists: [''], result: null }));
+on('POST', '/admin/connectors/sample', () => {
+  throw new Error('A demonstração não chama APIs de verdade');
+});
+on('GET', '/admin/connectors/:id/last-message', () => ({ message: null }));
+on('POST', '/admin/connectors/:id/rows', (_m, _q, b) => ({ rows: b.rows.length, readings: b.rows.length, inserted: b.rows.length, devices: b.rows.length, alarms: 0, warnings: [] }));
 on('GET', '/admin/connections', () => connections);
 on('POST', '/admin/connections', (_m, _q, b) => add(connections, { id: uid(Date.now() % 1e9), enabled: true, settings: {}, lastSyncAt: null, lastError: null, createdAt: iso(Date.now()), name: b.name, providerCode: b.providerCode }));
 on('PATCH', '/admin/connections/:id', (m, _q, b) => Object.assign(connections.find((x) => x.id === m[1]) ?? notFound(), { name: b.name ?? undefined, enabled: b.enabled ?? true, ...(b.settings ? { settings: b.settings } : {}) }));

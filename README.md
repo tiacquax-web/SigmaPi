@@ -274,7 +274,34 @@ depois de uma parada, no máximo 7 dias. Com MQTT, use uma réplica só do Sigma
 Os caminhos, o corpo da consulta e os nomes dos campos ficam em `src/modules/providers/adapters/tim/spc-settings.ts`
 e podem ser trocados por conexão, sem novo deploy, em "Ajustes avançados do formato da API".
 
+## Ligar qualquer marca sem programar (conector configurável)
+
+Em Integrações → Nova conexão → **Outra marca ou sistema**. A pessoa escolhe como os dados chegam, mostra um
+exemplo e diz o que é cada campo; a tela sugere o mapeamento e mostra a prévia antes de salvar.
+
+| Origem | O que aceita |
+| --- | --- |
+| API do fornecedor | JSON ou CSV, GET ou POST; sem autenticação, token, chave em cabeçalho ou no endereço, Basic, login com token e OAuth 2 (client credentials); páginas por número, deslocamento, cursor ou endereço; consulta de um medidor por vez |
+| Webhook | JSON; segredo em cabeçalho ou no endereço, ou assinatura HMAC-SHA256 |
+| MQTT | JSON, CSV ou valor solto; usuário e senha ou certificado em `credentials` |
+| Arquivos | CSV ou Parquet em S3 (ou compatível), Azure Blob ou Google Cloud Storage |
+| Planilha | Excel (.xlsx) ou CSV de qualquer modelo, com escolha da linha de cabeçalho |
+
+- Pontos de partida: formato próprio do SigmaPi, ChirpStack v4 e The Things Stack v3 (pela documentação pública, sem
+  teste com equipamento real).
+- Caminhos dos campos: `a.b.0.c`; `*` percorre uma lista; `$pai.` sobe um nível; `$chave` é o nome do item;
+  `$topico.N` é a parte N do tópico; `$dispositivo` é o medidor consultado; `=texto` é um valor fixo.
+- A leitura precisa ser a **acumulada**. Fontes que só mandam o consumo do intervalo, XML/SOAP e FTP não são aceitos.
+- Webhook e MQTT guardam em memória a última mensagem, para mapear a partir do dado real.
+- Endereços da rede interna são recusados (`ALLOW_PRIVATE_PROVIDER_HOSTS=true` libera, só para instalação própria
+  em que o equipamento fica na mesma rede; não use no servidor compartilhado entre empresas).
+- Rotas: `/api/admin/connectors/templates`, `/sample`, `/preview`, `/:id/last-message` e `/:id/rows`. Código em
+  `src/modules/providers/adapters/generic/`.
+
 ## Como adicionar um novo provedor
+
+Só é preciso quando o conector configurável não atende.
+
 
 1. Crie `src/modules/providers/adapters/<nome>.adapter.ts` estendendo `HttpProviderAdapter`
    (ou implementando `ProviderAdapter` do zero, para MQTT, FTP, SOAP etc.).
