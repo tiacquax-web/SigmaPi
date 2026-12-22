@@ -569,6 +569,11 @@ export class BillingService {
   }
 
   // ------------------------------------------------------------ integração e histórico
+  /** A API v1 só entrega ciclos fechados. */
+  async closedOnly(id: string) {
+    if ((await this.cycle(id)).status !== 'fechado') throw new NotFoundException('Fechamento não encontrado');
+  }
+
   /** Formato entregue aos outros sistemas (webhook e API v1). */
   publicCycle(c: Awaited<ReturnType<BillingService['detail']>>) {
     return {

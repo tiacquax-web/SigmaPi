@@ -6,6 +6,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import configuration from './config/configuration.js';
 import { buildDataSourceOptions, DbEnv } from './database/typeorm.config.js';
 import { AlertsModule } from './modules/alerts/alerts.module.js';
+import { BillingModule } from './modules/billing/billing.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ApiKeysModule } from './modules/api-keys/api-keys.module.js';
 import { BrandingModule } from './modules/branding/branding.module.js';
@@ -54,6 +55,7 @@ import { PatternsModule } from './modules/patterns/patterns.module.js';
     RealtimeModule,
     CondominiumsModule,
     NotificationsModule,
+    BillingModule,
     LeadsModule,
   ],
 })
