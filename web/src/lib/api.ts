@@ -115,3 +115,14 @@ export async function downloadFile(path: string, query: Query, format: FileForma
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+
+/** Imagem protegida por login (foto da leitura), como blob. */
+export async function fetchImage(path: string): Promise<Blob> {
+  if (DEMO) return (await fetch(await demoRequest<string>('GET', path))).blob();
+  const headers: Record<string, string> = session.token ? { Authorization: `Bearer ${session.token}` } : {};
+  const acting = actingTenant.get();
+  if (acting && session.token) headers['x-tenant'] = acting;
+  const res = await fetch(`/api${path}`, { headers });
+  if (!res.ok) throw new ApiError(res.status, 'Não foi possível abrir a foto');
+  return res.blob();
+}

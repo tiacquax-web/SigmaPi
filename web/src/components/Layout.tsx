@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import {
   Activity,
   Bell,
+  Camera,
   Building2,
   Briefcase,
   Inbox,
@@ -49,12 +50,15 @@ interface NavItem {
 
 export function Logo() {
   const brand = useBrand();
+  // Logo em endereço externo pode falhar (ex.: sem internet): mostra a inicial.
+  const [broken, setBroken] = useState<string | null>(null);
+  const showLogo = !!brand.logoUrl && broken !== brand.logoUrl;
   return (
     // Com logo, o nome vai embaixo: ao lado de um logo largo ele ficava cortado.
-    <div className={brand.logoUrl ? 'space-y-2' : 'flex items-center gap-2.5'}>
-      {brand.logoUrl ? (
+    <div className={showLogo ? 'space-y-2' : 'flex items-center gap-2.5'}>
+      {showLogo ? (
         // Fundo branco no tema escuro: a maioria dos logos é feita para papel branco.
-        <img src={brand.logoUrl} alt="" className="h-10 max-w-[190px] object-contain object-left dark:rounded-[8px] dark:bg-white dark:px-2 dark:py-1" />
+        <img src={brand.logoUrl!} onError={() => setBroken(brand.logoUrl)} alt="" className="h-10 max-w-[190px] object-contain object-left dark:rounded-[8px] dark:bg-white dark:px-2 dark:py-1" />
       ) : (
         <div className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-accent text-lg font-semibold text-[var(--accent-ink)] shadow-[0_4px_14px_-4px_var(--accent)]">
           {brand.isPlatform ? 'σ' : brand.productName.trim().charAt(0).toUpperCase()}
@@ -111,11 +115,14 @@ export function Layout() {
   }, [navigate]);
 
   const groups: { title: string; items: NavItem[] }[] = scoped
-    ? [{ title: 'Condomínio', items: [{ to: '/', label: 'Meu condomínio', icon: <Building2 size={17} /> }] }]
+    ? [{ title: 'Condomínio', items: [{ to: '/', label: 'Meu condomínio', icon: <Building2 size={17} /> }, { to: '/leituras', label: 'Leituras em campo', icon: <Camera size={17} /> }] }]
     : [
     {
       title: 'Gestão',
-      items: [{ to: '/condominios', label: 'Condomínios', icon: <Building2 size={17} /> }],
+      items: [
+        { to: '/condominios', label: 'Condomínios', icon: <Building2 size={17} /> },
+        { to: '/leituras', label: 'Leituras em campo', icon: <Camera size={17} /> },
+      ],
     },
     {
       title: 'Monitoramento',
