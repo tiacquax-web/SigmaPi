@@ -3,9 +3,9 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Events } from '../../common/events.js';
 import { runAsSystem } from '../../common/tenancy/tenant-context.js';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { CreateProviderConnectionDto, UpdateProviderConnectionDto } from './dto/provider-connection.dto.js';
-import { ProviderConnection } from './entities/provider-connection.entity.js';
+import { FIELD_PROVIDER, ProviderConnection } from './entities/provider-connection.entity.js';
 import { ProviderContext } from './provider-adapter.interface.js';
 import { ProviderRegistry } from './provider-registry.service.js';
 
@@ -18,7 +18,7 @@ export class ProvidersService {
   ) {}
 
   findAll() {
-    return this.repo.find({ order: { createdAt: 'ASC' } });
+    return this.repo.find({ where: { providerCode: Not(FIELD_PROVIDER) }, order: { createdAt: 'ASC' } });
   }
 
   async findOne(id: string) {

@@ -8,6 +8,7 @@ export const AUDIT_ENTITY: Record<string, [string, string, boolean?]> = {
   contact: ['responsável', 'responsáveis'],
   meter: ['medidor', 'medidores'],
   meter_replacement: ['troca de medidor', 'trocas de medidor', true],
+  field_reading: ['leitura em campo', 'leituras em campo', true],
   reservoir: ['reservatório', 'reservatórios'],
   device: ['dispositivo', 'dispositivos'],
   alert_rule: ['regra de alerta', 'regras de alerta', true],
@@ -62,6 +63,12 @@ const FIELD: Record<string, string> = {
   old_final_reading: 'Leitura final do retirado',
   new_initial_reading: 'Leitura inicial do instalado',
   reason: 'Motivo',
+  value: 'Leitura',
+  original_value: 'Leitura enviada',
+  status: 'Situação',
+  review_note: 'Observação da conferência',
+  'field_settings.requirePhoto': 'Exigir foto na leitura em campo',
+  'field_settings.saveLocation': 'Guardar o local da leitura em campo',
   capacity_liters: 'Capacidade (L)',
   height_cm: 'Altura (cm)',
   min_level_percent: 'Nível mínimo (%)',
@@ -118,6 +125,8 @@ const FIELD: Record<string, string> = {
   'notify.emails': 'E-mails avisados',
 };
 
+const READING_STATUS: Record<string, string> = { review: 'para conferir', accepted: 'aceita', rejected: 'descartada' };
+
 export const auditField = (f: string) => FIELD[f] ?? f;
 
 export function auditValue(field: string, v: unknown): string {
@@ -129,6 +138,7 @@ export function auditValue(field: string, v: unknown): string {
   const s = String(v);
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:/.test(s)) return dateTime(s);
   if (field === 'role') return (roleLabel as Record<string, string>)[s] ?? s;
+  if (field === 'status') return READING_STATUS[s] ?? s;
   if (field === 'utility' || field === 'meter_utility') return (utilityLabel as Record<string, string>)[s] ?? s;
   return s;
 }

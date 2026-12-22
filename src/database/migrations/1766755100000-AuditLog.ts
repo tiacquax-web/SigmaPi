@@ -110,7 +110,8 @@ export class AuditLog1766755100000 implements MigrationInterface {
           coalesce((actor ->> 'support')::boolean, false), left(actor ->> 'ip', 64),
           CASE TG_OP WHEN 'INSERT' THEN 'create' WHEN 'UPDATE' THEN 'update' ELSE 'delete' END,
           TG_ARGV[0], r ->> 'id',
-          left(coalesce(r ->> 'name', CASE WHEN r ? 'number' THEN concat_ws(' · ', nullif(r ->> 'block', ''), r ->> 'number') END, r ->> 'code', r ->> 'new_code', r ->> 'label'), 300),
+          left(coalesce(r ->> 'name', CASE WHEN r ? 'number' THEN concat_ws(' · ', nullif(r ->> 'block', ''), r ->> 'number') END, r ->> 'code', r ->> 'new_code', r ->> 'label',
+            CASE WHEN r ? 'meter_id' THEN (SELECT code FROM meters WHERE id = (r ->> 'meter_id')::uuid) END), 300),
           condo, diff);
         RETURN NULL;
       EXCEPTION WHEN OTHERS THEN
@@ -134,6 +135,8 @@ export class AuditLog1766755100000 implements MigrationInterface {
       ['condo_contacts', 'contact'],
       ['meters', 'meter'],
       ['meter_replacements', 'meter_replacement', ['meter_id', 'created_by']],
+      // A leitura já tem autor; só interessa a conferência (corrigir, aceitar, descartar).
+      ['field_readings', 'field_reading', ['unit_id', 'condominium_id', 'applied_device_id', 'reviewed_by', 'reviewed_at'], 'UPDATE'],
       ['reservoirs', 'reservoir', ['provider_data']],
       // Dispositivos nascem das integrações; só interessa o que alguém mudou ou excluiu.
       ['devices', 'device', ['status', 'last_seen_at', 'metadata'], 'UPDATE OR DELETE'],

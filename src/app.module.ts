@@ -13,6 +13,7 @@ import { BrandingModule } from './modules/branding/branding.module.js';
 import { CondominiumsModule } from './modules/condominiums/condominiums.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { DevicesModule } from './modules/devices/devices.module.js';
+import { FieldModule } from './modules/field/field.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { InsightsModule } from './modules/insights/insights.module.js';
 import { LeadsModule } from './modules/leads/leads.module.js';
@@ -60,6 +61,7 @@ import { PatternsModule } from './modules/patterns/patterns.module.js';
     NotificationsModule,
     PasswordResetModule,
     LeadsModule,
+    FieldModule,
     MobileModule,
   ],
 })

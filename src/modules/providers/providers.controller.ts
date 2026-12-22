@@ -87,7 +87,7 @@ export class ProvidersController {
   }
 
   /** AcquaX Control: envia agora os medidores dos condomínios ligados (fora das 7h e 19h). */
-  @Audit('Enviou os medidores ao AcquaX Control', { entity: 'connection' })
+  @Audit('Enviou os medidores', { entity: 'connection' })
   @Post('connections/:id/acquax/meters')
   async acquaxMeters(@Param('id', ParseUUIDPipe) id: string) {
     try {

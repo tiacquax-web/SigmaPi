@@ -165,7 +165,8 @@ find((x) => x.entity === 'user' && x.actorName === 'Lar Administradora' && x.cha
 find((x) => x.entity === 'user' && x.changes.some((y) => y.field === 'condominium_ids' && y.from === 'Jardins, Paulista' && y.to === 'Moema, Paulista'));
 find((x) => x.entity === 'meter_replacement' && x.entityName === 'HID-2' && x.condominiumId === a.id);
 find((x) => x.label === 'Importou leituras: 1 leituras' && x.entityName === 'GL');
-find((x) => x.actorSupport && x.entityName === 'Lar Adm.');
+const support = find((x) => x.actorSupport && x.entityName === 'Lar Adm.');
+assert.deepEqual([support.actorName, support.actorEmail, support.ip], ['Suporte', null, null], 'a equipe da plataforma aparece só como Suporte');
 const dump = JSON.stringify(log) + JSON.stringify(await ok('GET', '/admin/audit?format=csv', { token: admin }));
 for (const secret of ['SEGREDO-NAO', 'scrypt$', token]) assert(!dump.includes(secret), `segredo no registro: ${secret}`);
 const page1 = await ok('GET', '/admin/audit?limit=2', { token: admin });

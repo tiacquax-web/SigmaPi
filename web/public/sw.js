@@ -4,6 +4,7 @@
  * - Uso sem internet (install, activate, fetch): fica em sw-offline.js, carregado por importScripts.
  * O texto, o ícone e o endereço do aviso vêm prontos do servidor (src/modules/mobile/push-rules.ts).
  */
+importScripts('/sw-offline.js');
 
 self.addEventListener('push', (event) => {
   let data = {};

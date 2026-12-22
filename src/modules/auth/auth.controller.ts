@@ -34,6 +34,7 @@ export class AuthController {
 
   @ApiBearerAuth()
   @UseGuards(AdminKeyGuard)
+  @MinRole(UserRole.READER)
   @UnitScoped()
   @Get('me')
   async me(@Req() req: AuthedRequest) {
@@ -47,7 +48,7 @@ export class AuthController {
 
   @ApiBearerAuth()
   @UseGuards(AdminKeyGuard)
-  @MinRole(UserRole.VIEWER)
+  @MinRole(UserRole.READER)
   @UnitScoped()
   @Post('password')
   changePassword(@Req() req: AuthedRequest, @Body() dto: ChangePasswordDto) {

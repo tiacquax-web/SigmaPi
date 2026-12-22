@@ -1,6 +1,9 @@
 import type { ProviderHealth } from '../provider-adapter.interface.js';
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 
+/** Conexão interna dos medidores sem telemetria (leitura em campo). Não aparece em Integrações. */
+export const FIELD_PROVIDER = 'field';
+
 /**
  * Uma conexão com um provedor (GroupLink, TIM, Metam...). Um mesmo provedor pode
  * ter várias conexões (ex.: contas/condomínios diferentes na GroupLink).
