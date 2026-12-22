@@ -1,3 +1,4 @@
+import { PrintHeader } from '../components/PrintHeader';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Coins, Download, Droplet, Info, Printer, Settings2, Sigma, Target, TrendingUp, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -31,6 +32,7 @@ export function AnalysesPage() {
 
   return (
     <>
+      <PrintHeader condominiumId={condoId || undefined} />
       <PageHeader
         title="Análises"
         subtitle="Consumo, comparativos, perfil de uso, vazamentos, previsão e reservatórios, calculados a partir das leituras."

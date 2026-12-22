@@ -58,6 +58,14 @@ describe('logo', () => {
     expect(parseImage(jpg)).toMatchObject({ format: 'jpeg', width: 120, height: 40 });
     expect(await loadLogo(`data:image/svg+xml;base64,${Buffer.from('<svg/>').toString('base64')}`)).toBeNull();
   });
+  it('recusa PNG cortado ou corrompido', () => {
+    const ok = Buffer.from(png, 'base64');
+    expect(parseImage(ok.subarray(0, ok.length - 20))).toBeNull();
+    const bad = Buffer.from(ok);
+    bad.fill(0xff, 41, 50);
+    expect(parseImage(bad)).toBeNull();
+    expect(parseImage(Buffer.concat([ok.subarray(0, 30), Buffer.alloc(500)]))).toBeNull();
+  });
   it('não busca em endereço interno', async () => {
     for (const ip of ['127.0.0.1', '10.1.2.3', '169.254.169.254', '192.168.0.1', '::1', '::ffff:10.0.0.1']) expect(isPublicAddress(ip)).toBe(false);
     expect(isPublicAddress('8.8.8.8')).toBe(true);

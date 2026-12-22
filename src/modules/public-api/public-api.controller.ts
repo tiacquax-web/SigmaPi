@@ -8,6 +8,7 @@ import { ApiScope } from '../../common/enums.js';
 import { AlertsService } from '../alerts/alerts.service.js';
 import { AlertQueryDto } from '../alerts/dto/alert.dto.js';
 import { ApiKeyGuard } from '../api-keys/api-key.guard.js';
+import { DocumentsService } from '../branding/documents/documents.service.js';
 import { DevicesService } from '../devices/devices.service.js';
 import { DeviceQueryDto } from '../devices/dto/device.dto.js';
 import { InsightsService } from '../insights/insights.service.js';
@@ -29,6 +30,7 @@ import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
 @Controller('v1')
 export class PublicApiController {
   constructor(
+    private readonly documents: DocumentsService,
     private readonly devices: DevicesService,
     private readonly meters: MetersService,
     private readonly reservoirs: ReservoirsService,
@@ -109,13 +111,13 @@ export class PublicApiController {
   @Get('reports/consumption')
   @RequireScopes(ApiScope.READ_REPORTS)
   async consumption(@Query() q: ReportQueryDto, @Res() res: Response) {
-    return sendReport(res, 'consumo', q, await this.reports.consumptionReport(q));
+    return sendReport(this.documents, res, 'consumo', q, await this.reports.consumptionReport(q));
   }
 
   @Get('reports/reservoirs')
   @RequireScopes(ApiScope.READ_REPORTS)
   async reservoirsReport(@Query() q: ReportQueryDto, @Res() res: Response) {
-    return sendReport(res, 'reservatorios', q, await this.reports.reservoirReport(q));
+    return sendReport(this.documents, res, 'reservatorios', q, await this.reports.reservoirReport(q));
   }
 
   @Get('insights/overview')

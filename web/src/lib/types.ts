@@ -30,11 +30,70 @@ export interface Brand {
   logoUrl: string | null;
   primaryColor: string | null;
   supportEmail: string | null;
+  supportPhone?: string | null;
   isPlatform: boolean;
   showPoweredBy?: boolean;
 }
 
+/** Dados cadastrais e contatos (empresa ou condomínio). */
+export interface OrgProfile {
+  legalName?: string;
+  document?: string;
+  email?: string;
+  phone?: string;
+  whatsapp?: string;
+  website?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
+}
+
+/** Marca própria do condomínio; o que ficar vazio usa a da empresa. */
+export interface CondoBranding {
+  displayName?: string;
+  logoUrl?: string;
+  primaryColor?: string;
+  secondaryColor?: string;
+  emailFromName?: string;
+  footerText?: string;
+}
+
+export interface BrandOrg extends Record<keyof OrgProfile, string | null> {
+  id: string;
+  name: string;
+  logoUrl: string | null;
+  addressLine: string | null;
+}
+
+/** Marca pronta para usar: condomínio completado com a empresa. */
+export interface ResolvedBrand {
+  source: 'tenant' | 'condominium';
+  displayName: string;
+  logoUrl: string | null;
+  primaryColor: string;
+  secondaryColor: string;
+  supportEmail: string | null;
+  supportPhone: string | null;
+  footerText: string | null;
+  emailFromName: string;
+  emailFrom: string | null;
+  showPoweredBy: boolean;
+  company: BrandOrg;
+  condominium: BrandOrg | null;
+}
+
+export interface CondoBrandSettings {
+  branding: CondoBranding;
+  profile: OrgProfile;
+  resolved: ResolvedBrand;
+  /** Só a da empresa: vale para os campos vazios. */
+  inherited: ResolvedBrand;
+}
+
 export interface TenantBranding {
+  secondaryColor?: string;
+  footerText?: string;
   productName?: string;
   logoUrl?: string;
   primaryColor?: string;
@@ -65,6 +124,7 @@ export interface Tenant {
   isPlatform: boolean;
   active: boolean;
   branding: TenantBranding;
+  profile?: OrgProfile;
   domains: string[];
   limits: TenantLimits;
   notes: string | null;

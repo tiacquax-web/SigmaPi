@@ -1,5 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
-import { TenantsService } from '../tenants/tenants.service.js';
+import { BrandingService } from '../branding/branding.service.js';
+import { DOC_MIME, DocumentsService } from '../branding/documents/documents.service.js';
+import { fileSlug } from '../branding/documents/document.js';
 import { forEachTenant } from '../../common/tenancy/tenant-db.js';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
@@ -17,10 +19,10 @@ import { CondominiumsService } from '../condominiums/condominiums.service.js';
 import { Condominium, resolveCondoSettings } from '../condominiums/entities/condominium.entity.js';
 import { InsightsService } from '../insights/insights.service.js';
 import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
-import { toCsv } from '../reports/csv.js';
+import { consumptionDocument } from '../condominiums/consumption-document.js';
 import { NotificationLogService } from './log/notification-log.service.js';
-import { MailerService } from './mailer.service.js';
-import { applyBrand, esc, fmtDate, fmtNum, kpis, layout, MailBrand, section, table, textVersion, unitOf } from './templates.js';
+import { MailAttachment, MailerService } from './mailer.service.js';
+import { applyBrand, esc, fmtDate, fmtNum, kpis, layout, LOGO_CID, section, table, textVersion, unitOf } from './templates.js';
 
 const UTILITY: Record<string, string> = { water: 'água', energy: 'energia', gas: 'gás' };
 const SEV = { critical: 'Crítico', warning: 'Atenção', info: 'Informativo' } as Record<string, string>;
@@ -35,7 +37,7 @@ interface Recipient {
  * Avisos do SigmaPi:
  * - alertas na hora para síndico/administradora (e para a unidade, se o condomínio enviar por e-mail);
  * - resumo diário do condomínio e suspeitas de vazamento (e-mail + webhooks para o sistema de gestão);
- * - relatório de consumo do período (rateio) com CSV anexo.
+ * - relatório de consumo do período (rateio) com PDF e Excel anexos.
  */
 /** Responsável que escolheu receber só alertas de reservatório (ou só de consumo) não recebe os demais. */
 export function wantsAlert(topics: string | null | undefined, fromReservoir: boolean): boolean {
@@ -60,7 +62,8 @@ export class NotificationsService implements OnApplicationBootstrap {
     private readonly config: ConfigService,
     @InjectRepository(Condominium) private readonly condoRepo: Repository<Condominium>,
     @InjectDataSource() private readonly db: DataSource,
-    private readonly tenants: TenantsService,
+    private readonly branding: BrandingService,
+    private readonly documents: DocumentsService,
   ) {}
 
   get digestCron() {
@@ -79,17 +82,18 @@ export class NotificationsService implements OnApplicationBootstrap {
     return this.mailer.configured;
   }
 
-  private async mail(kind: string, condominiumId: string | null, to: Recipient, subject: string, html: string, text: string, attachments?: { filename: string; content: string; contentType?: string }[]) {
+  private async mail(kind: string, condominiumId: string | null, to: Recipient, subject: string, html: string, text: string, attachments: MailAttachment[] = []) {
     let status: 'sent' | 'failed' | 'skipped';
     let detail: string | null = null;
-    const t = await this.tenants.current();
-    const b = this.tenants.publicBranding(t);
-    const brand: MailBrand = { productName: b.productName, logoUrl: b.logoUrl, primaryColor: b.primaryColor, supportEmail: b.supportEmail, poweredBy: !t.isPlatform && !!b.showPoweredBy };
+    const brand = await this.branding.forCondominium(condominiumId);
+    // Logo dentro do próprio e-mail: imagem em data URL é bloqueada e por link só aparece se o leitor liberar.
+    const logo = await this.branding.logoImage(brand);
+    if (logo) attachments = [...attachments, { filename: `logo.${logo.format}`, content: logo.data, contentType: `image/${logo.format}`, cid: LOGO_CID }];
     subject = applyBrand(subject, brand, false);
-    html = applyBrand(html, brand, true);
+    html = applyBrand(html, brand, true, logo);
     text = applyBrand(text, brand, false);
     try {
-      status = await this.mailer.send({ to: to.email, subject, html, text, attachments }, { name: t.branding?.emailFromName || b.productName, address: t.branding?.emailFrom });
+      status = await this.mailer.send({ to: to.email, subject, html, text, attachments }, { name: brand.emailFromName, address: brand.emailFrom });
       if (status === 'skipped') detail = 'Servidor de e-mail (SMTP_URL) não configurado';
     } catch (e) {
       status = 'failed';
@@ -284,9 +288,15 @@ export class NotificationsService implements OnApplicationBootstrap {
           report.rows.map((r) => [r.bloco ? `${r.bloco} · ${r.unidade}` : r.unidade, r.medidor_geral ? `${r.medidor} (geral)` : r.medidor, fmtNum(r.leitura_inicial, 3), fmtNum(r.leitura_final, 3), fmtNum(r.consumo, 3), r.participacao_pct === null ? '—' : fmtNum(r.participacao_pct, 1), STATUS[r.situacao] ?? r.situacao]),
           [2, 3, 4, 5],
         ) +
-        '<p style="color:#5f6368;font-size:13px">A planilha completa segue anexa (abre no Excel).</p>',
+        '<p style="color:#5f6368;font-size:13px">O relatório completo segue anexo em PDF e em Excel.</p>',
     );
-    const csv = toCsv(report.rows.map(({ unitId: _u, medidor_geral, ...r }) => ({ ...r, medidor_geral: medidor_geral ? 'sim' : 'não' })));
+    const doc = consumptionDocument(report);
+    const file = `consumo-${fileSlug(report.condominium.name)}`;
+    const attachments: MailAttachment[] = [];
+    // Sem destinatário por e-mail (só webhook), não gera os arquivos.
+    if (contacts.length) {
+      for (const f of ['pdf', 'xlsx'] as const) attachments.push({ filename: `${file}.${f}`, content: await this.documents.table(f, doc, condominiumId), contentType: DOC_MIME[f] });
+    }
     const results = [];
     for (const c of this.dedupe(contacts.map((c) => ({ email: c.email!, name: c.name })))) {
       results.push({
@@ -294,9 +304,7 @@ export class NotificationsService implements OnApplicationBootstrap {
         status: await this.mail(Events.CONSUMPTION_REPORT, condominiumId, c, subject, html, textVersion(subject, [
             ...report.totals.map((t) => `Unidades, ${UTILITY[t.tipo] ?? t.tipo}: ${fmtNum(t.total)} ${unitOf(t.unidade)}`),
             ...report.mainTotals.map((t) => `Medidor geral, ${UTILITY[t.tipo] ?? t.tipo}: ${fmtNum(t.total)} ${unitOf(t.unidade)}`),
-          ]), [
-          { filename: `consumo-${report.condominium.name.replace(/[^\w-]+/g, '-')}.csv`, content: csv, contentType: 'text/csv; charset=utf-8' },
-        ]),
+          ]), attachments),
       });
     }
     this.events.emit(Events.CONSUMPTION_REPORT, report);

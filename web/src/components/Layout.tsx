@@ -48,9 +48,11 @@ interface NavItem {
 export function Logo() {
   const brand = useBrand();
   return (
-    <div className="flex items-center gap-2.5">
+    // Com logo, o nome vai embaixo: ao lado de um logo largo ele ficava cortado.
+    <div className={brand.logoUrl ? 'space-y-2' : 'flex items-center gap-2.5'}>
       {brand.logoUrl ? (
-        <img src={brand.logoUrl} alt="" className="h-8 max-w-[120px] shrink-0 object-contain" />
+        // Fundo branco no tema escuro: a maioria dos logos é feita para papel branco.
+        <img src={brand.logoUrl} alt="" className="h-10 max-w-[190px] object-contain object-left dark:rounded-[8px] dark:bg-white dark:px-2 dark:py-1" />
       ) : (
         <div className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-accent text-lg font-semibold text-[var(--accent-ink)] shadow-[0_4px_14px_-4px_var(--accent)]">
           {brand.isPlatform ? 'σ' : brand.productName.trim().charAt(0).toUpperCase()}
@@ -196,8 +198,8 @@ export function Layout() {
   );
 
   return (
-    <div className="flex h-full">
-      <aside className="hidden w-[248px] shrink-0 border-r border-line bg-surface lg:block">{sidebar}</aside>
+    <div className="flex h-full print:block print:h-auto">
+      <aside className="hidden w-[248px] shrink-0 border-r border-line bg-surface lg:block print:hidden">{sidebar}</aside>
       {mobileOpen && (
         <div className="fixed inset-0 z-[1500] lg:hidden" onClick={() => setMobileOpen(false)}>
           <div className="absolute inset-0 bg-black/50" />
@@ -207,14 +209,14 @@ export function Layout() {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col print:block">
         {DEMO && (
-          <div className="bg-accent px-4 py-1.5 text-center text-xs font-medium text-white">
+          <div className="bg-accent px-4 py-1.5 text-center text-xs font-medium text-white print:hidden">
             Modo demonstração: dados simulados, nenhuma alteração é salva.
           </div>
         )}
         {user?.actingAsTenant && (
-          <div className="flex items-center justify-center gap-3 bg-warning px-4 py-1.5 text-center text-xs font-medium text-black">
+          <div className="flex items-center justify-center gap-3 bg-warning px-4 py-1.5 text-center text-xs font-medium text-black print:hidden">
             Você está dentro da empresa {user.tenant?.name} como suporte da plataforma.
             <button
               className="rounded border border-black/30 px-2 py-0.5 font-semibold hover:bg-black/10"
@@ -227,7 +229,7 @@ export function Layout() {
             </button>
           </div>
         )}
-        <header className="sticky top-0 z-[1000] flex h-14 items-center gap-3 border-b border-line bg-page/85 px-4 backdrop-blur lg:px-8">
+        <header className="sticky top-0 z-[1000] flex h-14 items-center gap-3 border-b border-line bg-page/85 px-4 backdrop-blur lg:px-8 print:hidden">
           <button className="btn btn-ghost p-1.5 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Menu">
             {mobileOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
@@ -245,7 +247,7 @@ export function Layout() {
             </button>
           </div>
         </header>
-        <main className="scroll-thin flex-1 overflow-y-auto px-4 py-6 lg:px-8 lg:py-8">
+        <main className="scroll-thin flex-1 overflow-y-auto px-4 py-6 lg:px-8 lg:py-8 print:overflow-visible print:p-0">
           <div className="mx-auto max-w-[1480px]">
             <Outlet />
           </div>

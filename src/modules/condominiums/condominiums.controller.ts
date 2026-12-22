@@ -2,10 +2,12 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
+import { DocumentsService } from '../branding/documents/documents.service.js';
 import { toCsv } from '../reports/csv.js';
 import { CondoScoped, MinRole, UserRole } from '../auth/roles.js';
 import { ReservoirsService } from '../reservoirs/reservoirs.service.js';
 import { Actor, CondominiumsService } from './condominiums.service.js';
+import { consumptionDocument } from './consumption-document.js';
 import { MeterAssignDto } from './dto/meter-assign.dto.js';
 import { MeterAssignService } from './meter-assign.service.js';
 import {
@@ -31,6 +33,7 @@ export class CondominiumsController {
     private readonly svc: CondominiumsService,
     private readonly reservoirsSvc: ReservoirsService,
     private readonly assignSvc: MeterAssignService,
+    private readonly documents: DocumentsService,
   ) {}
 
   /**
@@ -139,7 +142,7 @@ export class CondominiumsController {
     return this.svc.setManualReadings(id, req.user, dto.readings);
   }
 
-  /** Leitura inicial, final e consumo de cada unidade no período (JSON ou CSV para rateio). */
+  /** Leitura inicial, final e consumo de cada unidade no período (JSON, ou CSV, Excel e PDF com a marca do condomínio). */
   @CondoScoped()
   @Get('condominiums/:id/consumption')
   async consumption(@Param('id', ParseUUIDPipe) id: string, @Query() q: PeriodDto, @Req() req: Req, @Res() res: Response) {
@@ -150,6 +153,7 @@ export class CondominiumsController {
       res.send(toCsv(report.rows.map(({ unitId: _u, meterId: _m, medidor_geral, ...r }) => ({ ...r, medidor_geral: medidor_geral ? 'sim' : 'não' }))));
       return;
     }
+    if (q.format === 'xlsx' || q.format === 'pdf') return this.documents.send(res, q.format, `consumo-${report.condominium.name}`, consumptionDocument(report), id);
     res.json(report);
   }
 

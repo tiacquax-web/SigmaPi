@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { Download, Plus, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { api, downloadCsv } from '../lib/api';
+import { ExportButtons } from './ExportButtons';
+import { api } from '../lib/api';
 import {
   DAY_PRESETS,
   PERIOD_PRESETS,
@@ -21,7 +22,7 @@ import {
 import { inputDate, num, utilityLabel } from '../lib/format';
 import type { CompareResult } from '../lib/types';
 import { SeriesLegend, volumeScale } from './analysisCharts';
-import { Empty, ErrorBox, Segmented, Spinner, useToast } from './ui';
+import { Empty, ErrorBox, Segmented, Spinner } from './ui';
 
 const COLORS = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)'];
 const MAX = 4;
@@ -40,7 +41,6 @@ type Sort = 'total' | 'up' | 'down' | 'name';
  * reservatórios. O primeiro período é o principal; os outros servem de base de comparação.
  */
 export function ConsumptionCompare({ kind, initialId, condominiumId: fixedCondo }: { kind: 'meter' | 'reservoir'; initialId?: string; condominiumId?: string }) {
-  const toast = useToast();
   const [mode, setMode] = useState<CompareMode>('days');
   const [dayP, setDayP] = useState<DayPreset>('today-yesterday');
   const [perP, setPerP] = useState<PeriodPresetKey>('month');
@@ -129,14 +129,6 @@ export function ConsumptionCompare({ kind, initialId, condominiumId: fixedCondo 
   const useBars = data?.bucket === 'day' && view === 'each' && (rows.length <= 31 || data.periods.length === 1);
   const fmtVal = (v: number | null | undefined, s = totalSc) => (v === null || v === undefined ? '—' : `${num(v * s.k, s.k === 1000 ? 0 : 2)} ${s.unit}`);
 
-  async function exportCsv() {
-    try {
-      await downloadCsv('/admin/reports/compare', query, `sigmapi-comparativo-${kind === 'meter' ? 'medidores' : 'reservatorios'}-${inputDate(new Date())}.csv`);
-    } catch (e) {
-      toast((e as Error).message, 'error');
-    }
-  }
-
   return (
     <div className="space-y-4">
       <div className="card space-y-3 p-4">
@@ -161,9 +153,9 @@ export function ConsumptionCompare({ kind, initialId, condominiumId: fixedCondo 
               </option>
             ))}
           </select>
-          <button className="btn ml-auto h-9" onClick={exportCsv} disabled={!data}>
-            <Download size={14} /> Planilha
-          </button>
+          <div className="ml-auto">
+            <ExportButtons path="/admin/reports/compare" query={query} filename={`comparativo-${kind === 'meter' ? 'medidores' : 'reservatorios'}-${inputDate(new Date())}`} disabled={!data} />
+          </div>
         </div>
 
         {mode === 'days' && dayP === 'custom' && (
