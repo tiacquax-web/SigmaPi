@@ -6,7 +6,7 @@ import { enableTenantRole } from '../../common/tenancy/tenant-db.js';
 import { hashPassword } from '../../common/utils/password.js';
 import { User } from '../auth/entities/user.entity.js';
 import { UserRole } from '../auth/roles.js';
-import { mergeFields, OrgProfile } from '../branding/brand.js';
+import { iconVersion, mergeFields, OrgProfile } from '../branding/brand.js';
 import { CreateTenantDto, UpdateOwnTenantDto, UpdateTenantDto } from './dto/tenant.dto.js';
 import { Tenant, TenantBranding } from './tenant.entity.js';
 
@@ -29,6 +29,12 @@ export interface PublicBranding {
   name: string;
   productName: string;
   logoUrl: string | null;
+  /** Ícone quadrado do aplicativo; sem ele, usa a logo. */
+  iconUrl: string | null;
+  /** Versão do ícone do aplicativo (ver iconVersion em branding/brand.ts). */
+  iconVersion: string;
+  /** Preenchido quando a marca é a de um condomínio (usuário restrito a ele). */
+  condominiumId: string | null;
   primaryColor: string | null;
   supportEmail: string | null;
   supportPhone: string | null;
@@ -89,15 +95,22 @@ export class TenantsService implements OnModuleInit {
     return rows[0] ?? null;
   }
 
+  /** Marca antes do login: pelo identificador, pelo endereço acessado ou a da plataforma. */
+  async brandingFor(ref?: string, host?: string): Promise<PublicBranding> {
+    const t = (ref ? await this.findBySlugOrId(String(ref)) : null) ?? (await this.byHost(String(host ?? '').split(',')[0].trim())) ?? (await this.platformTenant());
+    return this.publicBranding(t.active ? t : await this.platformTenant());
+  }
+
   publicBranding(t: Tenant): PublicBranding {
     const b: TenantBranding = t.branding ?? {};
+    const icon = { productName: b.productName || t.name, logoUrl: b.logoUrl ?? null, iconUrl: b.iconUrl ?? null, primaryColor: b.primaryColor ?? null };
     return {
+      ...icon,
+      iconVersion: iconVersion(icon),
+      condominiumId: null,
       tenantId: t.id,
       slug: t.slug,
       name: t.name,
-      productName: b.productName || t.name,
-      logoUrl: b.logoUrl ?? null,
-      primaryColor: b.primaryColor ?? null,
       supportEmail: b.supportEmail || t.profile?.email || null,
       supportPhone: t.profile?.phone || t.profile?.whatsapp || null,
       isPlatform: t.isPlatform,

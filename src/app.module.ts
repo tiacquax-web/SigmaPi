@@ -16,6 +16,7 @@ import { DevicesModule } from './modules/devices/devices.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { InsightsModule } from './modules/insights/insights.module.js';
 import { LeadsModule } from './modules/leads/leads.module.js';
+import { MobileModule } from './modules/mobile/mobile.module.js';
 import { MetersModule } from './modules/meters/meters.module.js';
 import { OutboundWebhooksModule } from './modules/outbound-webhooks/outbound-webhooks.module.js';
 import { ProvidersModule } from './modules/providers/providers.module.js';
@@ -59,6 +60,7 @@ import { PatternsModule } from './modules/patterns/patterns.module.js';
     NotificationsModule,
     PasswordResetModule,
     LeadsModule,
+    MobileModule,
   ],
 })
 export class AppModule {}

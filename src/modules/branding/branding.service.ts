@@ -1,8 +1,10 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
+import { isUUID } from 'class-validator';
 import { DataSource } from 'typeorm';
+import { runWithTenant } from '../../common/tenancy/tenant-context.js';
 import { PublicBranding, TenantsService } from '../tenants/tenants.service.js';
-import { CondoBrandSource, CondoBranding, DEFAULT_PRIMARY, mergeFields, OrgProfile, ResolvedBrand, resolveBrand } from './brand.js';
+import { CondoBrandSource, CondoBranding, DEFAULT_PRIMARY, iconVersion, mergeFields, OrgProfile, ResolvedBrand, resolveBrand } from './brand.js';
 import type { UpdateCondoBrandingDto } from './dto/branding.dto.js';
 import { loadLogo, LogoImage } from './logo-image.js';
 
@@ -37,8 +39,20 @@ export class BrandingService {
   async publicFor(user: { tenantId: string; condominiumIds?: string[] | null }): Promise<PublicBranding> {
     const base = this.tenants.publicBranding(await this.tenants.get(user.tenantId));
     if (user.condominiumIds?.length !== 1) return base;
-    const b = await this.forCondominium(user.condominiumIds[0]);
-    return { ...base, productName: b.displayName, logoUrl: b.logoUrl, primaryColor: b.primaryColor === DEFAULT_PRIMARY ? base.primaryColor : b.primaryColor };
+    const [condominiumId] = user.condominiumIds;
+    const b = await this.forCondominium(condominiumId);
+    const icon = { productName: b.displayName, logoUrl: b.logoUrl, iconUrl: b.iconUrl, primaryColor: b.primaryColor === DEFAULT_PRIMARY ? base.primaryColor : b.primaryColor };
+    return { ...base, ...icon, iconVersion: iconVersion(icon), condominiumId, isPlatform: base.isPlatform && b.source === 'tenant' };
+  }
+
+  /** Marca sem login (tela de entrada, aplicativo instalado): pela empresa ou endereço e, se informado, pelo condomínio dela. */
+  async publicByRef(ref?: string, host?: string, condominiumId?: string): Promise<PublicBranding> {
+    const base = await this.tenants.brandingFor(ref, host);
+    if (!condominiumId || !isUUID(condominiumId)) return base;
+    return runWithTenant(base.tenantId, () => this.publicFor({ tenantId: base.tenantId, condominiumIds: [condominiumId] })).catch((e) => {
+      if (e instanceof NotFoundException) return base;
+      throw e;
+    });
   }
 
   /** Logo em bytes (PNG ou JPEG). Nunca falha: sem logo utilizável devolve null, e o documento mostra só o nome. */

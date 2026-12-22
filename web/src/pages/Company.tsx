@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ImageUp, Mail, Trash2 } from 'lucide-react';
 import { ReactNode, useEffect, useRef, useState } from 'react';
+import { AppIconField } from '../components/AppIconField';
 import { Card, Field, PageHeader, Spinner, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -113,6 +114,8 @@ function BrandForm({ tenant }: { tenant: Tenant }) {
           onChange={(e) => set('logoUrl', e.target.value)}
         />
       </Field>
+
+      <AppIconField value={b.iconUrl} onChange={(v) => set('iconUrl', v)} />
 
       <Field label="Cor principal" hint="Botões, menus e destaques do painel e dos e-mails.">
         <div className="flex items-center gap-2">

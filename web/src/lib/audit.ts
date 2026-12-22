@@ -93,6 +93,7 @@ const FIELD: Record<string, string> = {
   'settings.ignoreAnomaly': 'Ignorar consumo fora do padrão',
   'branding.productName': 'Nome do painel',
   'branding.logoUrl': 'Logo',
+  'branding.iconUrl': 'Ícone do aplicativo',
   'branding.primaryColor': 'Cor principal',
   'branding.supportEmail': 'E-mail de suporte',
   'branding.emailFrom': 'Remetente dos e-mails',

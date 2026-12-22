@@ -467,6 +467,20 @@ condomínios, medidores, integrações, chaves de API, webhooks e marca, e **os 
   Ação que não é cadastro (enviar, comandar): `@Audit('Descrição', { entity })` no handler.
 - `scripts/smoke-access.mjs` (roda no CI) confere tudo isso de ponta a ponta, inclusive o e-mail.
 
+## Painel no celular e avisos com ele fechado
+
+- **Instalar:** o painel vira um aplicativo com nome, ícone e cor da empresa (ou do condomínio, para o
+  síndico). Android e computador: botão *Instalar* em *Minha conta*. iPhone: Safari, Compartilhar,
+  *Adicionar à Tela de Início* (só assim o iPhone aceita avisos).
+- **Ligar:** cada usuário liga em *Minha conta > Avisos no celular*, em até 10 aparelhos, e escolhe a
+  severidade e o assunto. Síndico e administradora só recebem alertas dos próprios condomínios. Mais
+  de 3 alertas na mesma leva viram um aviso só. Sair da conta desliga o aparelho; sessão vencida não.
+- **Ícone:** *Empresa e marca > Ícone do aplicativo*; sem ele, o servidor monta um com o logo ou a inicial.
+- **Servidor:** exige HTTPS. As chaves (VAPID) são criadas sozinhas e ficam em `system_secrets`; não as
+  apague, porque todos os aparelhos teriam que ligar de novo. O servidor precisa alcançar os serviços
+  de push do Google, Apple, Mozilla e Microsoft. Cada envio fica no histórico de avisos (canal Celular).
+- **Código:** `src/modules/mobile` e `web/public/sw.js`, o único service worker do painel.
+
 ## Operação 24/7
 
 - `restart: unless-stopped` e healthcheck no Docker.
@@ -478,7 +492,7 @@ condomínios, medidores, integrações, chaves de API, webhooks e marca, e **os 
 ## Próximos passos sugeridos
 
 - Cobrança automática por medidor e relatório de uso mensal por empresa
-- Tela cheia para TV/videowall e app mobile (PWA) com notificações push
+- Tela cheia para TV/videowall
 - Envio real de e-mail/WhatsApp/SMS nos alertas
 - Fila (Redis/BullMQ) para webhooks de saída e reprocessamento
 - Validar com arquivos reais da GroupLink (relatórios de Energia e formato exato das mensagens MQTT)
