@@ -413,11 +413,15 @@ Aba **Cobrança** de cada condomínio (`src/modules/billing`). Água, gás e ene
    leitura válida impede fechar até alguém autorizar a média ou informar o consumo, com motivo. O que foi cobrado pela
    média é compensado quando a leitura volta. Troca de medidor já entra somada.
 4. **Fechado, trava.** Reabrir pede motivo e fica no registro; ciclos posteriores precisam ser reabertos antes.
-5. **Arquivos:** planilha Excel, filipeta em PDF (1, 2 ou 3 por folha) e arquivo da administradora (CSV, TXT ou posição
-   fixa, com colunas à escolha), com a marca do condomínio ou da empresa. Textos e formato em "Filipeta e arquivos".
+5. **Arquivos:** planilha Excel, filipeta em PDF (1, 2 ou 3 por folha) e arquivo da administradora, com a marca do
+   condomínio ou da empresa. Textos e formato em "Filipeta e arquivos". O arquivo da administradora sai em Excel, CSV, TXT
+   ou posição fixa; o formato é copiado do arquivo-modelo que o sistema dela gera (nomes, ordem, separador, codificação),
+   escolhido entre os já usados na empresa ou montado à mão. Formatos prontos ficam em `web/src/lib/exportFormat.ts` e só
+   entram com fonte pública.
 6. **E-mail:** cada unidade recebe a sua filipeta e a tela mostra enviado, falhou ou sem e-mail. Depende de `SMTP_URL`.
 
-Para outros sistemas: `GET /api/v1/billing/cycles`, `/billing/cycles/:id` e `/billing/cycles/:id/units/:lineId/filipeta.pdf`
+Para outros sistemas: `GET /api/v1/billing/cycles`, `/billing/cycles/:id`, `/billing/cycles/:id/administradora` e
+`/billing/cycles/:id/units/:lineId/filipeta.pdf`
 (escopo `reports:read`, só ciclos fechados) e o webhook `condominium.billing_closed`.
 
 ## Leitura em campo

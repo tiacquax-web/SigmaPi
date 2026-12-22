@@ -63,6 +63,17 @@ assert.equal((await file('filipetas.pdf')).subarray(0, 5).toString(), '%PDF-');
 assert.equal((await file('planilha.xlsx')).subarray(0, 2).toString(), 'PK');
 assert.match((await file('administradora')).toString(), /02\/2026/);
 
+// Formato da administradora: nomes próprios de coluna, prévia sem salvar, reaproveitamento e API.
+const format = { exportName: 'Sistema X', exportFormat: 'txt', exportSeparator: ',', exportDecimal: '.', exportColumns: [{ key: 'unidade', width: 9, title: 'UNIDADE' }, { key: 'mes', width: 2, title: 'MES' }, { key: 'consumo', width: 9, title: 'CONSUMO' }] };
+const preview = await call('POST', `${base}/template/preview-export`, format);
+assert.deepEqual([preview.sample, preview.rows.length, preview.rows[1]], [false, 4, ['101', '02', '8.000']]);
+await call('PUT', `${base}/template`, { exportIntro: [['x'.repeat(300)]] }, 400);
+await call('PUT', `${base}/template`, format);
+assert.deepEqual((await call('GET', '/admin/billing/export-formats')).map((f) => f.name), ['Sistema X']);
+assert.match((await file('administradora')).toString('latin1'), /^UNIDADE,MES,CONSUMO\r\n101,02,8\.000\r\n/);
+await call('PUT', `${base}/template`, { ...format, exportFormat: 'xlsx' });
+assert.equal((await file('administradora')).subarray(0, 2).toString(), 'PK');
+
 headers = { 'x-admin-key': KEY };
 await call('GET', `/admin/billing/cycles/${second.id}`, undefined, 404);
 console.log('cobrança: cálculo, trava, média, documentos e isolamento ok');

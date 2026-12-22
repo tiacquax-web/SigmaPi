@@ -31,6 +31,13 @@ export class BillingApiController {
     return this.svc.publicCycle(await this.svc.detail(id));
   }
 
+  /** Arquivo de importação da administradora, no formato configurado para o condomínio. */
+  @Get(':id/administradora')
+  async exportFile(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    await this.svc.closedOnly(id);
+    sendFile(res, await this.docs.exportFile(id));
+  }
+
   @Get(':id/units/:lineId/filipeta.pdf')
   async slip(@Param('id', ParseUUIDPipe) id: string, @Param('lineId', ParseUUIDPipe) lineId: string, @Res() res: Response) {
     await this.svc.closedOnly(id);

@@ -166,8 +166,21 @@ export const EXPORT_COLUMNS = {
   valor: 'Valor total',
   vencimento: 'Vencimento',
   descricao: 'Descrição',
+  mes: 'Mês (MM)',
+  ano: 'Ano (AAAA)',
+  servico: 'Serviço (Água, Gás, Energia)',
+  data_leitura_inicial: 'Data da leitura inicial',
+  data_leitura_final: 'Data da leitura final',
+  texto: 'Texto fixo ou vazia',
 } as const;
 export type ExportColumn = keyof typeof EXPORT_COLUMNS;
+
+export interface ExportColumnDef {
+  key: ExportColumn;
+  width: number;
+  title?: string;
+  text?: string;
+}
 
 export interface BillingTemplate {
   slipTitle: string;
@@ -179,11 +192,15 @@ export interface BillingTemplate {
   message: string;
   emailSubject: string;
   emailMessage: string;
-  exportFormat: 'csv' | 'txt' | 'fixo';
+  exportName: string;
+  exportFormat: 'csv' | 'txt' | 'fixo' | 'xlsx';
   exportSeparator: ';' | ',' | '|' | 'tab';
   exportHeader: boolean;
   exportDecimal: ',' | '.' | 'centavos';
-  exportColumns: { key: ExportColumn; width: number }[];
+  exportVolumeDigits: 0 | 1 | 2 | 3;
+  exportEncoding: 'auto' | 'utf8' | 'latin1';
+  exportIntro: string[][];
+  exportColumns: ExportColumnDef[];
   exportDescription: string;
 }
 

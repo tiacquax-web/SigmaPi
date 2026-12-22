@@ -1,4 +1,4 @@
-import { BillingCycleDetail, BillingSettings, BillingTemplate } from './billing';
+import { BillingCycleDetail, BillingSettings, BillingTemplate, ExportColumn } from './billing';
 
 type Handler = (m: RegExpMatchArray, q: URLSearchParams, body: unknown) => unknown;
 interface DemoUnit {
@@ -15,6 +15,7 @@ const settings: BillingSettings = { modality: 'm3_medio', averageBase: 'conta', 
 const template: BillingTemplate = {
   slipTitle: 'Demonstrativo de consumo individual', slipsPerPage: 2, showHistory: true, showBreakdown: true, showBill: true, showResponsible: true, message: '',
   emailSubject: '{servico} · {referencia} · Unidade {unidade}', emailMessage: 'Olá, {responsavel}.\n\nSegue o demonstrativo de {servico} da unidade {unidade}, referente a {referencia}.',
+  exportName: '', exportVolumeDigits: 3, exportEncoding: 'auto', exportIntro: [],
   exportFormat: 'csv', exportSeparator: ';', exportHeader: true, exportDecimal: ',', exportDescription: '{servico} {referencia}',
   exportColumns: [{ key: 'referencia', width: 7 }, { key: 'bloco', width: 10 }, { key: 'unidade', width: 10 }, { key: 'consumo', width: 12 }, { key: 'valor', width: 12 }],
 };
@@ -70,6 +71,18 @@ export function registerBillingDemo(on: (method: string, pattern: string, h: Han
     next: { water: { from: month(0).toISOString(), to: month(-1).toISOString(), reference: ym(month(0)) } },
   }));
   on('GET', `${base}/template`, () => ({ resolved: template, inherited: template, customized: false }));
+  on('GET', '/admin/billing/export-formats', () => []);
+  on('POST', `${base}/template/preview-export`, (m, _q, body) => {
+    const t = body as BillingTemplate;
+    const c = cycle(m[1], 1);
+    const [year, month] = c.reference.split('-');
+    const br = (v: number | null, d: number) => (v === null ? '' : v.toFixed(d).replace('.', t.exportDecimal === '.' ? '.' : ','));
+    const rows = c.lines.slice(0, 5).map((l) => {
+      const data: Partial<Record<ExportColumn, string>> = { referencia: `${month}/${year}`, mes: month, ano: year, servico: 'Água', condominio: condoName(m[1]), bloco: l.unit.block, unidade: l.unit.number, responsavel: l.unit.responsibleName ?? '', medidor: l.meters[0].code, leitura_inicial: br(l.meters[0].initial, 3), leitura_final: br(l.meters[0].final, 3), consumo: br(l.consumption, 3), valor: br(l.total, 2), descricao: `Água ${month}/${year}` };
+      return t.exportColumns.map((x) => (x.key === 'texto' ? (x.text ?? '') : (data[x.key] ?? '')));
+    });
+    return { sample: false, reference: c.reference, total: c.lines.length, rows: [...t.exportIntro, ...(t.exportHeader && t.exportFormat !== 'fixo' ? [t.exportColumns.map((x) => x.title || (x.key === 'texto' ? '' : x.key))] : []), ...rows], error: null };
+  });
   on('GET', '/admin/billing/template', () => ({ resolved: template, inherited: template, customized: false }));
   const readOnly = () => {
     throw new Error('Na demonstração a cobrança é só para consulta.');

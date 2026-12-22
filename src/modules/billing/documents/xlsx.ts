@@ -1,7 +1,7 @@
 import { deflateRawSync } from 'zlib';
 
 /** Gerador de Excel (.xlsx) com várias abas, fórmulas de soma, cores e logo, sem biblioteca. */
-export type CellStyle = 'text' | 'title' | 'muted' | 'header' | 'money' | 'number' | 'total' | 'totalMoney' | 'totalNumber' | 'price';
+export type CellStyle = 'text' | 'title' | 'muted' | 'header' | 'money' | 'number' | 'total' | 'totalMoney' | 'totalNumber' | 'price' | 'plain' | 'decimal';
 export interface Cell {
   value: string | number | null;
   style?: CellStyle;
@@ -27,7 +27,7 @@ export interface XlsxImage {
   height: number;
 }
 
-const STYLES: CellStyle[] = ['text', 'title', 'muted', 'header', 'money', 'number', 'total', 'totalMoney', 'totalNumber', 'price'];
+const STYLES: CellStyle[] = ['text', 'title', 'muted', 'header', 'money', 'number', 'total', 'totalMoney', 'totalNumber', 'price', 'plain', 'decimal'];
 
 const CRC = Array.from({ length: 256 }, (_, n) => {
   let c = n;
@@ -104,7 +104,7 @@ function stylesXml(primary: string, ink: string) {
   const argb = (h: string) => `FF${h.replace('#', '').toUpperCase()}`;
   const xf = (num: number, font: number, fill: number, border: number, align = '') => `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${align ? ` applyAlignment="1"><alignment ${align}/></xf>` : '/>'}`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="&quot;R$&quot;\\ #,##0.00;[Red]\\-&quot;R$&quot;\\ #,##0.00"/><numFmt numFmtId="165" formatCode="#,##0.000"/><numFmt numFmtId="166" formatCode="&quot;R$&quot;\\ #,##0.0000"/></numFmts><fonts count="5"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="15"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF6B7280"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="${argb(ink)}"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="${argb(primary)}"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3F4F6"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFE5E7EB"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${STYLES.length}">${[
-    xf(0, 0, 0, 1, 'horizontal="left" indent="1"'), xf(0, 1, 0, 0, 'vertical="center"'), xf(0, 2, 0, 0), xf(0, 3, 2, 0, 'vertical="center" wrapText="1" indent="1" horizontal="left"'), xf(164, 0, 0, 1), xf(165, 0, 0, 1), xf(0, 4, 3, 0, 'horizontal="left" indent="1"'), xf(164, 4, 3, 0), xf(165, 4, 3, 0), xf(166, 0, 0, 1),
+    xf(0, 0, 0, 1, 'horizontal="left" indent="1"'), xf(0, 1, 0, 0, 'vertical="center"'), xf(0, 2, 0, 0), xf(0, 3, 2, 0, 'vertical="center" wrapText="1" indent="1" horizontal="left"'), xf(164, 0, 0, 1), xf(165, 0, 0, 1), xf(0, 4, 3, 0, 'horizontal="left" indent="1"'), xf(164, 4, 3, 0), xf(165, 4, 3, 0), xf(166, 0, 0, 1), xf(0, 0, 0, 0), xf(4, 0, 0, 0),
   ].join('')}</cellXfs></styleSheet>`;
 }
 
