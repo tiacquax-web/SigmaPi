@@ -25,6 +25,7 @@ export class TenantLimitsDto {
   @ApiPropertyOptional() @IsOptional() @ValidateIf((_o, v) => v !== null) @IsInt() @Min(0) maxMeters?: number | null;
   @ApiPropertyOptional() @IsOptional() @ValidateIf((_o, v) => v !== null) @IsInt() @Min(0) maxCondominiums?: number | null;
   @ApiPropertyOptional() @IsOptional() @ValidateIf((_o, v) => v !== null) @IsInt() @Min(0) maxUsers?: number | null;
+  @ApiPropertyOptional({ description: 'Fotos lidas por IA por mês. Vazio ou zero: desligado' }) @IsOptional() @ValidateIf((_o, v) => v !== null) @IsInt() @Min(0) aiPhotosPerMonth?: number | null;
 }
 
 /** O que a própria empresa pode mudar. */

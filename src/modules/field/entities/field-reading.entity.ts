@@ -1,8 +1,12 @@
+import type { AiResult } from '../ai-reader.service.js';
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 
 /** accepted: vale. review: espera conferência. rejected: descartada na conferência. */
 export type FieldStatus = 'accepted' | 'review' | 'rejected';
 export type FieldSource = 'reader' | 'resident';
+
+/** pending e running: na fila da IA. failed: a IA não respondeu; a leitura segue pelas regras comuns. */
+export type AiStatus = 'pending' | 'running' | 'done' | 'failed';
 
 /** Motivos para não conseguir ler o visor. */
 export const OCCURRENCES = ['no_access', 'broken', 'unreadable', 'not_found', 'leak', 'other'] as const;
@@ -89,4 +93,11 @@ export class FieldReading {
 
   @Column({ name: 'review_note', type: 'text', nullable: true })
   reviewNote: string | null;
+
+  /** Nulo quando a leitura não passou pela IA. */
+  @Column({ name: 'ai_status', type: 'varchar', length: 20, nullable: true })
+  aiStatus: AiStatus | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  ai: AiResult | null;
 }
