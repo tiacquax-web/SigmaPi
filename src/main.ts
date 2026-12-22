@@ -55,7 +55,14 @@ function serveWebPanel(app: NestExpressApplication, configured?: string) {
     Logger.warn(`Painel web não encontrado em ${dir} (rode "npm run build:web")`, 'Bootstrap');
     return;
   }
-  app.useStaticAssets(dir, { index: false, maxAge: '1h' });
+  app.useStaticAssets(dir, {
+    index: false,
+    maxAge: '1h',
+    // O service worker (sw.js e os arquivos que ele importa) precisa ser conferido a cada abertura.
+    setHeaders: (res, path) => {
+      if (/[\\/]sw[\w-]*\.js$/.test(path)) res.setHeader('Cache-Control', 'no-cache');
+    },
+  });
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (req.method !== 'GET' || /^\/(api|docs|socket\.io|realtime)(\/|$)/.test(req.path)) return next();
     res.setHeader('Cache-Control', 'no-cache');

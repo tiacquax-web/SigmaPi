@@ -36,6 +36,8 @@ import { MeterReplacement } from '../modules/meters/entities/meter-replacement.e
 import { Branding1766710000000 } from './migrations/1766710000000-Branding.js';
 import { Billing1766755000000 } from './migrations/1766755000000-Billing.js';
 import { BillingConfig, BillingCycle, BillingLine, BillingTariff, BillingTemplate, BillingUnitSettings } from '../modules/billing/entities/billing.entities.js';
+import { PushSubscriptions1766735000000 } from './migrations/1766735000000-PushSubscriptions.js';
+import { PushSubscription } from '../modules/mobile/push-subscription.entity.js';
 import { IngestedFile } from '../modules/providers/entities/ingested-file.entity.js';
 
 export interface DbEnv {
@@ -75,8 +77,9 @@ export const ENTITIES = [
   BillingCycle,
   BillingLine,
   MeterReplacement,
+  PushSubscription,
 ];
-export const MIGRATIONS = [InitialSchema1765280000000, BatchAndProviderAlarms1765290000000, Users1765400000000, Condominiums1765500000000, CondoCustomization1765600000000, Tenants1765700000000, ProviderPolling1765800000000, ReservoirSettings1765950000000, ContactAlertTopics1766000000000, Leads1766100000000, LeadOperation1766200000000, DevicePatterns1766300000000, ReadingsReceivedAt1766400000000, CondoMeterUtility1766500000000, EastSideGas1766600000000, Branding1766710000000, MeterReplacements1766712400000, Billing1766755000000];
+export const MIGRATIONS = [InitialSchema1765280000000, BatchAndProviderAlarms1765290000000, Users1765400000000, Condominiums1765500000000, CondoCustomization1765600000000, Tenants1765700000000, ProviderPolling1765800000000, ReservoirSettings1765950000000, ContactAlertTopics1766000000000, Leads1766100000000, LeadOperation1766200000000, DevicePatterns1766300000000, ReadingsReceivedAt1766400000000, CondoMeterUtility1766500000000, EastSideGas1766600000000, Branding1766710000000, MeterReplacements1766712400000, PushSubscriptions1766735000000, Billing1766755000000];
 
 export function buildDataSourceOptions(db: DbEnv): DataSourceOptions {
   return {
