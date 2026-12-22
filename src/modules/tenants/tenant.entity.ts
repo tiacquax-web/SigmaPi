@@ -1,3 +1,4 @@
+import type { OrgProfile } from '../branding/brand.js';
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 
 /** Marca da empresa no painel, nos e-mails e nos relatórios. */
@@ -10,6 +11,10 @@ export interface TenantBranding {
   iconUrl?: string;
   /** Cor principal (#RRGGBB). */
   primaryColor?: string;
+  /** Cor de apoio em documentos (#RRGGBB). Padrão: a principal. */
+  secondaryColor?: string;
+  /** Texto do rodapé dos documentos e e-mails (ex.: horário de atendimento). */
+  footerText?: string;
   /** Nome do remetente dos e-mails. */
   emailFromName?: string;
   /** Endereço do remetente (precisa ser aceito pelo servidor SMTP). */
@@ -46,6 +51,10 @@ export class Tenant {
 
   @Column({ type: 'jsonb', default: () => "'{}'" })
   branding: TenantBranding;
+
+  /** Dados cadastrais e contatos da empresa, usados em documentos e e-mails. */
+  @Column({ type: 'jsonb', default: () => "'{}'" })
+  profile: OrgProfile;
 
   /** Endereços próprios do painel (ex.: painel.empresa.com.br). */
   @Column({ type: 'text', array: true, default: () => "'{}'" })

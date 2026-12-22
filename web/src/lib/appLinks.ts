@@ -11,10 +11,11 @@ function setLink(rel: string, href: string) {
   if (el.getAttribute('href') !== href) el.href = href;
 }
 
-/** Aplicativo instalável, ícone da aba e ícone do iPhone com a marca da empresa. */
+/** Aplicativo instalável, ícone da aba e ícone do iPhone com a marca da empresa (ou do condomínio do síndico). */
 export function applyAppLinks(brand: Brand) {
   if (DEMO || !brand.iconVersion) return;
-  const q = `empresa=${encodeURIComponent(brand.slug)}&v=${brand.iconVersion}`;
+  const condo = brand.condominiumId ? `&condominio=${brand.condominiumId}` : '';
+  const q = `empresa=${encodeURIComponent(brand.slug)}${condo}&v=${brand.iconVersion}`;
   setLink('manifest', `/api/public/app/manifest.webmanifest?${q}`);
   setLink('icon', `/api/public/app/icons/any-192.png?${q}`);
   setLink('apple-touch-icon', `/api/public/app/icons/any-180.png?${q}`);

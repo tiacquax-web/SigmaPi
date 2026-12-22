@@ -1,31 +1,19 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsArray, IsBoolean, IsEmail, IsInt, IsOptional, IsString, Length, Matches, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
+import { ColorField, Filled, LogoField, OrgProfileDto } from '../../branding/dto/branding.dto.js';
 
-/** Campo vazio ('') apaga o valor salvo. */
-const filled = ValidateIf((_o, v) => v !== '' && v !== null && v !== undefined);
+const filled = Filled();
 
 export class TenantBrandingDto {
   @ApiPropertyOptional() @filled @IsString() @MaxLength(80) productName?: string;
 
-  @ApiPropertyOptional({ description: 'URL https ou data URL (até ~300 KB)' })
-  @filled
-  @IsString()
-  @MaxLength(400_000)
-  @Matches(/^(https:\/\/|data:image\/(png|jpeg|svg\+xml|webp);base64,)/, { message: 'Logo deve ser uma URL https ou uma imagem' })
-  logoUrl?: string;
-
-  @ApiPropertyOptional({ description: 'Ícone quadrado do aplicativo: URL https ou data URL (até ~300 KB)' })
-  @filled
-  @IsString()
-  @MaxLength(400_000)
-  @Matches(/^(https:\/\/|data:image\/(png|jpeg|svg\+xml|webp);base64,)/, { message: 'Ícone deve ser uma URL https ou uma imagem' })
-  iconUrl?: string;
-
-  @ApiPropertyOptional({ example: '#2f80ed' })
-  @filled
-  @Matches(/^#[0-9a-fA-F]{6}$/, { message: 'Cor no formato #RRGGBB' })
-  primaryColor?: string;
+  @LogoField() logoUrl?: string;
+  /** Ícone quadrado do aplicativo no celular (padrão: o logo). */
+  @LogoField() iconUrl?: string;
+  @ColorField() primaryColor?: string;
+  @ColorField() secondaryColor?: string;
+  @ApiPropertyOptional({ description: 'Rodapé dos documentos e e-mails' }) @filled @IsString() @MaxLength(300) footerText?: string;
 
   @ApiPropertyOptional() @filled @IsString() @MaxLength(80) emailFromName?: string;
   @ApiPropertyOptional() @filled @IsEmail({}, { message: 'E-mail do remetente inválido' }) emailFrom?: string;
@@ -48,6 +36,12 @@ export class UpdateOwnTenantDto {
   @ValidateNested()
   @Type(() => TenantBrandingDto)
   branding?: TenantBrandingDto;
+
+  @ApiPropertyOptional({ type: () => OrgProfileDto, description: 'Dados cadastrais e contatos' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OrgProfileDto)
+  profile?: OrgProfileDto;
 }
 
 export class CreateTenantDto {

@@ -6,6 +6,7 @@ import { DataSource, Repository } from 'typeorm';
 import webpush from 'web-push';
 import { AlertEvent, Events } from '../../common/events.js';
 import { currentTenantId, runAsSystem, runWithTenant } from '../../common/tenancy/tenant-context.js';
+import { BrandingService } from '../branding/branding.service.js';
 import { CondoContextService } from '../condominiums/condo-context.service.js';
 import { NotificationLogService } from '../notifications/log/notification-log.service.js';
 import { TenantsService } from '../tenants/tenants.service.js';
@@ -47,6 +48,7 @@ export class PushService implements BeforeApplicationShutdown {
     @InjectDataSource() private readonly db: DataSource,
     private readonly config: ConfigService,
     private readonly tenants: TenantsService,
+    private readonly brands: BrandingService,
     private readonly context: CondoContextService,
     private readonly log: NotificationLogService,
   ) {}
@@ -124,14 +126,15 @@ export class PushService implements BeforeApplicationShutdown {
   async test(userId: string, endpoint: string) {
     const [row] = await this.rows('s.user_id = $1 AND s.endpoint = $2', [userId, endpoint]);
     if (!row) throw new NotFoundException('Os avisos não estão ligados neste aparelho');
-    const brand = this.tenants.publicBranding(await this.tenants.current());
+    const tenant = await this.tenants.current();
+    const brand = await this.brands.publicFor({ tenantId: tenant.id, condominiumId: row.condominiumId });
     const error = await this.send(row, {
       title: brand.productName,
       body: 'Tudo certo: os alertas vão chegar neste aparelho mesmo com o painel fechado.',
       tag: 'test',
       url: '/',
       urgent: true,
-      ...this.icons(brand),
+      ...(await this.icons(tenant.id, row.condominiumId)),
     });
     if (error) throw new BadRequestException(`O aviso não foi aceito pelo serviço do navegador (${error}). Desligue e ligue os avisos neste aparelho.`);
     return { ok: true };
@@ -183,8 +186,10 @@ export class PushService implements BeforeApplicationShutdown {
     if (!tenant.active) return;
     const rows = await this.rows();
     if (!rows.length) return;
-    const icons = this.icons(this.tenants.publicBranding(tenant));
-    const jobs = rows.flatMap((row) => buildMessages(row, alerts, icons).map((msg) => ({ row, msg })));
+    // Equipe vê a marca da empresa; o síndico, a do condomínio dele.
+    const icons = new Map<string | null, Awaited<ReturnType<PushService['icons']>>>();
+    for (const c of new Set(rows.map((r) => r.condominiumId))) icons.set(c, await this.icons(tenant.id, c));
+    const jobs = rows.flatMap((row) => buildMessages(row, alerts, icons.get(row.condominiumId)!).map((msg) => ({ row, msg })));
     for (let i = 0; i < jobs.length; i += PARALLEL) {
       await Promise.all(
         jobs.slice(i, i + PARALLEL).map(async ({ row, msg }) => {
@@ -205,7 +210,8 @@ export class PushService implements BeforeApplicationShutdown {
     }
   }
 
-  private icons(brand: Parameters<typeof appIconUrl>[0]) {
+  private async icons(tenantId: string, condominiumId: string | null) {
+    const brand = await this.brands.publicFor({ tenantId, condominiumId });
     return { icon: appIconUrl(brand, 'any-192'), badge: appIconUrl(brand, 'badge-96') };
   }
 

@@ -2,6 +2,7 @@ import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Patch, Post, Quer
 import { UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { AdminKeyGuard, PlatformOnly } from '../../common/guards/admin-key.guard.js';
+import { BrandingService } from '../branding/branding.service.js';
 import { MinRole, UserRole } from '../auth/roles.js';
 import { CreateTenantDto, UpdateOwnTenantDto, UpdateTenantDto } from './dto/tenant.dto.js';
 import { TenantsService } from './tenants.service.js';
@@ -10,12 +11,13 @@ import { TenantsService } from './tenants.service.js';
 @ApiTags('Público')
 @Controller('public')
 export class PublicBrandingController {
-  constructor(private readonly tenants: TenantsService) {}
+  constructor(private readonly brands: BrandingService) {}
 
   @Get('branding')
   @ApiQuery({ name: 'tenant', required: false, description: 'Identificador da empresa' })
-  branding(@Headers('host') host?: string, @Headers('x-forwarded-host') fwd?: string, @Query('tenant') ref?: string) {
-    return this.tenants.brandingFor(ref, fwd || host);
+  @ApiQuery({ name: 'condominio', required: false, description: 'Condomínio da empresa com marca própria' })
+  branding(@Headers('host') host?: string, @Headers('x-forwarded-host') fwd?: string, @Query('tenant') ref?: string, @Query('condominio') condo?: string) {
+    return this.brands.publicByRef(ref, fwd || host, condo);
   }
 }
 

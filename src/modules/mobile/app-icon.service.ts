@@ -1,18 +1,23 @@
 import { Injectable, Logger } from '@nestjs/common';
 import sharp from 'sharp';
+import { DEFAULT_PRIMARY, inkOn } from '../branding/brand.js';
+import { downloadImage } from '../branding/logo-image.js';
 import type { PublicBranding } from '../tenants/tenants.service.js';
 import { GLYPHS } from './glyphs.js';
-import { fetchImage } from './remote-image.js';
 
-export type IconBrand = Pick<PublicBranding, 'slug' | 'productName' | 'logoUrl' | 'iconUrl' | 'primaryColor' | 'isPlatform' | 'iconVersion'>;
+export type IconBrand = Pick<PublicBranding, 'slug' | 'productName' | 'logoUrl' | 'iconUrl' | 'primaryColor' | 'isPlatform' | 'iconVersion' | 'condominiumId'>;
 
-export const DEFAULT_COLOR = '#257de0';
 /** any = ícone comum; maskable = com folga para o recorte do Android; badge = silhueta da barra de status. */
 export const ICON_NAMES = ['any-180', 'any-192', 'any-512', 'maskable-192', 'maskable-512', 'badge-96'] as const;
 export type IconName = (typeof ICON_NAMES)[number];
 
-export function appIconUrl(brand: Pick<IconBrand, 'slug' | 'iconVersion'>, name: IconName) {
-  return `/api/public/app/icons/${name}.png?empresa=${encodeURIComponent(brand.slug)}&v=${brand.iconVersion}`;
+/** Identifica a marca nos endereços públicos do aplicativo. */
+export function brandQuery(brand: Pick<IconBrand, 'slug' | 'condominiumId'>) {
+  return `empresa=${encodeURIComponent(brand.slug)}${brand.condominiumId ? `&condominio=${brand.condominiumId}` : ''}`;
+}
+
+export function appIconUrl(brand: Pick<IconBrand, 'slug' | 'iconVersion' | 'condominiumId'>, name: IconName) {
+  return `/api/public/app/icons/${name}.png?${brandQuery(brand)}&v=${brand.iconVersion}`;
 }
 
 /** Inicial mostrada no ícone (a mesma do painel): sem acento, e σ para a SigmaPi. */
@@ -20,12 +25,6 @@ export function iconLetter(brand: Pick<IconBrand, 'productName' | 'isPlatform'>)
   if (brand.isPlatform) return 'σ';
   const chars = brand.productName.normalize('NFD').toUpperCase();
   return [...chars].find((c) => c in GLYPHS) ?? 'σ';
-}
-
-/** Branco em cores escuras, quase preto nas claras (igual ao painel). */
-export function inkOn(hex: string) {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 165 ? '#111111' : '#ffffff';
 }
 
 function letterSvg(letter: string, size: number, background: string | null, ink: string, height: number) {
@@ -62,7 +61,7 @@ export class AppIconService {
   private readonly cache = new Map<string, { png: Promise<Buffer>; until: number }>();
 
   render(brand: IconBrand, name: IconName): Promise<Buffer> {
-    const key = `${brand.slug}|${brand.iconVersion}|${name}`;
+    const key = `${brand.slug}|${brand.condominiumId ?? ''}|${brand.iconVersion}|${name}`;
     const hit = this.cache.get(key);
     if (hit && hit.until > Date.now()) return hit.png;
     const entry: { png: Promise<Buffer>; until: number } = { until: Infinity, png: Promise.resolve(Buffer.alloc(0)) };
@@ -80,11 +79,11 @@ export class AppIconService {
     // A barra de status do Android só usa a transparência: silhueta branca.
     if (kind === 'badge') return sharp(letterSvg(letter, size, null, '#ffffff', 0.78)).png().toBuffer();
 
-    const primary = brand.primaryColor ?? DEFAULT_COLOR;
+    const primary = brand.primaryColor ?? DEFAULT_PRIMARY;
     const src = brand.iconUrl ?? brand.logoUrl;
     if (src) {
       try {
-        const image = src.startsWith('data:') ? Buffer.from(src.slice(src.indexOf(',') + 1), 'base64') : await fetchImage(src);
+        const image = src.startsWith('data:') ? Buffer.from(src.slice(src.indexOf(',') + 1), 'base64') : await downloadImage(src);
         const background = await backgroundFor(image, primary);
         // Ícone próprio ocupa tudo; a logo ganha respiro; no maskable o conteúdo fica no círculo central.
         const ratio = kind === 'maskable' ? (brand.iconUrl ? 0.8 : 0.62) : brand.iconUrl ? 1 : 0.78;

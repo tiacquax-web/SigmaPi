@@ -1,9 +1,8 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { AppIconService, IconBrand, iconLetter } from './app-icon.service.js';
-import { isPublicAddress } from './remote-image.js';
 
-const brand = (o: Partial<IconBrand> = {}): IconBrand => ({ slug: 'hidro', productName: 'Hidro', logoUrl: null, iconUrl: null, primaryColor: '#0f9d58', isPlatform: false, iconVersion: '1', ...o });
+const brand = (o: Partial<IconBrand> = {}): IconBrand => ({ slug: 'hidro', productName: 'Hidro', logoUrl: null, iconUrl: null, primaryColor: '#0f9d58', isPlatform: false, condominiumId: null, iconVersion: '1', ...o });
 const svg = (s: string) => `data:image/svg+xml;base64,${Buffer.from(s).toString('base64')}`;
 async function pixels(png: Buffer) {
   const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -37,12 +36,5 @@ describe('ícone do aplicativo', () => {
   it('inicial sem acento e σ para a plataforma', () => {
     expect(iconLetter({ productName: 'Águas do Sul', isPlatform: false })).toBe('A');
     expect(iconLetter({ productName: 'SigmaPi', isPlatform: true })).toBe('σ');
-  });
-});
-
-describe('download da logo', () => {
-  it('só aceita endereços da internet pública', () => {
-    for (const ip of ['127.0.0.1', '10.1.2.3', '169.254.169.254', '172.20.0.1', '192.168.0.1', '100.64.0.1', '::1', 'fd00::1', 'fe80::1', '::ffff:10.0.0.1', '2002:a00:1::', 'x']) expect(isPublicAddress(ip), ip).toBe(false);
-    for (const ip of ['8.8.8.8', '172.32.0.1', '2606:4700::1111']) expect(isPublicAddress(ip), ip).toBe(true);
   });
 });

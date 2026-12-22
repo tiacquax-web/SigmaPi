@@ -31,15 +31,19 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (user?.tenant) return;
     // Sessão vencida: volta para o login com a marca da última empresa usada neste aparelho.
-    const ref = new URLSearchParams(window.location.search).get('empresa') ?? localStorage.getItem(LAST_BRAND);
+    const q = new URLSearchParams(window.location.search);
+    const last = new URLSearchParams(q.has('empresa') ? q : (localStorage.getItem(LAST_BRAND) ?? ''));
     api
-      .get<Brand>('/public/branding', { tenant: ref })
+      .get<Brand>('/public/branding', { tenant: last.get('empresa'), condominio: last.get('condominio') })
       .then(setPublicBrand)
       .catch(() => setPublicBrand(null));
   }, [user?.tenant]);
 
   useEffect(() => {
-    if (user?.tenant && !user.actingAsTenant) localStorage.setItem(LAST_BRAND, user.tenant.slug);
+    if (user?.tenant && !user.actingAsTenant) {
+      const { slug, condominiumId } = user.tenant;
+      localStorage.setItem(LAST_BRAND, new URLSearchParams({ empresa: slug, ...(condominiumId ? { condominio: condominiumId } : {}) }).toString());
+    }
   }, [user]);
 
   const brand = user?.tenant ?? publicBrand ?? DEFAULT_BRAND;

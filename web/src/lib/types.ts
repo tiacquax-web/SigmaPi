@@ -31,6 +31,8 @@ export interface Brand {
   iconUrl?: string | null;
   /** Versão do ícone do aplicativo (vai na URL). */
   iconVersion?: string;
+  /** Marca de um condomínio (usuário restrito a ele). */
+  condominiumId?: string | null;
   primaryColor: string | null;
   supportEmail: string | null;
   isPlatform: boolean;

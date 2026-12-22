@@ -1,12 +1,12 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { createHash } from 'crypto';
 import { DataSource, Repository } from 'typeorm';
 import { currentTenantId, runAsSystem, runWithTenant } from '../../common/tenancy/tenant-context.js';
 import { enableTenantRole } from '../../common/tenancy/tenant-db.js';
 import { hashPassword } from '../../common/utils/password.js';
 import { User } from '../auth/entities/user.entity.js';
 import { UserRole } from '../auth/roles.js';
+import { iconVersion, mergeFields, OrgProfile } from '../branding/brand.js';
 import { CreateTenantDto, UpdateOwnTenantDto, UpdateTenantDto } from './dto/tenant.dto.js';
 import { Tenant, TenantBranding } from './tenant.entity.js';
 
@@ -22,13 +22,6 @@ function defined<T extends object>(o: T | undefined): Partial<T> {
   return Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
-/** Junta a marca salva com a nova; campo vazio ('') apaga. */
-function mergeBranding(saved: TenantBranding | undefined, patch: TenantBranding): TenantBranding {
-  const out: Record<string, unknown> = { ...saved, ...defined(patch) };
-  for (const k of Object.keys(out)) if (out[k] === '' || out[k] === null) delete out[k];
-  return out as TenantBranding;
-}
-
 /** Marca pública (sem dados internos), usada no login e nos e-mails. */
 export interface PublicBranding {
   tenantId: string;
@@ -38,10 +31,13 @@ export interface PublicBranding {
   logoUrl: string | null;
   /** Ícone quadrado do aplicativo; sem ele, usa a logo. */
   iconUrl: string | null;
-  /** Muda quando o ícone do aplicativo muda (entra na URL, para não ficar preso em cache). */
+  /** Versão do ícone do aplicativo (ver iconVersion em branding/brand.ts). */
   iconVersion: string;
+  /** Preenchido quando a marca é a de um condomínio (usuário restrito a ele). */
+  condominiumId: string | null;
   primaryColor: string | null;
   supportEmail: string | null;
+  supportPhone: string | null;
   isPlatform: boolean;
   /** Empresa cliente que escolheu mostrar "powered by SigmaPi". */
   showPoweredBy: boolean;
@@ -107,16 +103,16 @@ export class TenantsService implements OnModuleInit {
 
   publicBranding(t: Tenant): PublicBranding {
     const b: TenantBranding = t.branding ?? {};
+    const icon = { productName: b.productName || t.name, logoUrl: b.logoUrl ?? null, iconUrl: b.iconUrl ?? null, primaryColor: b.primaryColor ?? null };
     return {
+      ...icon,
+      iconVersion: iconVersion(icon),
+      condominiumId: null,
       tenantId: t.id,
       slug: t.slug,
       name: t.name,
-      productName: b.productName || t.name,
-      logoUrl: b.logoUrl ?? null,
-      iconUrl: b.iconUrl ?? null,
-      iconVersion: createHash('sha256').update(JSON.stringify([b.productName || t.name, b.logoUrl, b.iconUrl, b.primaryColor])).digest('hex').slice(0, 10),
-      primaryColor: b.primaryColor ?? null,
-      supportEmail: b.supportEmail ?? null,
+      supportEmail: b.supportEmail || t.profile?.email || null,
+      supportPhone: t.profile?.phone || t.profile?.whatsapp || null,
       isPlatform: t.isPlatform,
       showPoweredBy: !t.isPlatform && !!b.showPoweredBy,
     };
@@ -129,7 +125,7 @@ export class TenantsService implements OnModuleInit {
   // ------------------------------------------------------------ a própria empresa
   async updateOwn(dto: UpdateOwnTenantDto) {
     const t = await this.current();
-    return this.save(t.id, { name: dto.name, branding: dto.branding ? mergeBranding(t.branding, dto.branding) : undefined });
+    return this.save(t.id, { name: dto.name, branding: dto.branding ? mergeFields<TenantBranding>(t.branding, dto.branding) : undefined, profile: dto.profile ? mergeFields<OrgProfile>(t.profile, dto.profile) : undefined });
   }
 
   /** Bloqueia o cadastro quando a empresa atingiu o limite contratado. */
@@ -178,7 +174,7 @@ export class TenantsService implements OnModuleInit {
         this.repo.create({
           name: dto.name,
           slug: dto.slug,
-          branding: mergeBranding({ productName: dto.name }, dto.branding ?? {}),
+          branding: mergeFields<TenantBranding>({ productName: dto.name }, dto.branding ?? {}),
           domains: dto.domains ?? [],
           limits: dto.limits ?? {},
           notes: dto.notes ?? null,
@@ -207,7 +203,8 @@ export class TenantsService implements OnModuleInit {
       domains: dto.domains,
       notes: dto.notes,
       limits: dto.limits ? { ...t.limits, ...defined(dto.limits) } : undefined,
-      branding: dto.branding ? mergeBranding(t.branding, dto.branding) : undefined,
+      branding: dto.branding ? mergeFields<TenantBranding>(t.branding, dto.branding) : undefined,
+      profile: dto.profile ? mergeFields<OrgProfile>(t.profile, dto.profile) : undefined,
     });
   }
 
