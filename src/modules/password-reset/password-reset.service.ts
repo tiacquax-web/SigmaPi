@@ -6,6 +6,7 @@ import { DataSource, Repository } from 'typeorm';
 import { runAsSystem, runWithTenant } from '../../common/tenancy/tenant-context.js';
 import { AuthService } from '../auth/auth.service.js';
 import { User } from '../auth/entities/user.entity.js';
+import { MailSettingsService } from '../mail/mail-settings.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { button, esc, fmtDate, layout, textVersion } from '../notifications/templates.js';
 import { Tenant } from '../tenants/tenant.entity.js';
@@ -35,6 +36,7 @@ export class PasswordResetService {
     private readonly auth: AuthService,
     private readonly tenants: TenantsService,
     private readonly notifications: NotificationsService,
+    private readonly mail: MailSettingsService,
     private readonly config: ConfigService,
   ) {}
 
@@ -42,11 +44,11 @@ export class PasswordResetService {
     if (!l.take(ip ?? 'desconhecido')) throw new HttpException('Muitas tentativas seguidas. Tente de novo em alguns minutos.', HttpStatus.TOO_MANY_REQUESTS);
   }
 
-  request(email: string, host: string, ip: string | null) {
+  async request(email: string, host: string, ip: string | null) {
     this.limit(this.requests, ip);
     // Em segundo plano: o tempo de resposta também não revela se o e-mail existe.
     void this.sendFor(email.trim().toLowerCase(), host).catch((e) => this.logger.error(`Recuperação de senha falhou: ${e instanceof Error ? e.message : e}`));
-    return { ok: true, emailConfigured: this.notifications.emailConfigured };
+    return { ok: true, emailConfigured: await this.mail.anyReady() };
   }
 
   private async sendFor(email: string, host: string) {

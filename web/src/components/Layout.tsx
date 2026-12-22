@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   Lightbulb,
   LogOut,
+  Mail,
   Map as MapIcon,
   Menu,
   Moon,
@@ -161,6 +162,7 @@ export function Layout() {
         { to: '/usuarios', label: 'Usuários', icon: <Users size={17} />, role: 'admin' },
         { to: '/alteracoes', label: 'Histórico de alterações', icon: <History size={17} />, role: 'admin' },
         { to: '/empresa', label: 'Empresa e marca', icon: <Palette size={17} />, role: 'admin' },
+        { to: '/email', label: 'E-mail de envio', icon: <Mail size={17} />, role: 'admin' },
       ],
     },
     ...(user?.isPlatformAdmin && !user.actingAsTenant

@@ -363,9 +363,21 @@ Eventos novos: `condominium.digest` (resumo diário), `insight.leak_suspected` (
 estimada) `condominium.consumption_report` (linhas do período)
 e `condominium.billing_closed` (ciclo da cobrança fechado, com o valor de cada unidade).
 
-Variáveis: `SMTP_URL` (qualquer servidor SMTP, ex.: `smtps://usuario:senha@smtp.provedor.com:465`),
-`ALERT_EMAIL_FROM` e `DIGEST_CRON` (padrão `0 7 * * *`, no fuso `APP_TIMEZONE`; `off` desliga). Sem `SMTP_URL`
-os webhooks continuam funcionando e os e-mails ficam no histórico como "não enviado".
+**De onde sai o e-mail.** Cada empresa escolhe em *E-mail de envio* (`src/modules/mail`):
+
+| Opção | Como funciona |
+| --- | --- |
+| E-mail do SigmaPi (padrão) | Endereço da plataforma, com o nome da empresa; as respostas vão para o suporte dela |
+| Endereço do próprio domínio | Autorizado por registros no DNS, sem senha. Usa o serviço de envio (Resend) da plataforma |
+| Servidor próprio (SMTP) | Portas 465, 587, 2465, 2525 e 2587, com TLS. Só entra em uso depois de conectar e entrar com a senha |
+
+Todo envio passa pelo `MailerService`, que segue a escolha da empresa da operação atual. As senhas ficam cifradas
+(AES-256-GCM) com `SECRETS_KEY` ou, na falta dela, `JWT_SECRET`; se a chave mudar, precisam ser informadas de novo.
+Rotas (administrador): `GET/PUT /api/admin/mail`, `PUT/DELETE /api/admin/mail/domain`, `POST /api/admin/mail/domain/check`.
+
+Variáveis: `DIGEST_CRON` (padrão `0 7 * * *`, no fuso `APP_TIMEZONE`; `off` desliga) e, para instalar sem o Resend,
+`SMTP_URL` e `ALERT_EMAIL_FROM`. Sem nada configurado, os webhooks continuam funcionando e os e-mails ficam no
+histórico como "não enviado".
 
 | Rota | Descrição |
 | --- | --- |

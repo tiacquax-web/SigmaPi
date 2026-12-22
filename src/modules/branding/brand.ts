@@ -49,8 +49,6 @@ export interface ResolvedBrand {
   supportPhone: string | null;
   footerText: string | null;
   emailFromName: string;
-  /** Endereço do remetente: só da empresa (precisa ser aceito pelo servidor SMTP). */
-  emailFrom: string | null;
   showPoweredBy: boolean;
   company: BrandOrg;
   condominium: BrandOrg | null;
@@ -97,7 +95,6 @@ export function resolveBrand(tenant: Pick<Tenant, 'id' | 'name' | 'branding' | '
     supportPhone: tenant.profile?.phone || tenant.profile?.whatsapp || null,
     footerText: c.footerText || t.footerText || null,
     emailFromName: c.emailFromName || (own ? displayName : t.emailFromName || tenantName),
-    emailFrom: t.emailFrom || null,
     showPoweredBy: !tenant.isPlatform && !!t.showPoweredBy,
     company: org(tenant.id, tenant.name, t.logoUrl, tenant.profile ?? {}),
     condominium: condo
