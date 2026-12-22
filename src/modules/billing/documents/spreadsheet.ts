@@ -23,7 +23,7 @@ export function billingSpreadsheet(d: BillingDoc, logo: XlsxImage | null): Buffe
   const T = c.totals;
   const kv = (label: string, cell: Cell): Cell[] => [t(label), cell];
   const resumo: Sheet = {
-    name: 'Resumo', widths: [46, 26, 40, 12], logo: true,
+    name: 'Resumo', widths: [46, 34, 36, 12], logo: true,
     rows: [
       ...heading('Resumo do cálculo', 1),
       [t('Conta da concessionária', 'header'), t('', 'header')],

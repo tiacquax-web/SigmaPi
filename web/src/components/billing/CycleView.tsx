@@ -503,7 +503,7 @@ function SlipsDialog({ c, onClose, onSent }: { c: BillingCycleDetail; onClose: (
   const send = useMutation({
     mutationFn: () => api.post<{ queued: number; withoutEmail: number; alreadySent: number }>(`/admin/billing/cycles/${c.id}/send-slips`, { resend }),
     onSuccess: (r) => {
-      toast([r.queued ? `Enviando ${r.queued} filipetas` : 'Nenhuma filipeta para enviar', r.withoutEmail ? `${r.withoutEmail} unidades sem e-mail no cadastro` : ''].filter(Boolean).join('. '), r.queued ? 'good' : 'info');
+      toast([r.queued ? `Enviando ${r.queued} ${r.queued === 1 ? 'filipeta' : 'filipetas'}` : 'Nenhuma filipeta para enviar', r.withoutEmail ? `${r.withoutEmail} ${r.withoutEmail === 1 ? 'unidade' : 'unidades'} sem e-mail no cadastro` : ''].filter(Boolean).join('. '), r.queued ? 'good' : 'info');
       onSent();
       onClose();
     },

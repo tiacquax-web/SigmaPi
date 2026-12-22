@@ -116,7 +116,7 @@ function drawSlip(doc: Pdf, d: BillingDoc, l: BillingLine, p: Plan, x: number, y
       y += 11;
     }
     if (isEstimated(l)) {
-      g.text(l.meters.some((m) => m.source === 'media') ? '* Consumo pela média, por falta de leitura no período. É compensado quando a leitura voltar.' : '* Consumo informado pela administração, por falta de leitura no período.', x + 6, y + 1, { w: w - 12, size: 7, color: MUTED });
+      g.text(l.meters.some((m) => m.source === 'media') ? '* Consumo pela média, por falta de leitura no período. É compensado quando a leitura voltar.' : '* Consumo informado pela administração.', x + 6, y + 1, { w: w - 12, size: 7, color: MUTED });
       y += 11;
     }
   }
