@@ -29,6 +29,8 @@ export default () => ({
   },
   acquax: {
     reservoirCron: process.env.ACQUAX_RESERVOIR_CRON ?? '*/5 * * * *',
+    /** Medidores: 7h e 19h no fuso APP_TIMEZONE. */
+    meterCron: process.env.ACQUAX_METER_CRON ?? '0 7,19 * * *',
   },
   sync: {
     cron: process.env.PROVIDER_SYNC_CRON ?? '*/1 * * * *',

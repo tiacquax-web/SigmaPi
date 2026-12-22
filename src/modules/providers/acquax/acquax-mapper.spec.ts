@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AcquaxClient, AcquaxError } from './acquax-client.js';
-import { buildReservoirReadings, chunk, toBrasiliaIso } from './acquax-mapper.js';
+import { acquaxAlertCode, buildMeterReadings, buildReservoirReadings, chunk, toBrasiliaIso } from './acquax-mapper.js';
 
 const t = new Date('2026-12-21T17:00:00Z');
 const res = (over: Record<string, unknown> = {}) => ({ id: 'r1', name: 'Porto Mare 1', deviceId: 'd1', heightCm: 300, settings: null, ...over });
@@ -67,5 +67,33 @@ describe('AcquaX: cliente', () => {
     const c500 = new AcquaxClient('k', 'https://x', reply(500, {}) as unknown as typeof fetch);
     await expect(c500.post('/a', {})).rejects.toBeInstanceOf(AcquaxError);
     await expect(c500.post('/a', {})).rejects.toMatchObject({ retry: true });
+  });
+});
+
+describe('AcquaX: medidores', () => {
+  it('última leitura de cada hora, com multiplicador; ignora outras métricas e medidores', () => {
+    const at = (min: number) => new Date(t.getTime() + min * 60_000);
+    const out = buildMeterReadings(
+      [{ deviceId: 'd1', serialNumber: '3617387165', multiplier: 0.001 }],
+      [
+        { deviceId: 'd1', time: at(5), metric: 'volume', value: 1234000, unit: 'L' },
+        { deviceId: 'd1', time: at(50), metric: 'volume', value: 1234500, unit: 'L' },
+        { deviceId: 'd1', time: at(70), metric: 'volume', value: 1235000, unit: 'L' },
+        { deviceId: 'd1', time: at(10), metric: 'battery', value: 3, unit: 'V' },
+        { deviceId: 'x', time: at(10), metric: 'volume', value: 1, unit: 'm3' },
+      ],
+    );
+    expect(out).toEqual([
+      { serialNumber: '3617387165', reading: 1234.5, readAt: '2026-12-21T14:50:00-03:00' },
+      { serialNumber: '3617387165', reading: 1235, readAt: '2026-12-21T15:10:00-03:00' },
+    ]);
+  });
+
+  it('códigos de alarme no formato do AcquaX', () => {
+    expect(acquaxAlertCode({ code: 'reverse_flow', message: '' })).toBe('REVERSE_FLOW');
+    expect(acquaxAlertCode({ code: 'VAZAMENTO', message: '' })).toBe('LEAK');
+    expect(acquaxAlertCode({ code: null, message: 'Consumo contínuo', ruleMetric: 'pattern_score' })).toBe('ABNORMAL_CONSUMPTION');
+    expect(acquaxAlertCode({ code: null, message: 'Sem leitura', ruleCondition: 'no_data' })).toBe('NO_DATA');
+    expect(acquaxAlertCode({ code: 'falha sensor', message: '' })).toBe('FALHA_SENSOR');
   });
 });

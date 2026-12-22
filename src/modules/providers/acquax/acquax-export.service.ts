@@ -1,10 +1,13 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import { ConfigService } from '@nestjs/config';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { CronJob } from 'cron';
 import { DataSource } from 'typeorm';
 import { Metrics } from '../../../common/enums.js';
+import { AlertEvent, Events } from '../../../common/events.js';
+import { APP_TIMEZONE } from '../../../common/utils/timezone.js';
 import { runWithTenant } from '../../../common/tenancy/tenant-context.js';
 import { withClusterLock } from '../../../common/utils/cluster-lock.js';
 import { acquaxClient, AcquaxSettings } from '../adapters/acquax.adapter.js';
@@ -12,7 +15,17 @@ import { ProviderConnection } from '../entities/provider-connection.entity.js';
 import { ProviderHealth } from '../provider-adapter.interface.js';
 import { ProvidersService } from '../providers.service.js';
 import { AcquaxError, AcquaxResponse } from './acquax-client.js';
-import { buildReservoirReadings, chunk, ReadingRow, ReservoirForExport } from './acquax-mapper.js';
+import {
+  acquaxAlertCode,
+  AcquaxMeterReading,
+  buildMeterReadings,
+  buildReservoirReadings,
+  chunk,
+  MeterForExport,
+  ReadingRow,
+  ReservoirForExport,
+  toBrasiliaIso,
+} from './acquax-mapper.js';
 
 export interface AcquaxExportSummary {
   reservoirs: number;
@@ -23,6 +36,18 @@ export interface AcquaxExportSummary {
   requests: number;
   errors: string[];
 }
+
+export interface MeterExportSummary {
+  at: string;
+  meters: number;
+  sent: number;
+  created: number;
+  duplicates: number;
+  refused: number;
+  errors: string[];
+}
+
+const condoIds = (c: ProviderConnection) => ((c.settings as AcquaxSettings | null)?.meters?.condominiumIds ?? []).filter(Boolean);
 
 /** Na primeira vez, manda as últimas 24 h; depois, só o que chegou desde o último envio. */
 const FIRST_RUN_HOURS = 24;
@@ -51,6 +76,9 @@ export class AcquaxExportService implements OnApplicationBootstrap {
     const cron = this.config.get<string>('acquax.reservoirCron') ?? '*/5 * * * *';
     const job = CronJob.from({ cronTime: cron, onTick: () => void this.runAll(), start: true });
     this.scheduler.addCronJob('acquax-reservoirs', job);
+    const meterCron = this.config.get<string>('acquax.meterCron') ?? '0 7,19 * * *';
+    const meters = CronJob.from({ cronTime: meterCron, timeZone: APP_TIMEZONE, onTick: () => void this.runMetersAll(), start: true });
+    this.scheduler.addCronJob('acquax-meters', meters);
   }
 
   async runAll(): Promise<void> {
@@ -62,6 +90,133 @@ export class AcquaxExportService implements OnApplicationBootstrap {
 
   async runById(id: string): Promise<AcquaxExportSummary> {
     return this.run(await this.providers.loadWithSecrets(id), true);
+  }
+
+  async runMetersAll(): Promise<void> {
+    await withClusterLock(this.db, 'sigmapi:acquax-meters', async () => {
+      const conns = (await this.providers.listEnabledWithSecrets()).filter((c) => c.providerCode === 'acquax' && condoIds(c).length);
+      await Promise.allSettled(conns.map((c) => runWithTenant(c.tenantId, () => this.exportMeters(c))));
+    });
+  }
+
+  async runMetersById(id: string): Promise<MeterExportSummary> {
+    const conn = await this.providers.loadWithSecrets(id);
+    return runWithTenant(conn.tenantId, () => this.exportMeters(conn));
+  }
+
+  /**
+   * Medidores dos condomínios ligados: a leitura acumulada de cada hora desde o último envio.
+   * Roda às 7h e 19h (hora de Brasília).
+   */
+  private async exportMeters(conn: ProviderConnection): Promise<MeterExportSummary> {
+    const s: MeterExportSummary = { at: new Date().toISOString(), meters: 0, sent: 0, created: 0, duplicates: 0, refused: 0, errors: [] };
+    const condos = condoIds(conn);
+    if (!condos.length) return s;
+    const key = `meters:${conn.id}`;
+    if (this.running.has(key)) return s;
+    this.running.add(key);
+    try {
+      const meters = await this.metersOf(condos);
+      s.meters = meters.length;
+      const settings = (conn.settings ?? {}) as AcquaxSettings;
+      let cursor = settings.metersCursor ? new Date(settings.metersCursor) : new Date(Date.now() - FIRST_RUN_HOURS * 3600_000);
+      const client = acquaxClient(this.providers.buildContext(conn));
+      for (let round = 0; meters.length && round < 20; round++) {
+        const raw: Record<string, any>[] = await this.db.query(
+          `SELECT device_id, time, metric, value, unit, received_at
+             FROM readings
+            WHERE device_id IN (SELECT id FROM devices) AND device_id = ANY($1::uuid[])
+              AND metric = $2 AND received_at > $3
+            ORDER BY received_at ASC
+            LIMIT ${MAX_ROWS_PER_RUN}`,
+          [meters.map((m) => m.deviceId), Metrics.VOLUME, cursor],
+        );
+        if (!raw.length) break;
+        const rows: ReadingRow[] = raw.map((r) => ({ deviceId: r.device_id, time: new Date(r.time), metric: r.metric, value: Number(r.value), unit: r.unit }));
+        for (const part of chunk(buildMeterReadings(meters, rows))) {
+          const { body } = await client.post('/telemetry/meters', { readings: part });
+          this.addMeterResult(s, part, body);
+        }
+        // Só anda depois de o AcquaX aceitar: em falha, o mesmo período vai de novo.
+        cursor = new Date(raw[raw.length - 1].received_at);
+        await this.providers.patchSettings(conn.id, { metersCursor: cursor.toISOString() });
+        if (raw.length < MAX_ROWS_PER_RUN) break;
+      }
+      await this.providers.patchSettings(conn.id, { metersLast: s });
+      this.logger.log(`AcquaX medidores (${conn.name}): ${s.sent} leituras de ${s.meters} medidores, ${s.created} gravadas, ${s.refused} recusadas`);
+      return s;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Falha ao enviar medidores ao AcquaX (${conn.name}): ${message}`);
+      await this.providers.patchSettings(conn.id, { metersLast: { ...s, error: message.slice(0, 500) } });
+      throw err;
+    } finally {
+      this.running.delete(key);
+    }
+  }
+
+  /**
+   * Alerta de um medidor de condomínio ligado vai na hora, junto com a última leitura conhecida
+   * até o momento do alerta (a API do AcquaX só recebe alarme dentro de uma leitura). O AcquaX
+   * avisa e manda o e-mail.
+   */
+  @OnEvent(Events.ALERT_OPENED, { async: true })
+  async onAlertOpened(e: { alert: AlertEvent; rule?: { metric?: string; condition?: string } | null }): Promise<void> {
+    const alert = e.alert;
+    if (!alert.deviceId) return;
+    try {
+      const conns = (await this.providers.findAll()).filter((c) => c.enabled && c.providerCode === 'acquax' && condoIds(c).length);
+      for (const c of conns) {
+        const meter = (await this.metersOf(condoIds(c), alert.deviceId))[0];
+        if (!meter) continue;
+        const [last] = await this.db.query(
+          `SELECT value FROM readings
+            WHERE device_id IN (SELECT id FROM devices) AND device_id = $1 AND metric = $2 AND time <= $3
+            ORDER BY time DESC LIMIT 1`,
+          [meter.deviceId, Metrics.VOLUME, alert.triggeredAt],
+        );
+        if (!last) continue;
+        const item: AcquaxMeterReading = {
+          serialNumber: meter.serialNumber,
+          reading: Math.round(Number(last.value) * (meter.multiplier || 1) * 1000) / 1000,
+          readAt: toBrasiliaIso(new Date(alert.triggeredAt)),
+          alerts: [acquaxAlertCode({ code: alert.code, message: alert.message, ruleMetric: e.rule?.metric, ruleCondition: e.rule?.condition })],
+        };
+        const conn = await this.providers.loadWithSecrets(c.id);
+        const { body } = await acquaxClient(this.providers.buildContext(conn)).post('/telemetry/meters', { readings: [item] });
+        await this.providers.patchSettings(c.id, {
+          alertsLast: { at: new Date().toISOString(), serialNumber: item.serialNumber, alerts: item.alerts, created: body.created ?? 0, errors: (body.errors ?? []).map((x) => x.message ?? x.error ?? '').filter(Boolean) },
+        });
+      }
+    } catch (err) {
+      this.logger.error(`Falha ao enviar alerta ao AcquaX: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** Medidores de água e gás (energia não vai) dos condomínios, com o número de série do dispositivo. */
+  private async metersOf(condos: string[], deviceId?: string): Promise<MeterForExport[]> {
+    const rows: Record<string, any>[] = await this.db.query(
+      `SELECT m.device_id, d.external_id, m.multiplier
+         FROM meters m
+         JOIN units u ON u.id = m.unit_id
+         JOIN devices d ON d.id = m.device_id
+        WHERE m.active AND m.utility IN ('water', 'gas') AND u.condominium_id = ANY($1::uuid[])
+          ${deviceId ? 'AND m.device_id = $2' : ''}`,
+      deviceId ? [condos, deviceId] : [condos],
+    );
+    return rows.map((r) => ({ deviceId: r.device_id, serialNumber: String(r.external_id), multiplier: Number(r.multiplier ?? 1) || 1 }));
+  }
+
+  private addMeterResult(s: MeterExportSummary, part: AcquaxMeterReading[], body: AcquaxResponse) {
+    s.sent += part.length;
+    s.created += body.created ?? 0;
+    s.duplicates += body.duplicates ?? 0;
+    for (const e of body.errors ?? []) {
+      s.refused++;
+      const who = typeof e.index === 'number' ? part[e.index]?.serialNumber : undefined;
+      const msg = `${who ? `${who}: ` : ''}${e.message ?? e.error ?? JSON.stringify(e)}`;
+      if (s.errors.length < 10 && !s.errors.includes(msg)) s.errors.push(msg);
+    }
   }
 
   private run(conn: ProviderConnection, manual = false): Promise<AcquaxExportSummary> {
