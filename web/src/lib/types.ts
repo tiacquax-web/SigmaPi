@@ -58,6 +58,8 @@ export interface TenantLimits {
   maxMeters?: number | null;
   maxCondominiums?: number | null;
   maxUsers?: number | null;
+  /** Fotos lidas por IA por mês. Vazio ou zero: não liberado. */
+  aiPhotosPerMonth?: number | null;
 }
 
 export interface TenantUsage {
@@ -949,6 +951,18 @@ export interface FieldMeter {
 export interface FieldSettings {
   requirePhoto: boolean;
   saveLocation: boolean;
+  aiReading: boolean;
+}
+
+/** GET /admin/field/settings inclui a cota de fotos por IA. */
+export interface FieldSettingsInfo extends FieldSettings {
+  ai: { limit: number; used: number };
+}
+
+export interface FieldAiReading {
+  value: number | null;
+  confidence: 'high' | 'medium' | 'low';
+  reason: string | null;
 }
 
 export interface FieldPackage {
@@ -999,6 +1013,8 @@ export interface FieldReading {
   reviewedBy: string | null;
   reviewedAt: string | null;
   reviewNote: string | null;
+  aiStatus: 'pending' | 'running' | 'done' | 'failed' | null;
+  ai: FieldAiReading | null;
   meterCode: string;
   utility: Utility;
   unit: string;

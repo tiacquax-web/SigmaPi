@@ -68,6 +68,7 @@ const FIELD: Record<string, string> = {
   status: 'Situação',
   review_note: 'Observação da conferência',
   'field_settings.requirePhoto': 'Exigir foto na leitura em campo',
+  'field_settings.aiReading': 'Conferir foto com IA',
   'field_settings.saveLocation': 'Guardar o local da leitura em campo',
   capacity_liters: 'Capacidade (L)',
   height_cm: 'Altura (cm)',
@@ -122,6 +123,7 @@ const FIELD: Record<string, string> = {
   'limits.maxMeters': 'Limite de medidores',
   'limits.maxCondominiums': 'Limite de condomínios',
   'limits.maxUsers': 'Limite de usuários',
+  'limits.aiPhotosPerMonth': 'Fotos lidas por IA por mês',
   'notify.emails': 'E-mails avisados',
 };
 

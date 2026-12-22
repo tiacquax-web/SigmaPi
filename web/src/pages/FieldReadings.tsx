@@ -8,7 +8,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { dateTime, fieldIssueLabel, fieldOccurrenceLabel, num, unitText, utilityLabel } from '../lib/format';
 import { parseReadingValue } from '../lib/manualReadings';
-import type { FieldReading, FieldSettings, FieldStatus } from '../lib/types';
+import type { FieldReading, FieldSettings, FieldSettingsInfo, FieldStatus } from '../lib/types';
 import { useCondos } from './Condominiums';
 
 const PAGE = 30;
@@ -184,6 +184,19 @@ function ReadingCard({ f, canReview }: { f: FieldReading; canReview: boolean }) 
               </dd>
             </>
           )}
+          {f.aiStatus && (
+            <>
+              <dt className="text-ink-2">Lido pela IA</dt>
+              <dd className="tabular">
+                <AiResult f={f} unit={unit} />
+                {pending && canReview && f.ai && f.ai.value !== null && f.ai.value !== value && (
+                  <button className="ml-2 text-accent hover:underline" onClick={() => setTyped(String(f.ai!.value).replace('.', ','))}>
+                    usar este valor
+                  </button>
+                )}
+              </dd>
+            </>
+          )}
           <dt className="text-ink-2">Lida por</dt>
           <dd>
             {f.readerName ?? 'Sem nome'}, {dateTime(f.readAt)}
@@ -247,12 +260,24 @@ function ReadingCard({ f, canReview }: { f: FieldReading; canReview: boolean }) 
   );
 }
 
+function AiResult({ f, unit }: { f: FieldReading; unit: string }) {
+  if (f.aiStatus === 'failed') return <span className="text-ink-2">Não respondeu para esta foto</span>;
+  if (!f.ai) return <span className="text-ink-2">Lendo a foto…</span>;
+  return (
+    <>
+      {f.ai.value === null ? 'Ilegível' : `${num(f.ai.value, 3)} ${unit}`}
+      {f.ai.confidence === 'low' && f.ai.value !== null && <span className="text-ink-2"> (sem certeza)</span>}
+      {f.ai.reason && <span className="block text-xs text-ink-2">{f.ai.reason}</span>}
+    </>
+  );
+}
+
 function SettingsModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const { data, error } = useQuery({ queryKey: ['field-settings'], queryFn: () => api.get<FieldSettings>('/admin/field/settings') });
+  const { data, error } = useQuery({ queryKey: ['field-settings'], queryFn: () => api.get<FieldSettingsInfo>('/admin/field/settings') });
   const save = useMutation({
-    mutationFn: (patch: Partial<FieldSettings>) => api.patch<FieldSettings>('/admin/field/settings', patch),
+    mutationFn: (patch: Partial<FieldSettings>) => api.patch<FieldSettingsInfo>('/admin/field/settings', patch),
     onSuccess: (s) => qc.setQueryData(['field-settings'], s),
     onError: (e) => toast((e as Error).message, 'error'),
   });
@@ -270,6 +295,14 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
       {error && <ErrorBox error={error} />}
       {row('requirePhoto', 'Exigir foto', 'Desligado, a foto fica opcional, menos nas leituras travadas.')}
       {row('saveLocation', 'Guardar a localização', 'Registra onde o celular estava em cada leitura. O leiturista precisa autorizar no aparelho.')}
+      {!!data?.ai.limit && (
+        <>
+          {row('aiReading', 'Conferir a foto com IA', 'A IA lê a foto sem saber o valor digitado. Se não bater ou a foto estiver ruim, a leitura vai para conferência. Só a foto é enviada ao serviço de IA (Claude, da Anthropic), sem nome nem unidade.')}
+          <p className="pb-2 text-xs text-ink-2">
+            Este mês: {num(data.ai.used, 0)} de {num(data.ai.limit, 0)} fotos. Ao chegar no limite, as leituras seguem sem a IA.
+          </p>
+        </>
+      )}
       <p className="mt-2 text-xs text-ink-3">Vale para todos os condomínios da empresa. O celular recebe a mudança na próxima atualização com internet.</p>
     </Modal>
   );

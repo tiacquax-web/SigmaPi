@@ -2,6 +2,7 @@
 // confere a trava, a fila de conferência, o consumo e a leitura atrasada de antes de uma troca.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
 
 const API = process.env.API ?? 'http://localhost:3000/api';
 const KEY = process.env.ADMIN_API_KEY;
@@ -83,5 +84,61 @@ const log = (await call(admin, 'GET', '/admin/audit?limit=200')).items;
 const fixed = log.find((x) => x.entity === 'field_reading' && x.changes.some((c) => c.field === 'value' && c.from === 1130 && c.to === 113));
 assert.deepEqual([fixed?.entityName, fixed?.actorName, fixed?.condominiumId], ['C-101', 'Teste', a.condo.id]);
 assert.ok(!log.some((x) => x.actorName === 'Leo'), 'cadastro interno em nome do leiturista');
+
+// Leitura da foto por IA, com um serviço falso no lugar do Claude. A API precisa estar com
+// ANTHROPIC_API_KEY (qualquer valor) e ANTHROPIC_BASE_URL=http://localhost:3999.
+if (process.env.FIELD_AI_SMOKE) {
+  const answers = [];
+  const seen = [];
+  const fake = createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => (body += d));
+    req.on('end', () => {
+      const ask = JSON.parse(body);
+      seen.push(ask);
+      const a = answers.shift();
+      res.setHeader('content-type', 'application/json');
+      if (a.status) return res.writeHead(a.status).end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'teste' } }));
+      res.end(JSON.stringify({ id: 'msg_1', type: 'message', role: 'assistant', model: ask.model, content: a.stop ? [] : [{ type: 'text', text: JSON.stringify({ reason: null, ...a }) }], stop_reason: a.stop ?? 'end_turn', stop_sequence: null, usage: { input_tokens: 2000, output_tokens: 100 } }));
+    });
+  }).listen(3999);
+  const platform = { 'x-admin-key': KEY };
+  const tenant = (await call(platform, 'GET', '/platform/tenants')).find((t) => t.slug === slug);
+  await call(admin, 'PATCH', '/admin/field/settings', { aiReading: true });
+  const c = await makeCondo('Cond IA', 'IA-101');
+  const shoot = (value, daysAgo) => call(admin, 'POST', '/admin/field/readings', reading(c.meter, value, daysAgo));
+  const find = async (id) => (await call(admin, 'GET', `/admin/field/readings?meterId=${c.meter.id}`)).items.find((f) => f.id === id);
+  const settled = async (id) => {
+    for (let i = 0; i < 80; i++) {
+      const f = await find(id);
+      if (f.aiStatus === 'done' || f.aiStatus === 'failed') return f;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    assert.fail('a IA não processou a leitura');
+  };
+  assert.equal((await shoot(100, 20)).aiStatus, null); // sem cota liberada, nada vai para a IA
+  await call(platform, 'PATCH', `/platform/tenants/${tenant.id}`, { limits: { aiPhotosPerMonth: 4 } });
+
+  // Uma por vez: a resposta falsa segue a ordem dos pedidos.
+  const cases = [
+    [101, { digits: '00101,734', confidence: 'high' }, 'accepted', [], 'done'],
+    [101.5, { digits: '00130,2', confidence: 'high' }, 'review', ['ai_mismatch'], 'done'],
+    [101.8, { digits: null, confidence: 'low', reason: 'reflexo' }, 'review', ['ai_unreadable'], 'done'],
+    [102, { stop: 'refusal' }, 'accepted', [], 'failed'],
+  ];
+  let day = 15;
+  for (const [value, answer, status, issues, ai] of cases) {
+    answers.push(answer);
+    const sent = await shoot(value, day--);
+    assert.deepEqual([sent.status, sent.aiStatus], ['accepted', 'pending']);
+    const f = await settled(sent.id);
+    assert.deepEqual([f.status, f.issues, f.aiStatus, f.applied], [status, issues, ai, status === 'accepted']);
+  }
+  assert.equal((await shoot(102.1, day)).aiStatus, null); // cota do mês acabou
+  assert.equal(seen.length, 4);
+  assert.ok(!JSON.stringify(seen[1].messages).includes('101.5'), 'a IA não pode saber o valor digitado');
+  assert.deepEqual((await call(admin, 'GET', '/admin/field/settings')).ai, { limit: 4, used: 4 });
+  fake.close();
+}
 
 console.log('leitura em campo: ok');

@@ -376,6 +376,11 @@ Para medidores sem telemetria (e para conferir o visor dos que têm).
   aceitas entram no consumo.
 - **Medidor com telemetria:** a leitura do visor fica só como conferência, sem misturar com o totalizador da integração.
 - Fotos ficam no banco (`field_photos`), com cerca de 150 KB cada.
+- **IA (opcional):** com `ANTHROPIC_API_KEY` no servidor, a plataforma libera uma cota de fotos por mês em
+  *Plataforma › Empresas* e a empresa liga em *Leituras em campo › Ajustes*. O Claude lê a foto sem saber o valor
+  digitado; se não bater ou a foto estiver ruim, a leitura vai para conferência. Se a IA falhar, valem só as regras
+  acima. Vão para a Anthropic apenas a foto, o tipo do medidor e a unidade de medida. `FIELD_AI_MODEL` troca o
+  modelo (padrão `claude-opus-5-6`, que exige retenção de dados de 30 dias na conta da Anthropic).
 
 ## Alertas
 

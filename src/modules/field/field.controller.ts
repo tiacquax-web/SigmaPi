@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
 import { CondoScoped, MinRole, UserRole } from '../auth/roles.js';
+import { AiQueueService } from './ai-queue.service.js';
 import { CreateFieldReadingDto, FieldQueryDto, FieldSettingsDto, ReviewFieldReadingDto } from './dto/field.dto.js';
 import { FieldActor, FieldService } from './field.service.js';
 
@@ -15,7 +16,10 @@ type FieldRequest = { user: FieldActor & { role: UserRole } };
 @CondoScoped()
 @Controller('admin/field')
 export class FieldController {
-  constructor(private readonly svc: FieldService) {}
+  constructor(
+    private readonly svc: FieldService,
+    private readonly ai: AiQueueService,
+  ) {}
 
   private reader(req: FieldRequest) {
     if (req.user.role === UserRole.VIEWER) throw new ForbiddenException('Seu perfil não registra leituras');
@@ -37,8 +41,10 @@ export class FieldController {
 
   @MinRole(UserRole.READER)
   @Post('readings')
-  create(@Body() dto: CreateFieldReadingDto, @Req() req: FieldRequest) {
-    return this.svc.create(dto, this.reader(req));
+  async create(@Body() dto: CreateFieldReadingDto, @Req() req: FieldRequest) {
+    const saved = await this.svc.create(dto, this.reader(req));
+    if (saved.aiStatus === 'pending') this.ai.kick();
+    return saved;
   }
 
   @Get('readings')
@@ -62,14 +68,14 @@ export class FieldController {
   }
 
   @Get('settings')
-  settings() {
-    return this.svc.settings();
+  async settings() {
+    return { ...(await this.svc.settings()), ai: await this.svc.aiQuota() };
   }
 
   @MinRole(UserRole.ADMIN)
   @Patch('settings')
-  updateSettings(@Body() dto: FieldSettingsDto, @Req() req: FieldRequest) {
+  async updateSettings(@Body() dto: FieldSettingsDto, @Req() req: FieldRequest) {
     if (req.user.condominiumId) throw new ForbiddenException('Ajuste da empresa toda');
-    return this.svc.updateSettings(dto);
+    return { ...(await this.svc.updateSettings(dto)), ai: await this.svc.aiQuota() };
   }
 }

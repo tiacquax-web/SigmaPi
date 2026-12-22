@@ -136,7 +136,7 @@ export class AuditLog1766755100000 implements MigrationInterface {
       ['meters', 'meter'],
       ['meter_replacements', 'meter_replacement', ['meter_id', 'created_by']],
       // A leitura já tem autor; só interessa a conferência (corrigir, aceitar, descartar).
-      ['field_readings', 'field_reading', ['unit_id', 'condominium_id', 'applied_device_id', 'reviewed_by', 'reviewed_at'], 'UPDATE'],
+      ['field_readings', 'field_reading', ['unit_id', 'condominium_id', 'applied_device_id', 'reviewed_by', 'reviewed_at', 'issues', 'ai_status', 'ai_attempts', 'ai_at', 'ai'], 'UPDATE'],
       ['reservoirs', 'reservoir', ['provider_data']],
       // Dispositivos nascem das integrações; só interessa o que alguém mudou ou excluiu.
       ['devices', 'device', ['status', 'last_seen_at', 'metadata'], 'UPDATE OR DELETE'],

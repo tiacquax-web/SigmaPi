@@ -63,6 +63,8 @@ jobs:
           ADMIN_EMAIL: ci@sigmapi.local
           ADMIN_PASSWORD: senha-do-ci-123
           SMTP_URL: smtp://localhost:2525
+          ANTHROPIC_API_KEY: teste
+          ANTHROPIC_BASE_URL: http://localhost:3999
         run: |
           node dist/main.js &
           for i in $(seq 1 30); do curl -sf http://localhost:3000/api/health && break; sleep 2; done
@@ -86,4 +88,5 @@ jobs:
           node scripts/smoke-access.mjs
           # Troca de medidor no meio do ciclo: consumo, leituras e reaproveitamento do rádio.
           node scripts/smoke-troca.mjs
-          node scripts/smoke-campo.mjs
+          # Leitura em campo: trava, conferência, troca de medidor e IA (com serviço falso).
+          FIELD_AI_SMOKE=1 node scripts/smoke-campo.mjs
