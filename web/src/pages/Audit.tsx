@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Download, History } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Card, Empty, ErrorBox, PageHeader, Spinner, Tag, useToast } from '../components/ui';
-import { api, downloadCsv } from '../lib/api';
+import { api, downloadFile } from '../lib/api';
 import { AUDIT_ENTITY, auditChangeText, auditField, auditTitle } from '../lib/audit';
 import { dateTime } from '../lib/format';
 import type { AuditChange, AuditItem } from '../lib/types';
@@ -58,7 +58,7 @@ export function AuditPage() {
         title="Histórico de alterações"
         subtitle="Quem criou, alterou, excluiu ou enviou o quê, com o valor de antes e o de depois. Ninguém consegue editar ou apagar este registro pelo painel."
         actions={
-          <button className="btn" onClick={() => downloadCsv('/admin/audit', filters(), 'alteracoes.csv').catch((e) => toast((e as Error).message, 'error'))}>
+          <button className="btn" onClick={() => downloadFile('/admin/audit', filters(), 'csv', 'alteracoes').catch((e) => toast((e as Error).message, 'error'))}>
             <Download size={15} /> Baixar planilha
           </button>
         }

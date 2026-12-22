@@ -2,12 +2,20 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import nodemailer, { Transporter } from 'nodemailer';
 
+export interface MailAttachment {
+  filename: string;
+  content: string | Buffer;
+  contentType?: string;
+  /** Imagem dentro do corpo: <img src="cid:...">. */
+  cid?: string;
+}
+
 export interface MailMessage {
   to: string;
   subject: string;
   html: string;
   text: string;
-  attachments?: { filename: string; content: string; contentType?: string }[];
+  attachments?: MailAttachment[];
 }
 
 /**

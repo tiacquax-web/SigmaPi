@@ -9,6 +9,8 @@ import { BrandingService } from '../branding/branding.service.js';
 import { CondominiumsService } from '../condominiums/condominiums.service.js';
 import { Condominium } from '../condominiums/entities/condominium.entity.js';
 import { Unit, unitLabel } from '../condominiums/entities/unit.entity.js';
+import { consumptionDocument } from '../condominiums/consumption-document.js';
+import { DocumentsService } from '../branding/documents/documents.service.js';
 import { consumptionCsvRows } from '../condominiums/period-consumption.js';
 import { Meter } from '../meters/entities/meter.entity.js';
 import { toCsv } from '../reports/csv.js';
@@ -68,6 +70,7 @@ const unitView = (u: Unit & { meters: Meter[] }) => ({
 @Controller('v1')
 export class PublicCondominiumsController {
   constructor(
+    private readonly documents: DocumentsService,
     private readonly condos: CondominiumsService,
     private readonly reservoirs: ReservoirsService,
     private readonly branding: BrandingService,
@@ -106,7 +109,7 @@ export class PublicCondominiumsController {
   }
 
   /**
-   * Leitura inicial, final e consumo de cada unidade no período (JSON ou CSV). Trocas de medidor
+   * Leitura inicial, final e consumo de cada unidade no período (JSON, CSV, ou Excel e PDF com a marca). Trocas de medidor
    * no período vêm em `trocas` e já estão somadas no consumo.
    */
   @Get('condominiums/:id/consumption')
@@ -114,6 +117,7 @@ export class PublicCondominiumsController {
   async consumption(@Param('id', ParseUUIDPipe) id: string, @Query() q: PublicReportPeriodDto, @Res() res: Response) {
     const { from, to } = resolvePublicPeriod(q);
     const report = await this.condos.condoConsumption(id, undefined, from, to);
+    if (q.format === 'xlsx' || q.format === 'pdf') return this.documents.send(res, q.format, `consumo-${report.condominium.name}`, consumptionDocument(report), id);
     if (q.format !== 'csv') return res.json(report);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="consumo-${report.condominium.name.replace(/[^\w-]+/g, '-')}.csv"`);
