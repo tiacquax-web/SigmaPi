@@ -60,8 +60,11 @@ for (const p of hidden) {
   }
   await ok(`/api/admin/connections/${id}`, { headers: inside });
 }
-for (const path of ['/api/admin/providers', '/api/admin/connections', '/api/admin/tenant', '/api/auth/me']) check(`cliente ${path}`, await ok(path, { headers: client }));
+for (const path of ['/api/admin/providers', '/api/admin/connections', '/api/admin/tenant', '/api/auth/me', '/api/admin/audit?limit=200', '/api/admin/audit?format=csv', '/api/admin/audit/actors']) check(`cliente ${path}`, await ok(path, { headers: client }));
 assert.equal(JSON.parse(await ok('/api/admin/connections', { headers: client })).length, 0);
+// O registro de alterações também não: nem a criação da integração, nem o que foi feito nela.
+const connectionsIn = async (headers) => JSON.parse(await ok('/api/admin/audit?entity=connection', { headers })).items.length;
+assert.deepEqual([await connectionsIn(client), (await connectionsIn(inside)) > 0], [0, true]);
 
 // Quem é da plataforma aparece como "Suporte" dentro da empresa cliente.
 assert.equal(JSON.parse(await ok('/api/auth/me', { headers: inside })).name, 'Suporte');

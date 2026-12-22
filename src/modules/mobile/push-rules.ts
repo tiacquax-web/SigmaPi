@@ -15,8 +15,8 @@ export interface PushAlert {
 export interface PushTarget {
   minSeverity: PushSeverity;
   topics: PushTopic;
-  /** Usuário restrito a um condomínio (síndico). */
-  condominiumId: string | null;
+  /** Condomínios de quem tem acesso restrito (síndico, administradora). null = todos. */
+  condominiumIds: string[] | null;
 }
 
 export interface PushMessage {
@@ -37,7 +37,7 @@ const RANK: Record<string, number> = { info: 1, warning: 2, critical: 3 };
 const LABEL: Record<string, string> = { critical: 'Crítico', warning: 'Atenção', info: 'Informativo' };
 
 export function wantsPush(t: PushTarget, a: PushAlert): boolean {
-  if (t.condominiumId && t.condominiumId !== a.condominiumId) return false;
+  if (t.condominiumIds && (!a.condominiumId || !t.condominiumIds.includes(a.condominiumId))) return false;
   if ((RANK[a.severity] ?? 1) < (RANK[t.minSeverity] ?? 1)) return false;
   if (t.topics === 'reservoirs') return a.fromReservoir;
   if (t.topics === 'meters') return !a.fromReservoir;
@@ -74,14 +74,15 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimE
 export function buildMessages(t: PushTarget, alerts: PushAlert[], icons: { icon: string; badge: string }): PushMessage[] {
   const mine = alerts.filter((a) => wantsPush(t, a));
   if (!mine.length) return [];
-  // O síndico não tem a tela Alertas: abre direto o condomínio dele.
-  const url = t.condominiumId ? '/' : '/alertas';
+  // Quem é restrito não tem a tela Alertas: abre o condomínio do alerta (a inicial, se só tem um).
+  const url = t.condominiumIds ? '/' : '/alertas';
+  const several = (t.condominiumIds?.length ?? 0) > 1;
   if (mine.length <= MAX_SEPARATE) {
     return mine.map((a) => ({
       title: cut([LABEL[a.severity] ?? a.severity, a.condominiumName].filter(Boolean).join(' · '), 80),
       body: cut(a.place && !a.message.includes(a.place) ? `${a.place}: ${friendly(a.message)}` : friendly(a.message), 300),
       tag: `alert-${a.id}`,
-      url,
+      url: several ? `/condominios/${a.condominiumId}` : url,
       urgent: a.severity === 'critical',
       ...icons,
     }));

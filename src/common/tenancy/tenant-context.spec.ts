@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_TENANT, runAsSystem, runRequest, runWithTenant, setRequestTenant, tenantSetting } from './tenant-context.js';
+import { actorSetting, currentActor, NO_TENANT, runAsSystem, runRequest, runWithTenant, setRequestActor, setRequestTenant, tenantSetting } from './tenant-context.js';
 
 describe('contexto de empresa', () => {
   it('rotina sem contexto roda como sistema', () => {
@@ -31,6 +31,17 @@ describe('contexto de empresa', () => {
       ),
     );
     expect(seen).toEqual(['a', 'b']);
+  });
+
+  it('autoria vale na requisição e não passa para rotinas, a menos que seja pedida', () => {
+    runRequest(() => {
+      expect(actorSetting()).toBe('');
+      setRequestActor({ id: null, name: "Zoé d'Ávila" });
+      expect(JSON.parse(Buffer.from(actorSetting(), 'hex').toString())).toMatchObject({ name: "Zoé d'Ávila" });
+      expect(actorSetting()).toMatch(/^[0-9a-f]+$/);
+      runWithTenant('x', () => expect(actorSetting()).toBe(''));
+      runAsSystem(() => expect(actorSetting()).not.toBe(''), currentActor());
+    });
   });
 
   it('fixar empresa sem contexto de requisição falha (nunca cai no modo sistema)', () => {

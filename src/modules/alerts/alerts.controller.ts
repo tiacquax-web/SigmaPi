@@ -5,6 +5,9 @@ import { CondoScoped, MinRole, UserRole } from '../auth/roles.js';
 import { Actor, CondominiumsService } from '../condominiums/condominiums.service.js';
 import { AlertsService } from './alerts.service.js';
 import { AcknowledgeAlertDto, AlertQueryDto, CreateAlertRuleDto, UpdateAlertRuleDto } from './dto/alert.dto.js';
+import { Audit } from '../audit/audit.decorator.js';
+
+const alertText = (_req: unknown, a: unknown) => (a as { message?: string } | null)?.message;
 
 @ApiTags('Gestão: Alertas')
 @ApiSecurity('admin-key')
@@ -51,6 +54,7 @@ export class AlertsController {
     return this.alerts.list(q);
   }
 
+  @Audit('Reconheceu um alerta', { entity: 'alert', detail: alertText })
   @Post('alerts/:id/acknowledge')
   @MinRole(UserRole.OPERATOR)
   ack(
@@ -61,6 +65,7 @@ export class AlertsController {
     return this.alerts.acknowledge(id, { by: dto.by ?? req.user?.name });
   }
 
+  @Audit('Resolveu um alerta', { entity: 'alert', detail: alertText })
   @Post('alerts/:id/resolve')
   @MinRole(UserRole.OPERATOR)
   resolve(@Param('id', ParseUUIDPipe) id: string) {

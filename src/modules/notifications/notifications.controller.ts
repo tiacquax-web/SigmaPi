@@ -6,6 +6,7 @@ import { Actor, CondominiumsService } from '../condominiums/condominiums.service
 import { LogQueryDto, SendReportDto, TestEmailDto } from './dto/notifications.dto.js';
 import { NotificationLogService } from './log/notification-log.service.js';
 import { NotificationsService } from './notifications.service.js';
+import { Audit } from '../audit/audit.decorator.js';
 
 type Req = { user?: Actor };
 
@@ -52,12 +53,14 @@ export class NotificationsController {
     return this.svc.buildDigest(id);
   }
 
+  @Audit('Enviou o resumo do dia', { entity: 'condominium', condominium: true })
   @Post('condominiums/:id/digest/send')
   sendDigest(@Param('id', ParseUUIDPipe) id: string) {
     return this.svc.sendDigest(id);
   }
 
   /** Envia o relatório de consumo por unidade (com CSV) aos responsáveis e ao seu sistema. */
+  @Audit('Enviou o relatório de consumo', { entity: 'condominium', condominium: true })
   @Post('condominiums/:id/consumption/send')
   sendReport(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SendReportDto) {
     return this.svc.sendConsumptionReport(id, dto.from, dto.to);

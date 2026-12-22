@@ -33,6 +33,7 @@ export class MailSettings1766768300000 implements MigrationInterface {
     await q.query(`CREATE POLICY tenant_isolation ON tenant_mail_settings USING ${POLICY} WITH CHECK ${POLICY}`);
     const role = await q.query(`SELECT 1 FROM pg_roles WHERE rolname = 'sigmapi_tenant'`);
     if (role.length) await q.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_mail_settings TO sigmapi_tenant`);
+    await q.query(`SELECT audit_attach('tenant_mail_settings', 'mail_settings', ARRAY['last_error', 'last_error_at', 'domain_id', 'domain_status', 'domain_records'])`);
     // O remetente deixou de ser um campo solto da marca: agora só vale endereço comprovado.
     await q.query(`UPDATE tenants SET branding = branding - 'emailFrom' WHERE branding ? 'emailFrom'`);
   }

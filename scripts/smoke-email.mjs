@@ -158,6 +158,16 @@ const waitMail = async (match) => {
 await client({})('POST', '/public/orcamentos', { name: 'Teste', email: 'z@exemplo.com', profile: 'condominio' });
 assert.equal((await waitMail((x) => x.to.includes('equipe@exemplo.com'))).from, 'avisos@plataforma.test');
 
+// Recuperação de senha: sai pelo e-mail que a empresa do usuário escolheu.
+await client({})('POST', '/auth/forgot', { email: a.email });
+assert.equal((await waitMail((x) => x.to.includes(a.email))).from, 'outro@propria.test');
+await client({})('POST', '/auth/forgot', { email: b.email });
+assert.equal((await waitMail((x) => x.to.includes(b.email))).from, `avisos@b${run}.test`);
+// A troca fica no registro de alterações, sem a senha.
+const log = JSON.stringify(await a('GET', '/admin/audit?entity=mail_settings'));
+assert.match(log, /smtp_password/);
+assert.ok(!log.includes('v1.') && !log.includes('senha-propria'));
+
 // Voltar para o e-mail do SigmaPi.
 await a('PUT', '/admin/mail', { mode: 'platform' });
 assert.equal((await testMail(a)).from, 'avisos@plataforma.test');

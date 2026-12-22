@@ -1,6 +1,7 @@
 import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
+import type { AccessActor } from '../auth/access.js';
 import { CondoScoped } from '../auth/roles.js';
 import { AnalysisService } from './analysis.service.js';
 import { AnalysisQueryDto } from './dto/analysis.dto.js';
@@ -19,7 +20,7 @@ export class InsightsController {
   /** Análises do período: comparativos, tendência, perfil por hora, ranking, balanço, previsão e reservatórios. */
   @CondoScoped()
   @Get('analysis')
-  analysis(@Query() q: AnalysisQueryDto, @Req() req: { user?: { condominiumId?: string | null } }) {
+  analysis(@Query() q: AnalysisQueryDto, @Req() req: { user?: AccessActor }) {
     return this.analyses.analysis({ from: q.from, to: q.to, condominiumId: q.condominiumId, utility: q.utility }, req.user);
   }
 

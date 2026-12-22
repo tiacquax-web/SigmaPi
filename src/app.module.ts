@@ -6,6 +6,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import configuration from './config/configuration.js';
 import { buildDataSourceOptions, DbEnv } from './database/typeorm.config.js';
 import { AlertsModule } from './modules/alerts/alerts.module.js';
+import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ApiKeysModule } from './modules/api-keys/api-keys.module.js';
 import { BrandingModule } from './modules/branding/branding.module.js';
@@ -27,6 +28,7 @@ import { RealtimeModule } from './modules/realtime/realtime.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { TenantsModule } from './modules/tenants/tenants.module.js';
 import { ReservoirsModule } from './modules/reservoirs/reservoirs.module.js';
+import { PasswordResetModule } from './modules/password-reset/password-reset.module.js';
 import { PatternsModule } from './modules/patterns/patterns.module.js';
 
 @Module({
@@ -42,6 +44,7 @@ import { PatternsModule } from './modules/patterns/patterns.module.js';
     BrandingModule,
     MailModule,
     AuthModule,
+    AuditModule,
     HealthModule,
     ProvidersModule,
     DevicesModule,
@@ -58,6 +61,7 @@ import { PatternsModule } from './modules/patterns/patterns.module.js';
     RealtimeModule,
     CondominiumsModule,
     NotificationsModule,
+    PasswordResetModule,
     LeadsModule,
     FieldModule,
     MobileModule,

@@ -16,6 +16,8 @@ export default () => ({
     bootstrapEmail: process.env.ADMIN_EMAIL,
     bootstrapPassword: process.env.ADMIN_PASSWORD,
   },
+  /** Endereço público do painel, usado nos links dos e-mails. */
+  panelUrl: process.env.PANEL_URL || process.env.SIGMAPI_PANEL_URL || (process.env.SIGMAPI_DOMAIN ? `https://${process.env.SIGMAPI_DOMAIN.split(',')[0].trim()}` : ''),
   /** Pasta com o build do painel web (servido na raiz). */
   webDist: process.env.WEB_DIST,
   db: {

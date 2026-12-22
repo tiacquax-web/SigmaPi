@@ -1,6 +1,7 @@
-import { Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Patch, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
+import { AccessActor, assertCondoAccess } from '../auth/access.js';
 import { CondoScoped } from '../auth/roles.js';
 import { BrandingService } from './branding.service.js';
 import { UpdateCondoBrandingDto } from './dto/branding.dto.js';
@@ -15,8 +16,8 @@ export class BrandingController {
 
   @CondoScoped()
   @Get()
-  get(@Param('id', ParseUUIDPipe) id: string, @Req() req: { user?: { condominiumId?: string | null } }) {
-    if (req.user?.condominiumId && req.user.condominiumId !== id) throw new ForbiddenException('Acesso restrito ao seu condomínio');
+  get(@Param('id', ParseUUIDPipe) id: string, @Req() req: { user?: AccessActor }) {
+    assertCondoAccess(req.user, id);
     return this.branding.condoSettings(id);
   }
 
