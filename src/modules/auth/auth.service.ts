@@ -11,7 +11,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'crypto';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
 import { AuditActor, currentActor, runAsSystem, runWithTenant } from '../../common/tenancy/tenant-context.js';
 import { hashPassword, verifyPassword } from '../../common/utils/password.js';
 import { signToken, TokenPayload, verifyToken } from '../../common/utils/token.js';
@@ -33,8 +33,10 @@ export interface SessionUser {
   condominiumId: string | null;
   /** Condomínios liberados; null = todos. */
   condominiumIds: string[] | null;
-  /** Unidades liberadas (morador); null = não se aplica. */
+  /** Unidades em que mora hoje (alcance de morador); null = não se aplica. */
   unitIds: string[] | null;
+  /** Mora ou morou em alguma unidade: tem a área do morador, mesmo sendo síndico ou da equipe. */
+  resident: boolean;
   /** Empresa do usuário. */
   tenantId: string;
 }
@@ -112,8 +114,23 @@ export class AuthService implements OnApplicationBootstrap {
   }
 
   private async sessionOf(user: Pick<User, 'id' | 'name' | 'email' | 'role' | 'tenantId' | 'accessScope'>): Promise<SessionUser> {
-    const links = user.accessScope === AccessScope.COMPANY ? [] : await runAsSystem(() => this.access.find({ where: { userId: user.id }, order: { id: 'ASC' } }));
+    const stays: { unit_id: string; condominium_id: string; current: boolean }[] = await runAsSystem(() =>
+      this.db.query(
+        `SELECT r.unit_id, u.condominium_id, (r.ends_at IS NULL OR r.ends_at > now()) AS current
+           FROM unit_residents r JOIN units u ON u.id = r.unit_id
+          WHERE r.user_id = $1 AND r.tenant_id = $2 AND r.accepted_at IS NOT NULL ORDER BY current DESC, r.starts_at DESC`,
+        [user.id, user.tenantId],
+      ),
+    );
     const restricted = user.accessScope !== AccessScope.COMPANY;
+    const unitOnly = user.accessScope === AccessScope.UNIT;
+    const home = stays.filter((s) => s.current);
+    // Quem já se mudou continua vendo a marca do último condomínio, e nenhuma unidade atual.
+    const links = unitOnly
+      ? (home.length ? home : stays.slice(0, 1)).map((s) => ({ condominiumId: s.condominium_id }))
+      : restricted
+        ? await runAsSystem(() => this.access.find({ where: { userId: user.id }, order: { id: 'ASC' } }))
+        : [];
     const condominiumIds = restricted ? [...new Set(links.map((l) => l.condominiumId))] : null;
     return {
       id: user.id,
@@ -124,7 +141,8 @@ export class AuthService implements OnApplicationBootstrap {
       condominiumIds,
       // Sempre preenchido para quem é restrito: código que só olha este campo nunca libera tudo.
       condominiumId: restricted ? (condominiumIds?.[0] ?? NO_CONDO) : null,
-      unitIds: user.accessScope === AccessScope.UNIT ? links.map((l) => l.unitId).filter((x): x is string => !!x) : null,
+      unitIds: unitOnly ? [...new Set(home.map((s) => s.unit_id))] : null,
+      resident: stays.length > 0,
       tenantId: user.tenantId,
     };
   }
@@ -158,9 +176,20 @@ export class AuthService implements OnApplicationBootstrap {
     return entry;
   }
 
+  /** Descarta a sessão em cache: mudança de acesso vale na próxima requisição. */
+  forget(userId: string) {
+    this.cache.delete(userId);
+  }
+
+  /** Conta de morador: só enxerga a área do morador e não conta no limite de usuários da empresa. */
+  async createResident(m: EntityManager, d: { name: string; email: string; password: string }) {
+    return m.save(m.create(User, { name: d.name, email: d.email, role: UserRole.VIEWER, active: true, accessScope: AccessScope.UNIT, passwordHash: await hashPassword(d.password) }));
+  }
+
   // ---- Gestão de usuários ----
+  /** Quem é só morador fica na aba Moradores do condomínio. */
   async listUsers() {
-    const list = await this.users.find({ order: { name: 'ASC' } });
+    const list = await this.users.find({ where: { accessScope: Not(AccessScope.UNIT) }, order: { name: 'ASC' } });
     const links = await this.access.find();
     return list.map((u) => ({ ...u, condominiumIds: u.accessScope === AccessScope.COMPANY ? null : [...new Set(links.filter((l) => l.userId === u.id).map((l) => l.condominiumId))] }));
   }
@@ -213,9 +242,12 @@ export class AuthService implements OnApplicationBootstrap {
     const email = dto.email.trim().toLowerCase();
     const condos = this.wantedCondos(dto) ?? null;
     this.assertRoleFits(dto.role ?? UserRole.VIEWER, condos);
-    await this.assertEmailFree(email);
+    // Morador que virou síndico (ou entrou na equipe): a mesma conta ganha o acesso ao painel.
+    const resident = await this.users.findOne({ where: { email, accessScope: AccessScope.UNIT } });
+    if (!resident) await this.assertEmailFree(email);
     await this.assertCondos(condos);
     if (checkLimit) await this.tenants.assertLimit('maxUsers');
+    if (resident) return { ...(await this.updateUser(resident.id, { ...dto, role: dto.role ?? UserRole.VIEWER, condominiumIds: condos, condominiumId: undefined })), condominiumIds: condos } as User & { condominiumIds: string[] | null };
     const saved = await this.users.save(
       this.users.create({
         name: dto.name,
@@ -268,7 +300,12 @@ export class AuthService implements OnApplicationBootstrap {
 
   async removeUser(id: string, actorId?: string) {
     if (actorId === id) throw new BadRequestException('Você não pode excluir o seu próprio usuário');
-    await this.users.delete(id);
+    const [home] = await this.db.query(`SELECT 1 FROM unit_residents WHERE user_id = $1 AND accepted_at IS NOT NULL LIMIT 1`, [id]);
+    if (home) {
+      // Também é morador: perde o painel e continua com a área do morador.
+      await this.access.delete({ userId: id });
+      await this.users.update(id, { accessScope: AccessScope.UNIT, role: UserRole.VIEWER });
+    } else await this.users.delete(id);
     this.cache.delete(id);
   }
 

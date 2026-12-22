@@ -8,8 +8,8 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useBrand } from '../lib/branding';
 
-/** Moldura das telas de senha, com a marca da empresa. */
-function Frame({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
+/** Moldura das telas de senha e do convite, com a marca da empresa. */
+export function Frame({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
   const brand = useBrand();
   return (
     <div className="flex min-h-full items-center justify-center p-6">

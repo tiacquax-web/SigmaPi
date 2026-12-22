@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
 import { runWithTenant } from '../../common/tenancy/tenant-context.js';
-import { CondoScoped, MinRole, UserRole } from '../auth/roles.js';
+import { MinRole, UnitScoped, UserRole } from '../auth/roles.js';
 import { PushEndpointDto, SubscribePushDto } from './push.dto.js';
 import { PushService } from './push.service.js';
 
@@ -14,7 +14,7 @@ type AuthedRequest = { user: { id: string | null; homeTenantId: string } };
 @ApiBearerAuth()
 @UseGuards(AdminKeyGuard)
 @MinRole(UserRole.VIEWER)
-@CondoScoped()
+@UnitScoped()
 @Controller('push')
 export class PushController {
   constructor(private readonly push: PushService) {}

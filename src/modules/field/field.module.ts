@@ -14,5 +14,6 @@ import { FieldService } from './field.service.js';
   imports: [TypeOrmModule.forFeature([FieldReading, Meter]), CondominiumsModule],
   controllers: [FieldController, SelfReadingController, PublicSelfReadingController],
   providers: [FieldService, AiReaderService, AiQueueService, SelfReadingService],
+  exports: [SelfReadingService],
 })
 export class FieldModule {}

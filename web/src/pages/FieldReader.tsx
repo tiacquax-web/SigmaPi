@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { AlertTriangle, ArrowLeft, Camera, Check, ChevronRight, CircleAlert, CloudOff, CloudUpload, Download, Flame, KeyRound, Lock, LogOut, Moon, RefreshCw, Sun, Trash2, Zap, Droplets } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Camera, Check, ChevronRight, CircleAlert, CloudOff, CloudUpload, Download, Flame, House, KeyRound, Lock, LogOut, Moon, RefreshCw, Sun, Trash2, Zap, Droplets } from 'lucide-react';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router';
 import { Logo } from '../components/Layout';
@@ -102,6 +102,11 @@ function TopBar({ owner, online }: { owner: string; online: boolean }) {
         </button>
         {user?.role === 'reader' ? (
           <>
+            {user?.resident && (
+              <Link to="/morador" className="btn btn-ghost p-2.5" aria-label="Minha unidade">
+                <House size={18} />
+              </Link>
+            )}
             <Link to="/conta" className="btn btn-ghost p-2.5" aria-label="Trocar senha">
               <KeyRound size={18} />
             </Link>

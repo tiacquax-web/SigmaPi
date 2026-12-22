@@ -38,14 +38,14 @@ export class BillingDocumentsService {
     @InjectDataSource() private readonly db: DataSource,
   ) {}
 
-  private async load(cycleId: string, actor?: Actor): Promise<BillingDoc> {
+  private async load(cycleId: string, actor?: Actor, historySince?: Date): Promise<BillingDoc> {
     const cycle = await this.billing.cycle(cycleId, actor);
     const [brand, condo, lines, template, history] = await Promise.all([
       this.branding.forCondominium(cycle.condominiumId),
       this.condos.get(cycle.condominiumId),
       this.billing.sortedLines(cycleId),
       this.billing.template(cycle.condominiumId),
-      this.billing.unitHistory(cycle),
+      this.billing.unitHistory(cycle, historySince),
     ]);
     return { brand, condominium: { name: condo.name, externalCode: condo.externalCode }, cycle, lines, template: template.resolved, history };
   }
@@ -60,8 +60,8 @@ export class BillingDocumentsService {
     return { name: `filipetas-${baseName(d)}.pdf`, contentType: PDF, content: await slipsPdf(d, await this.branding.logoImage(d.brand)) };
   }
 
-  async slip(cycleId: string, lineId: string, actor?: Actor): Promise<FileOut> {
-    const d = await this.load(cycleId, actor);
+  async slip(cycleId: string, lineId: string, actor?: Actor, historySince?: Date): Promise<FileOut> {
+    const d = await this.load(cycleId, actor, historySince);
     const line = d.lines.find((l) => l.id === lineId && !l.unit.common);
     if (!line) throw new NotFoundException('Unidade não encontrada neste fechamento');
     return this.slipOf(d, line, await this.branding.logoImage(d.brand));

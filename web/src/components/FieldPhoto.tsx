@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 import { fetchImage } from '../lib/api';
 
 /** Foto da leitura (rota protegida). Toque para ampliar. */
-export function FieldPhoto({ id, alt }: { id: string; alt: string }) {
-  const { data, error } = useQuery({ queryKey: ['field-photo', id], queryFn: () => fetchImage(`/admin/field/readings/${id}/photo`), staleTime: Infinity });
+export function FieldPhoto({ id, alt, path = `/admin/field/readings/${id}/photo` }: { id: string; alt: string; path?: string }) {
+  const { data, error } = useQuery({ queryKey: ['field-photo', path], queryFn: () => fetchImage(path), staleTime: Infinity });
   const [url, setUrl] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {

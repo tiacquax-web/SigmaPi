@@ -11,6 +11,8 @@ export interface SessionUser {
   email?: string;
   role: Role;
   accessScope?: 'company' | 'condominiums' | 'unit';
+  /** Tem unidade na área do morador (só morador ou, também, da equipe). */
+  resident?: boolean;
   /** Preenchido para quem tem acesso restrito (o primeiro condomínio). */
   condominiumId?: string | null;
   /** Condomínios liberados (síndico: um; administradora: vários); null = todos. */

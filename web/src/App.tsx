@@ -20,6 +20,8 @@ import { ApiPage } from './pages/ApiPage';
 import { FieldReaderApp } from './pages/FieldReader';
 import { FieldReadingsPage } from './pages/FieldReadings';
 import { SelfReadingPage } from './pages/SelfReading';
+import { InvitePage } from './pages/Invite';
+import { ResidentApp } from './pages/resident/ResidentApp';
 import { DashboardPage } from './pages/Dashboard';
 import { DeviceDetailPage } from './pages/DeviceDetail';
 import { DevicesPage } from './pages/Devices';
@@ -67,7 +69,10 @@ function Shell() {
   if (loading) return <Spinner label="Carregando…" />;
   // O link do e-mail vale mesmo com outra pessoa conectada neste navegador.
   if (pathname === '/redefinir-senha') return <ResetPasswordPage />;
+  if (pathname === '/convite') return <InvitePage />;
   if (!user) return pathname === '/esqueci-senha' ? <ForgotPasswordPage /> : <LoginPage />;
+  // Morador só tem a área dele; quem também é da equipe entra por "Minha unidade".
+  if (user.accessScope === 'unit' || (user.resident && /^\/morador(\/|$)/.test(pathname))) return <ResidentApp />;
   if (user.role === 'reader') {
     // Leiturista: só a tela de leitura no celular.
     return (

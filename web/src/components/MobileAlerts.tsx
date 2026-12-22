@@ -75,7 +75,7 @@ export function MobileAlertsCard() {
   return (
     <div ref={ref} id="avisos" className="scroll-mt-4">
       <Card title="Avisos no celular">
-        <p className="mb-4 text-sm text-ink-2">Receba os alertas neste aparelho mesmo com o {brand.productName} fechado.</p>
+        <p className="mb-4 text-sm text-ink-2">{user?.accessScope === 'unit' ? 'Receba neste aparelho os avisos de vazamento, consumo alto e meta da sua unidade.' : `Receba os alertas neste aparelho mesmo com o ${brand.productName} fechado.`}</p>
 
         {support === 'install-first' && <IosSteps />}
         {support === 'unsupported' && (
@@ -91,7 +91,8 @@ export function MobileAlertsCard() {
             </div>
             {device && (
               <>
-                <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+                {/* Quem só mora na unidade recebe os avisos dela: não há o que escolher. */}
+                <div className={user?.accessScope === 'unit' ? 'hidden' : 'grid grid-cols-1 gap-x-4 sm:grid-cols-2'}>
                   <Field label="Quais alertas">
                     <select className="input" value={device.minSeverity} disabled={prefs.isPending} onChange={(e) => prefs.mutate({ minSeverity: e.target.value as PushSeverity })}>
                       {SEVERITIES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -147,7 +148,7 @@ export function MobileAlertsCard() {
 const DISMISSED_KEY = 'sigmapi.mobileInvite';
 
 /** Convite discreto no celular para quem ainda não ligou os avisos. Some de vez ao fechar. */
-export function MobileInvite() {
+export function MobileInvite({ account = '/conta' }: { account?: string }) {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const [hidden, setHidden] = useState(() => localStorage.getItem(DISMISSED_KEY) === '1');
@@ -158,12 +159,12 @@ export function MobileInvite() {
     queryFn: () => currentPush(user?.id ?? ''),
     enabled: phone && !hidden && support === 'ok' && !!user?.id,
   });
-  if (hidden || !phone || support === 'unsupported' || pathname === '/conta') return null;
+  if (hidden || !phone || support === 'unsupported' || pathname === account) return null;
   if (support === 'ok' && (!isSuccess || device)) return null;
   return (
     <div className="card mb-4 flex items-center gap-3 px-4 py-3 text-sm">
       <Smartphone size={18} className="shrink-0 text-accent" />
-      <Link to="/conta#avisos" className="min-w-0 flex-1">
+      <Link to={`${account}#avisos`} className="min-w-0 flex-1">
         <span className="font-medium">Receba os alertas no celular</span>
         <span className="block text-xs text-ink-3">Mesmo com o painel fechado. Toque para ligar.</span>
       </Link>
