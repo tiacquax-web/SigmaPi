@@ -112,6 +112,12 @@ lar = (await login('senha-da-lar-1')).body.token;
 assert.deepEqual(await names(), [], 'sem condomínio não vê nada');
 await ok('PATCH', `/admin/users/${mgr.id}`, { token: admin, body: { condominiumIds: [a.id, b.id] } });
 
+// Marca do painel: quem tem vários condomínios vê a da empresa; quem só tem um, a dele.
+const brandName = async () => (await ok('GET', '/auth/me', { token: lar })).tenant.productName;
+await ok('PATCH', `/admin/condominiums/${a.id}/branding`, { token: admin, body: { branding: { primaryColor: '#123456' } } });
+assert.equal(await brandName(), 'Hidro Gestão');
+assert.equal(await status('GET', `/admin/condominiums/${b.id}/branding`, { token: lar }), 200);
+
 // ---- recuperação de senha
 const before = mails.length;
 const unknown = await ok('POST', '/auth/forgot', { body: { email: `ninguem-${id}@example.com` } });

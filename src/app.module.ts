@@ -9,6 +9,7 @@ import { AlertsModule } from './modules/alerts/alerts.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ApiKeysModule } from './modules/api-keys/api-keys.module.js';
+import { BrandingModule } from './modules/branding/branding.module.js';
 import { CondominiumsModule } from './modules/condominiums/condominiums.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { DevicesModule } from './modules/devices/devices.module.js';
@@ -37,6 +38,7 @@ import { PatternsModule } from './modules/patterns/patterns.module.js';
     EventEmitterModule.forRoot({ wildcard: false, maxListeners: 50 }),
     ScheduleModule.forRoot(),
     TenantsModule,
+    BrandingModule,
     AuthModule,
     AuditModule,
     HealthModule,

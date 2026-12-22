@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AdminKeyGuard } from '../../common/guards/admin-key.guard.js';
-import { TenantsService } from '../tenants/tenants.service.js';
+import { BrandingService } from '../branding/branding.service.js';
 import { AuthService, SessionUser } from './auth.service.js';
 import { ChangePasswordDto, CreateUserDto, LoginDto, SetupDto, UpdateUserDto } from './dto/auth.dto.js';
 import { MinRole, UnitScoped, UserRole } from './roles.js';
@@ -13,7 +13,7 @@ type AuthedRequest = { user: SessionUser & { id: string | null; homeTenantId: st
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
-    private readonly tenants: TenantsService,
+    private readonly branding: BrandingService,
   ) {}
 
   /** Diz ao painel se precisa mostrar a tela de primeiro acesso. */
@@ -37,10 +37,9 @@ export class AuthController {
   @UnitScoped()
   @Get('me')
   async me(@Req() req: AuthedRequest) {
-    const tenant = await this.tenants.get(req.user.tenantId);
     return {
       ...req.user,
-      tenant: this.tenants.publicBranding(tenant),
+      tenant: await this.branding.publicFor(req.user),
       /** Equipe da plataforma dentro de uma empresa cliente. */
       actingAsTenant: req.user.tenantId !== req.user.homeTenantId,
     };
