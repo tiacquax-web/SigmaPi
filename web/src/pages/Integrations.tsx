@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, CircleAlert, CircleCheck, Copy, Download, FileText, Pencil, Plug, Plus, RefreshCw, Trash2, Upload, Zap } from 'lucide-react';
 import { useState } from 'react';
+import { GenericConnector } from '../components/connector/GenericConnector';
+import { ImportRows } from '../components/connector/ImportRows';
 import { Empty, Field, Modal, PageHeader, Spinner, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
+import { GENERIC_CODE, sourceOf } from '../lib/connector';
 import { parseReadingsCsv } from '../lib/csv';
 import { ago, dateTime } from '../lib/format';
 import { useConnections, useDevices } from '../lib/queries';
@@ -89,7 +92,7 @@ export function IntegrationsPage() {
       ) : !conns?.length ? (
         <div className="card">
           <Empty icon={<Plug size={28} />} title="Nenhuma integração ainda">
-            Comece pela GroupLink: crie a conexão com o token da conta e configure o webhook no painel deles.
+            Clique em Nova conexão e escolha o fornecedor. Se a marca não estiver na lista, use "Outra marca ou sistema".
           </Empty>
         </div>
       ) : (
@@ -162,7 +165,7 @@ export function IntegrationsPage() {
                     {c.failureCount ? ` (aguardando após ${c.failureCount} falha${c.failureCount > 1 ? 's' : ''})` : ''}
                   </div>
                 )}
-                {providers?.find((p) => p.code === c.providerCode)?.webhook !== false && (
+                {providers?.find((p) => p.code === c.providerCode)?.webhook !== false && (c.providerCode !== GENERIC_CODE || sourceOf(c.settings) === 'webhook') && (
                 <div className="mt-4">
                   <div className="label">URL do webhook (configure no painel do provedor)</div>
                   <div className="flex gap-2">
@@ -181,12 +184,16 @@ export function IntegrationsPage() {
                 </div>
                 )}
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <button className="btn" disabled={test.isPending} onClick={() => test.mutate(c.id)}>
-                    <Zap size={14} /> Testar conexão
-                  </button>
-                  <button className="btn" disabled={sync.isPending} onClick={() => sync.mutate(c.id)}>
-                    <RefreshCw size={14} className={sync.isPending && sync.variables === c.id ? 'animate-spin' : ''} /> Sincronizar agora
-                  </button>
+                  {(c.providerCode !== GENERIC_CODE || sourceOf(c.settings) === 'api') && (
+                    <>
+                      <button className="btn" disabled={test.isPending} onClick={() => test.mutate(c.id)}>
+                        <Zap size={14} /> Testar conexão
+                      </button>
+                      <button className="btn" disabled={sync.isPending} onClick={() => sync.mutate(c.id)}>
+                        <RefreshCw size={14} className={sync.isPending && sync.variables === c.id ? 'animate-spin' : ''} /> Sincronizar agora
+                      </button>
+                    </>
+                  )}
                   {c.providerCode === 'tim' && (
                     <button className="btn" disabled={health.isPending} onClick={() => health.mutate(c.id)}>
                       <Activity size={14} /> Verificar saúde
@@ -211,9 +218,19 @@ export function IntegrationsPage() {
           })}
         </div>
       )}
-      {editing && <ConnectionForm conn={editing} providers={providers ?? []} onClose={() => setEditing(null)} />}
+      {editing &&
+        (editing.providerCode === GENERIC_CODE ? (
+          <GenericConnector conn={editing} onClose={() => setEditing(null)} />
+        ) : (
+          <ConnectionForm conn={editing} providers={providers ?? []} onGeneric={() => setEditing({ providerCode: GENERIC_CODE })} onClose={() => setEditing(null)} />
+        ))}
       {files && <BatchFiles conn={files} onClose={() => setFiles(null)} />}
-      {importing && <ImportReadings conn={importing} onClose={() => setImporting(null)} />}
+      {importing &&
+        (importing.providerCode === GENERIC_CODE ? (
+          <ImportRows conn={importing} onClose={() => setImporting(null)} />
+        ) : (
+          <ImportReadings conn={importing} onClose={() => setImporting(null)} />
+        ))}
     </>
   );
 }
@@ -353,7 +370,7 @@ const DRIVER_FIELDS: Record<Driver, { settings: [string, string][]; secrets: [st
   local: { settings: [['path', 'Pasta no servidor'], ['prefix', 'Prefixo']], secrets: [] },
 };
 
-function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection>; providers: ProviderInfo[]; onClose: () => void }) {
+function ConnectionForm({ conn, providers, onGeneric, onClose }: { conn: Partial<Connection>; providers: ProviderInfo[]; onGeneric: () => void; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const settings0 = (conn.settings ?? {}) as Record<string, any>;
@@ -536,7 +553,7 @@ function ConnectionForm({ conn, providers, onClose }: { conn: Partial<Connection
       <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
         {!conn.id && (
           <Field label="Provedor">
-            <select className="input" value={providerCode} onChange={(e) => setProvider(e.target.value)}>
+            <select className="input" value={providerCode} onChange={(e) => (e.target.value === GENERIC_CODE ? onGeneric() : setProvider(e.target.value))}>
               {providers.map((p) => (
                 <option key={p.code} value={p.code}>
                   {p.name}

@@ -32,11 +32,15 @@ export interface WebhookRequest {
   headers: Record<string, string | string[] | undefined>;
   body: unknown;
   rawBody?: Buffer;
+  query?: Record<string, unknown>;
 }
 
 export interface WebhookParseResult {
   devices: NormalizedDevice[];
   readings: NormalizedReading[];
+  alarms?: NormalizedAlarm[];
+  /** Por que parte da mensagem não virou leitura. */
+  warnings?: string[];
 }
 
 export interface ProviderCapabilities {
@@ -158,6 +162,12 @@ export interface ProviderAdapter {
   readonly capabilities: ProviderCapabilities;
   /** Configurações padrão, mescladas com `connection.settings`. */
   readonly defaultSettings: object;
+
+  /** Confere e limpa as configurações antes de salvar. Lança erro com a causa, mostrada no painel. */
+  prepareSettings?(settings: Record<string, unknown>): Promise<Record<string, unknown>>;
+
+  /** false = esta conexão só recebe dados (webhook, MQTT, arquivos), não há o que consultar. */
+  shouldPull?(ctx: ProviderContext): boolean;
 
   /** Testa credenciais/conectividade. Lança erro se falhar; pode devolver o que foi verificado. */
   testConnection(ctx: ProviderContext): Promise<void | ConnectionTestReport>;

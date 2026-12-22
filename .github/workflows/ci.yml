@@ -78,3 +78,5 @@ jobs:
           ./scripts/smoke-tenants.sh
           # Troca de medidor no meio do ciclo: consumo, leituras e reaproveitamento do rádio.
           node scripts/smoke-troca.mjs
+          # Conector configurável: webhook, planilha, bloqueio da rede interna e isolamento.
+          node scripts/smoke-conector.mjs
