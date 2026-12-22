@@ -62,7 +62,7 @@ export function CondominiumsPage() {
           <div>
             <div className="font-medium">O servidor de e-mail ainda não está configurado</div>
             <div className="mt-0.5 text-ink-2">
-              Os webhooks para o seu sistema já funcionam. Os e-mails para síndico e administradora ficam registrados como “não enviado” até a variável SMTP_URL ser preenchida no servidor.
+              Os webhooks para o seu sistema já funcionam. Os e-mails para síndico e administradora ficam registrados como “não enviado” até alguém da administração configurar em <Link to="/email" className="underline">E-mail de envio</Link>.
             </div>
           </div>
         </div>

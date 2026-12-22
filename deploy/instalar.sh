@@ -78,7 +78,7 @@ PROVIDER_SYNC_CRON=*/1 * * * *
 BATCH_SYNC_CRON=*/5 * * * *
 APP_TIMEZONE=America/Sao_Paulo
 
-# E-mail dos alertas (opcional): smtps://usuario:senha@smtp.provedor.com:465
+# E-mails: configure no painel, em "E-mail de envio". SMTP_URL só é usada enquanto isso não for feito.
 ALERT_EMAIL_FROM=alertas@${SIGMAPI_DOMAIN}
 SMTP_URL=
 DIGEST_CRON=0 7 * * *

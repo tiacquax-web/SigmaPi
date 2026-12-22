@@ -78,12 +78,16 @@ export class NotificationsService implements OnApplicationBootstrap {
     this.logger.log(`Resumo diário dos condomínios agendado: "${cron}" (${APP_TIMEZONE})`);
   }
 
-  get emailConfigured() {
-    return this.mailer.configured;
+  emailReady(): Promise<boolean> {
+    return this.mailer.ready();
   }
 
   /** Envia com a marca do condomínio (ou da empresa) e registra no histórico de envios. */
-  async mail(kind: string, condominiumId: string | null, to: Recipient, subject: string, html: string, text: string, attachments: MailAttachment[] = []) {
+  async mail(...args: Parameters<NotificationsService['deliver']>) {
+    return (await this.deliver(...args)).status;
+  }
+
+  private async deliver(kind: string, condominiumId: string | null, to: Recipient, subject: string, html: string, text: string, attachments: MailAttachment[] = []) {
     let status: 'sent' | 'failed' | 'skipped';
     let detail: string | null = null;
     const brand = await this.branding.forCondominium(condominiumId);
@@ -94,15 +98,15 @@ export class NotificationsService implements OnApplicationBootstrap {
     html = applyBrand(html, brand, true, logo);
     text = applyBrand(text, brand, false);
     try {
-      status = await this.mailer.send({ to: to.email, subject, html, text, attachments }, { name: brand.emailFromName, address: brand.emailFrom });
-      if (status === 'skipped') detail = 'Servidor de e-mail (SMTP_URL) não configurado';
+      status = await this.mailer.send({ to: to.email, subject, html, text, attachments }, { name: brand.emailFromName, replyTo: brand.supportEmail });
+      if (status === 'skipped') detail = 'O e-mail de envio ainda não foi configurado';
     } catch (e) {
       status = 'failed';
       detail = e instanceof Error ? e.message : String(e);
       this.logger.warn(`Falha ao enviar e-mail para ${to.email}: ${detail}`);
     }
     await this.log.record({ channel: 'email', kind, recipient: to.email, recipientName: to.name, subject, status, detail, condominiumId });
-    return status;
+    return { status, detail };
   }
 
   private dedupe(list: (Recipient | null)[]): Recipient[] {
@@ -318,7 +322,6 @@ export class NotificationsService implements OnApplicationBootstrap {
   }
 
   async testEmail(to: string) {
-    const status = await this.mail('test', null, { email: to, name: null }, 'Teste de e-mail de %%BRAND_NAME%%', layout('Tudo certo', 'O envio de e-mail de %%BRAND_NAME%% está funcionando.', ''), 'O envio de e-mail de %%BRAND_NAME%% está funcionando.');
-    return { status };
+    return this.deliver('test', null, { email: to, name: null }, 'Teste de e-mail de %%BRAND_NAME%%', layout('Tudo certo', 'O envio de e-mail de %%BRAND_NAME%% está funcionando.', ''), 'O envio de e-mail de %%BRAND_NAME%% está funcionando.');
   }
 }

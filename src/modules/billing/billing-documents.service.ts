@@ -94,9 +94,9 @@ export class BillingDocumentsService {
   }
 
   // ------------------------------------------------------------ e-mail
-  private assertCanSend(cycle: BillingCycle) {
+  private async assertCanSend(cycle: BillingCycle) {
     if (cycle.status !== 'fechado') throw new ConflictException('Feche o ciclo antes de enviar');
-    if (!this.notifications.emailConfigured) throw new BadRequestException('O envio de e-mail ainda não está configurado no servidor (SMTP_URL)');
+    if (!(await this.notifications.emailReady())) throw new BadRequestException('O envio ainda não está configurado. Veja em Configuração › E-mail de envio');
   }
 
   /**
@@ -105,7 +105,7 @@ export class BillingDocumentsService {
    */
   async sendSlips(cycleId: string, opts: { lineIds?: string[]; resend?: boolean }, actor?: Actor) {
     const d = await this.load(cycleId);
-    this.assertCanSend(d.cycle);
+    await this.assertCanSend(d.cycle);
     if (this.sending.has(cycleId)) throw new ConflictException('Já há um envio em andamento para este fechamento');
     this.sending.add(cycleId);
     let started = false;
@@ -165,7 +165,7 @@ export class BillingDocumentsService {
   /** Planilha, filipetas e arquivo de importação para os responsáveis escolhidos (administradora, síndico). */
   async sendToManagers(cycleId: string, contactIds: string[], actor?: Actor) {
     const d = await this.load(cycleId);
-    this.assertCanSend(d.cycle);
+    await this.assertCanSend(d.cycle);
     const contacts = (await this.condos.listContacts(d.cycle.condominiumId)).filter((c) => contactIds.includes(c.id) && c.email);
     if (!contacts.length) throw new BadRequestException('Escolha pelo menos um responsável com e-mail');
     const logo = await this.branding.logoImage(d.brand);

@@ -16,6 +16,8 @@ Postgres próprio. Por isso o SigmaPi vai inteiro (API, painel e banco) num serv
 | Droplet Basic 2 GB (1 vCPU, 50 GB) | API, painel e banco | 12,00 |
 | Backups semanais do Droplet (20%) | cópia do servidor inteiro | 2,40 |
 | Spaces (opcional) | bucket onde a GroupLink grava os arquivos | 5,00 |
+| Resend (e-mails) | até 100 e-mails por dia, 3.000 por mês e 3 domínios | 0,00 |
+| Resend Pro (quando passar disso) | 50.000 e-mails por mês, 10 domínios | 20,00 |
 
 Contas novas costumam receber **US$ 200 de crédito por 60 dias**. Além do backup do Droplet,
 o servidor faz uma cópia do banco todo dia às 3h (guarda 7 dias em `/opt/sigmapi/backups`).
@@ -115,7 +117,7 @@ Tudo pelo Console do Droplet:
 | Restaurar um backup | `sudo /opt/sigmapi/deploy/restaurar.sh backups/ARQUIVO.dump` |
 | Ver se está tudo no ar | `sudo /opt/sigmapi/deploy/verificar.sh` |
 | Trocar o endereço (domínio) | `sudo /opt/sigmapi/deploy/dominio.sh seu.dominio.com.br` |
-| Mudar uma configuração (ex.: SMTP_URL) | `sudo nano /opt/sigmapi/.env` e depois o comando de atualizar |
+| Mudar uma configuração (ex.: DIGEST_CRON) | `sudo nano /opt/sigmapi/.env` e depois o comando de atualizar |
 
 ## Endereço próprio (Registro.br)
 
@@ -169,6 +171,30 @@ endereço `sslip.io` do painel deixa de ser usado; para voltar a ele:
 
 Quem preferir o painel no domínio principal (sem site) pode rodar só
 `sudo /opt/sigmapi/deploy/dominio.sh sigmapi.com.br www.sigmapi.com.br`.
+
+## E-mail do SigmaPi
+
+A DigitalOcean bloqueia as portas de e-mail 25, 465 e 587, então os envios saem por um serviço próprio
+para isso, o Resend, que atende em outra porta. Leva uns 15 minutos:
+
+1. Crie a conta em [resend.com](https://resend.com) (o plano grátis basta para começar).
+2. Em **API Keys**, clique em **Create API Key**, escolha a permissão **Full access** e copie a chave
+   (começa com `re_`; ela só aparece uma vez).
+3. No painel do SigmaPi, com o login da plataforma, abra **E-mail de envio › Serviço de envio**, cole a
+   chave e clique em **Salvar chave**.
+4. Em **E-mail do remetente**, escreva `avisos@sigmapi.com.br` e clique em **Continuar**. Aparecem os
+   registros a criar no DNS, com botão de copiar.
+5. No [Registro.br](https://registro.br), abra o domínio, entre em **Configurar zona DNS**, clique em
+   **Nova entrada** para cada registro e depois em **Salvar alterações**. Não apague os registros que já
+   existem.
+6. Volte ao SigmaPi e clique em **Já criei, verificar**. Pode levar de minutos a algumas horas.
+7. Com o domínio confirmado, clique em **Usar esta opção** e mande um teste no quadro ao lado.
+
+O plano grátis para em **100 e-mails por dia**: serve para testes, alertas e resumos. Para enviar filipetas
+a um condomínio inteiro, passe para o plano Pro antes.
+
+O endereço `avisos@` só envia; as respostas de quem recebe vão para o e-mail de suporte da empresa.
+As empresas clientes já saem por ele e, se quiserem, trocam para o próprio na mesma tela, no login delas.
 
 ## Site institucional
 
