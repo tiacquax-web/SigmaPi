@@ -48,6 +48,12 @@ export function textVersion(title: string, lines: string[]) {
   return [title, '', ...lines, '', '— %%BRAND_NAME%%'].join('\n');
 }
 
+/** Botão na cor da empresa, com o endereço escrito embaixo para quem não consegue clicar. */
+export function button(label: string, url: string) {
+  return `<p style="margin:0 0 14px"><a href="${esc(url)}" style="display:inline-block;background:%%BRAND_COLOR%%;color:%%BRAND_INK%%;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:8px">${esc(label)}</a></p>
+<p style="color:#8a8f98;font-size:12px;word-break:break-all;margin:0 0 16px">Se o botão não abrir, copie este endereço: ${esc(url)}</p>`;
+}
+
 /** Identificador do logo embutido no e-mail (cid:). */
 export const LOGO_CID = 'logo-marca';
 
@@ -79,5 +85,7 @@ export function applyBrand(content: string, b: ResolvedBrand, html: boolean, log
   return content
     .replace('%%BRAND_HEADER%%', () => (html ? brandHeader(b, logo) : ''))
     .replace('%%BRAND_FOOTER%%', () => (html ? brandFooter(b) : ''))
+    .replaceAll('%%BRAND_COLOR%%', esc(b.primaryColor))
+    .replaceAll('%%BRAND_INK%%', inkOn(b.primaryColor))
     .replaceAll('%%BRAND_NAME%%', () => (html ? esc(b.displayName) : b.displayName));
 }

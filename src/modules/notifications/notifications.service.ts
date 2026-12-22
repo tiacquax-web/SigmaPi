@@ -311,6 +311,11 @@ export class NotificationsService implements OnApplicationBootstrap {
     return { emails: results };
   }
 
+  /** E-mail da conta do usuário (senha), com a marca da empresa atual. */
+  sendAccountMail(kind: string, to: { email: string; name: string | null }, subject: string, html: string, text: string) {
+    return this.mail(kind, null, to, subject, html, text);
+  }
+
   async testEmail(to: string) {
     const status = await this.mail('test', null, { email: to, name: null }, 'Teste de e-mail de %%BRAND_NAME%%', layout('Tudo certo', 'O envio de e-mail de %%BRAND_NAME%% está funcionando.', ''), 'O envio de e-mail de %%BRAND_NAME%% está funcionando.');
     return { status };

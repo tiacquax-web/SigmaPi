@@ -379,6 +379,9 @@ export class FieldService {
     await m.query(`SELECT pg_advisory_xact_lock(hashtext('field:' || $1))`, [currentTenantId()]);
     const [current] = await m.query(`SELECT device_id FROM meters WHERE id = $1`, [meter.id]);
     if (current?.device_id) return current.device_id;
+    // Cadastro interno, criado sozinho: não entra no registro de alterações em nome do leiturista.
+    const [{ actor }] = await m.query(`SELECT coalesce(current_setting('app.actor', true), '') AS actor`);
+    await m.query(`SELECT set_config('app.actor', '', true)`);
     let [conn] = await m.query(`SELECT id FROM provider_connections WHERE provider_code = $1`, [FIELD_PROVIDER]);
     if (!conn) {
       [conn] = await m.query(`INSERT INTO provider_connections (provider_code, name, enabled) VALUES ($1, 'Leitura em campo', false) RETURNING id`, [FIELD_PROVIDER]);
@@ -389,6 +392,7 @@ export class FieldService {
       [conn.id, meter.id, meter.name],
     );
     await m.query(`UPDATE meters SET device_id = $2 WHERE id = $1`, [meter.id, device.id]);
+    await m.query(`SELECT set_config('app.actor', $1, true)`, [actor]);
     meter.deviceId = device.id;
     return device.id;
   }
