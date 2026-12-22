@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CalcConfig, CalcUnit, calculate, meterCycle, splitCents, tariffCharge, TariffDefinition, validateTariff } from './billing-math.js';
 
-const cfg: CalcConfig = { modality: 'm3_medio', averageBase: 'conta', differenceMode: 'condominio', shareCredit: false, rounding: 'exato', conversionFactor: 1, serviceFee: 0, serviceFeeLabel: '' };
+const cfg: CalcConfig = { modality: 'm3_medio', averageBase: 'conta', differenceMode: 'condominio', excessFrom: 10, shareCredit: false, rounding: 'exato', conversionFactor: 1, serviceFee: 0, serviceFeeLabel: '' };
 const u = (id: string, volume: number | null, extra: Partial<CalcUnit> = {}): CalcUnit => ({ id, volume, common: false, idealFraction: null, adjustment: 0, ...extra });
 const sabesp: TariffDefinition = {
   mode: 'progressiva',
@@ -13,6 +13,20 @@ const sabesp: TariffDefinition = {
   ],
 };
 const sum = (r: ReturnType<typeof calculate>) => Math.round(r.units.reduce((n, x) => n + x.total, 0) * 100) / 100;
+
+describe('diferença pelo excedente', () => {
+  const minimum: TariffDefinition = { mode: 'progressiva', tiers: [{ upTo: 10, price: 80, fixed: true }, { upTo: null, price: 0 }] };
+  const c = { ...cfg, modality: 'concessionaria' as const, differenceMode: 'excedente' as const };
+  it('todas pagam o mínimo e o resto da conta é dividido por quem passou dele', () => {
+    const r = calculate([u('a', 8), u('b', 14), u('c', 16)], c, { total: 340, volume: 40 }, minimum);
+    expect(r.errors).toEqual([]);
+    expect(r.units.map((x) => x.total)).toEqual([80, 120, 140]);
+    expect(r.units[1].breakdown[1]).toEqual({ label: 'Excedente de 10 m³', quantity: 4, unitPrice: 10, amount: 40 });
+  });
+  it('sem ninguém acima do mínimo, pede outra regra', () => {
+    expect(calculate([u('a', 8)], c, { total: 340, volume: 40 }, minimum).errors[0]).toMatch(/Nenhuma unidade passou de 10/);
+  });
+});
 
 describe('tarifa', () => {
   it('progressiva: 28 m³ com mínimo de 10 m³ (exemplo do manual da CAS)', () => {
@@ -122,6 +136,16 @@ describe('consumo do medidor no ciclo', () => {
     // Se o real ficou abaixo do estimado, não cobra e carrega o crédito.
     const c3 = meterCycle({ ...base, period: { initial: good.initial, final: pt(110, '2026-12-01T02:00:00Z'), consumption: 10, status: 'ok' }, previous: c1.closing });
     expect(c3).toMatchObject({ consumption: 0, situation: 'compensando', closing: { value: 115, estimated: true } });
+  });
+  it('troca de medidor no ciclo: o próximo parte do visor novo', () => {
+    const replacements = [{ leitura_retirada: 104 }];
+    const swapped = { initial: good.initial, final: pt(7, '2026-12-01T02:00:00Z'), consumption: 11, status: 'ok', replacements };
+    expect(meterCycle({ ...base, period: swapped })).toMatchObject({ consumption: 11, situation: 'ok', closing: { value: 7, estimated: false } });
+    // Consumo informado porque o antigo travou: o novo não devolve essa diferença.
+    const ov = { mode: 'manual' as const, value: 15, reason: 'travado', by: null, at: '' };
+    expect(meterCycle({ ...base, period: swapped, override: ov })).toMatchObject({ consumption: 15, closing: { value: 7, estimated: false } });
+    // Média cobrada no ciclo anterior (115) e medidor antigo retirado em 104: compensa só os 4 medidos nele.
+    expect(meterCycle({ ...base, period: swapped, previous: { value: 115, estimated: true } })).toMatchObject({ consumption: 7, situation: 'ok' });
   });
   it('virada fica pendente e o próximo ciclo parte da leitura nova', () => {
     const v = { ...good, final: pt(3, '2026-12-01T02:00:00Z'), consumption: null, status: 'virada' };

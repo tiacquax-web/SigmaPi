@@ -332,7 +332,8 @@ grupo do medidor e unidades pela unidade consumidora (ex.: "Bloco A - Apto 101")
 Os alertas enviados por webhook levam `data.context` com `condominium`, `unit` (incluindo `externalCode`,
 `responsibleName` e `email`), `meter` e `contacts`, para o seu sistema decidir quem avisar e guardar o registro.
 Eventos novos: `condominium.digest` (resumo diário), `insight.leak_suspected` (um por unidade, com a perda
-estimada) e `condominium.consumption_report` (linhas do período).
+estimada) `condominium.consumption_report` (linhas do período)
+e `condominium.billing_closed` (ciclo da cobrança fechado, com o valor de cada unidade).
 
 Variáveis: `SMTP_URL` (qualquer servidor SMTP, ex.: `smtps://usuario:senha@smtp.provedor.com:465`),
 `ALERT_EMAIL_FROM` e `DIGEST_CRON` (padrão `0 7 * * *`, no fuso `APP_TIMEZONE`; `off` desliga). Sem `SMTP_URL`
@@ -359,6 +360,25 @@ os webhooks continuam funcionando e os e-mails ficam no histórico como "não en
 
 **Acesso do síndico.** Um usuário com `condominiumId` só vê o próprio condomínio (unidades, consumo,
 alertas e envios) e só recebe em tempo real os dispositivos dele; as demais rotas respondem 403.
+
+## Cobrança individual
+
+Aba **Cobrança** de cada condomínio (`src/modules/billing`). Água, gás e energia têm regras separadas.
+
+1. **Regras:** modalidade (m³ médio, tabela da concessionária ou tarifa própria), destino da diferença entre a conta e
+   as unidades (condomínio, partes iguais, consumo, consumo acima do mínimo ou fração ideal), taxa, arredondamento e
+   conversão (ex.: gás em m³ cobrado em kg). No m³ médio, a conta é dividida pelo consumo da conta ou pela soma das unidades.
+2. **Tarifas:** faixas com data de início. Um reajuste é uma tabela nova; ciclos anteriores continuam com a antiga.
+3. **Fechamento:** com a conta da concessionária, o sistema calcula cada unidade pelas leituras do período. Medidor sem
+   leitura válida impede fechar até alguém autorizar a média ou informar o consumo, com motivo. O que foi cobrado pela
+   média é compensado quando a leitura volta. Troca de medidor já entra somada.
+4. **Fechado, trava.** Reabrir pede motivo e fica no registro; ciclos posteriores precisam ser reabertos antes.
+5. **Arquivos:** planilha Excel, filipeta em PDF (1, 2 ou 3 por folha) e arquivo da administradora (CSV, TXT ou posição
+   fixa, com colunas à escolha), com a marca do condomínio ou da empresa. Textos e formato em "Filipeta e arquivos".
+6. **E-mail:** cada unidade recebe a sua filipeta e a tela mostra enviado, falhou ou sem e-mail. Depende de `SMTP_URL`.
+
+Para outros sistemas: `GET /api/v1/billing/cycles`, `/billing/cycles/:id` e `/billing/cycles/:id/units/:lineId/filipeta.pdf`
+(escopo `reports:read`, só ciclos fechados) e o webhook `condominium.billing_closed`.
 
 ## Alertas
 
@@ -424,7 +444,7 @@ Os dias são agrupados no fuso `APP_TIMEZONE` (padrão `America/Sao_Paulo`).
   Sem período, vale o ciclo atual. Trocas de medidor vêm em `trocas` e já entram somadas no consumo.
 - **Eventos (push):** cadastre em `POST /api/admin/webhooks` a URL e os eventos
   (`readings.ingested`, `alert.opened`, `alert.updated`, `device.status_changed`, `condominium.digest`,
-  `insight.leak_suspected`, `condominium.consumption_report`).
+  `insight.leak_suspected`, `condominium.consumption_report`, `condominium.billing_closed`).
   Cada envio leva `X-SigmaPi-Signature: sha256=<HMAC do corpo com o secret>`, com até 3 novas tentativas.
 - **Tempo real:** `io('https://SEU_HOST/realtime', { auth: { apiKey } })` com escopo `realtime`.
   Eventos: `reading`, `alert`, `device.status`. Para filtrar: `socket.emit('subscribe', { deviceIds: [...] })`.

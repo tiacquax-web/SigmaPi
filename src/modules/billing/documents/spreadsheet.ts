@@ -1,5 +1,5 @@
 import { inkOn } from '../../branding/brand.js';
-import { BillingDoc, brl, chargedUnit, dateBr, dayBr, DIFFERENCE, isEstimated, measuredUnit, MODALITY, num, periodBr, refBr, SERVICE } from './doc-model.js';
+import { BillingDoc, brl, chargedUnit, dateBr, dayBr, DIFFERENCE, isEstimated, measuredUnit, MODALITY, num, periodBr, refBr, SERVICE, swapNote } from './doc-model.js';
 import { buildXlsx, Cell, colName, Sheet, XlsxImage } from './xlsx.js';
 
 const SOURCE = { leitura: 'Leitura', media: 'Média autorizada', manual: 'Informado' } as const;
@@ -23,7 +23,7 @@ export function billingSpreadsheet(d: BillingDoc, logo: XlsxImage | null): Buffe
   const T = c.totals;
   const kv = (label: string, cell: Cell): Cell[] => [t(label), cell];
   const resumo: Sheet = {
-    name: 'Resumo', widths: [46, 26, 40], logo: true,
+    name: 'Resumo', widths: [46, 26, 40, 12], logo: true,
     rows: [
       ...heading('Resumo do cálculo', 1),
       [t('Conta da concessionária', 'header'), t('', 'header')],
@@ -38,7 +38,7 @@ export function billingSpreadsheet(d: BillingDoc, logo: XlsxImage | null): Buffe
         ? [kv('Conta dividida por', t(s.averageBase === 'conta' ? 'consumo da conta' : 'soma das unidades')), kv(`Preço médio por ${cu}`, n(T.averagePrice ?? null, 'price'))]
         : [kv('Tarifa', t(c.snapshot.tariff ? `${c.snapshot.tariff.name}, desde ${dayBr(c.snapshot.tariff.validFrom)}` : ''))]),
       ...(s.conversionFactor !== 1 ? [kv(`Conversão de ${mu} para ${cu}`, n(s.conversionFactor))] : []),
-      kv('Diferença da conta', t(DIFFERENCE[s.differenceMode])),
+      kv('Diferença da conta', t(s.differenceMode === 'excedente' ? `dividida pelo consumo acima de ${num(s.excessFrom)} ${cu}` : DIFFERENCE[s.differenceMode])),
       [],
       [t('Resultado', 'header'), t('', 'header')],
       kv(`Consumo das unidades (${cu})`, n(T.unitsVolume ?? 0)),
@@ -56,11 +56,12 @@ export function billingSpreadsheet(d: BillingDoc, logo: XlsxImage | null): Buffe
 
   const def = c.snapshot.tariff?.definition;
   if (def) {
-    resumo.rows.push([], [t('Faixas da tarifa', 'header'), t(`Preço por ${cu}`, 'header'), t('Esgoto', 'header')]);
+    resumo.rows.push([], [t('Faixas da tarifa', 'header'), t(`Preço por ${cu}`, 'header'), t('Esgoto', 'header'), t('Unidades', 'header')]);
+    const volumes = d.lines.filter((l) => !l.unit.common).map((l) => l.amounts.chargedVolume).filter((v): v is number => v !== null);
     let from = 0;
     for (const tier of def.tiers) {
       const range = tier.upTo === null ? (from ? `Acima de ${num(from)} ${cu}` : 'Todo o consumo') : `De ${num(from)} a ${num(tier.upTo)} ${cu}`;
-      resumo.rows.push([t(tier.fixed ? `${range} (valor fixo)` : range), n(tier.price, 'price'), tier.sewagePrice != null ? n(tier.sewagePrice, 'price') : t(def.sewagePercent ? `${num(def.sewagePercent)}% da água` : '')]);
+      resumo.rows.push([t(tier.fixed ? `${range} (valor fixo)` : range), n(tier.price, 'price'), tier.sewagePrice != null ? n(tier.sewagePrice, 'price') : t(def.sewagePercent ? `${num(def.sewagePercent)}% da água` : ''), n(volumes.filter((v) => (v > from || from === 0) && (tier.upTo === null || v <= tier.upTo)).length)]);
       from = tier.upTo ?? from;
     }
     if (def.fixedFee) resumo.rows.push([t('Tarifa básica por unidade'), n(def.fixedFee, 'money'), t('')]);
@@ -106,13 +107,13 @@ export function billingSpreadsheet(d: BillingDoc, logo: XlsxImage | null): Buffe
 
   // ---- leituras
   const topL = heading('Leituras dos medidores');
-  const lh = ['Bloco', 'Unidade', 'Medidor', 'Leitura inicial', 'Data inicial', 'Leitura final', 'Data final', `Consumo (${mu})`, 'Origem', 'Motivo e autorização'];
+  const lh = ['Bloco', 'Unidade', 'Medidor', 'Leitura inicial', 'Data inicial', 'Leitura final', 'Data final', `Consumo (${mu})`, 'Origem', 'Observações'];
   const reads = d.lines.flatMap((l) =>
     l.meters.map((m): Cell[] => {
       const o = l.overrides[m.meterId];
       return [
         t(l.unit.block), t(l.unit.number), t(m.code), n(m.initial), t(m.initialAt ? dateBr(m.initialAt) : ''), n(m.final), t(m.finalAt ? dateBr(m.finalAt) : m.closing?.estimated ? 'estimada' : ''), n(m.consumption), t(SOURCE[m.source]),
-        t(o ? `${o.reason}${o.by ? ` (${o.by}, ${dateBr(o.at)})` : ''}` : ''),
+        t([...swapNote(m), o ? `${o.reason}${o.by ? ` (${o.by}, ${dateBr(o.at)})` : ''}` : ''].filter(Boolean).join('; ')),
       ];
     }),
   );

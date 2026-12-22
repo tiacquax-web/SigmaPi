@@ -30,7 +30,8 @@ export interface BillingTariff {
 export interface BillingSettings {
   modality: Modality;
   averageBase: 'conta' | 'unidades';
-  differenceMode: 'condominio' | 'igual' | 'consumo' | 'fracao';
+  differenceMode: 'condominio' | 'igual' | 'consumo' | 'excedente' | 'fracao';
+  excessFrom: number;
   shareCredit: boolean;
   rounding: 'exato' | 'inteiro' | 'truncado';
   conversionFactor: number;
@@ -67,6 +68,7 @@ export interface UtilityBill {
   volume?: number | null;
   number?: string | null;
   dueDate?: string | null;
+  nextReading?: string | null;
   notes?: string | null;
 }
 export interface BillingTotals {
@@ -117,6 +119,7 @@ export interface BillingLineMeter {
   source: 'leitura' | 'media' | 'manual';
   suggested: number | null;
   expected: number | null;
+  replacements?: { at: string; oldCode: string; oldReading: number | null; newCode: string; newReading: number }[];
 }
 export interface BillingLine {
   id: string;

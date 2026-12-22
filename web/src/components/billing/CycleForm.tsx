@@ -27,6 +27,7 @@ export function CycleForm({ condo, setup, cycle, onClose, onSaved }: { condo: Co
     dueDate: cycle?.dueDate ?? '',
     total: cycle?.bill.total ?? null,
     volume: cycle?.bill.volume ?? null,
+    nextReading: cycle?.bill.nextReading ?? '',
     number: cycle?.bill.number ?? '',
     notes: cycle?.bill.notes ?? '',
   });
@@ -42,7 +43,7 @@ export function CycleForm({ condo, setup, cycle, onClose, onSaved }: { condo: Co
         from: localMidnight(f.from).toISOString(),
         to: localMidnight(f.to, 1).toISOString(),
         dueDate: f.dueDate || null,
-        bill: { total: f.total, volume: f.volume, number: f.number || null, notes: f.notes || null },
+        bill: { total: f.total, volume: f.volume, number: f.number || null, nextReading: f.nextReading || null, notes: f.notes || null },
       };
       return cycle ? api.patch<BillingCycleDetail>(`/admin/billing/cycles/${cycle.id}`, body) : api.post<BillingCycleDetail>(`/admin/condominiums/${condo.id}/billing/cycles`, { ...body, utility });
     },
@@ -111,6 +112,9 @@ export function CycleForm({ condo, setup, cycle, onClose, onSaved }: { condo: Co
         </Field>
         <Field label={`Consumo que veio na conta (${unit})`} hint={average && settings?.averageBase === 'conta' ? 'Necessário: a conta é dividida por ele.' : 'Opcional: mostra o consumo sem medidor individual.'}>
           <NumberInput value={f.volume} onChange={(v) => set('volume', v)} placeholder="0" />
+        </Field>
+        <Field label="Próxima leitura prevista" hint="Opcional, sai impressa na filipeta.">
+          <input className="input" type="date" value={f.nextReading} onChange={(e) => set('nextReading', e.target.value)} />
         </Field>
         <Field label="Número da conta">
           <input className="input" maxLength={60} value={f.number} onChange={(e) => set('number', e.target.value)} />

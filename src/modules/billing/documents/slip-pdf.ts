@@ -2,7 +2,7 @@ import PDFDocument from 'pdfkit';
 import { inkOn } from '../../branding/brand.js';
 import type { LogoImage } from '../../branding/logo-image.js';
 import type { BillingLine } from '../entities/billing.entities.js';
-import { BillingDoc, brl, chargedUnit, dateBr, dayBr, fillText, isEstimated, measuredUnit, num, periodBr, refBr, SERVICE } from './doc-model.js';
+import { BillingDoc, brl, chargedUnit, dateBr, dayBr, daysOf, fillText, isEstimated, measuredUnit, num, periodBr, refBr, SERVICE, swapNote } from './doc-model.js';
 
 const A4 = { w: 595.28, h: 841.89 };
 const MARGIN = 28;
@@ -58,7 +58,7 @@ function plan(doc: Pdf, d: BillingDoc, l: BillingLine, w: number): Plan {
   const message = pdfSafe(fillText(t.message, d, l));
   doc.font('Helvetica').fontSize(8);
   const messageHeight = message ? doc.heightOfString(message, { width: w - 16 }) + 12 : 0;
-  const notes = l.meters.some((m) => m.source !== 'leitura') ? 11 : 0;
+  const notes = (l.meters.some((m) => m.source !== 'leitura') ? 11 : 0) + l.meters.flatMap(swapNote).length * 11;
   return { height: HEADER + INFO + (l.meters.length ? 16 + l.meters.length * ROW : 0) + notes + 6 + detail + 4 + 34 + messageHeight + (t.showBill && d.cycle.bill.total != null ? 13 : 0) + 12, rows, messageHeight };
 }
 
@@ -79,9 +79,10 @@ function drawSlip(doc: Pdf, d: BillingDoc, l: BillingLine, p: Plan, x: number, y
   }
   const right = 150;
   g.text(brand.displayName, tx, y + 3, { w: x + w - right - tx - 8, size: 12, bold: true });
-  g.text(t.slipTitle, tx, y + 19, { w: x + w - right - tx - 8, color: MUTED });
+  g.text(t.slipTitle, tx, y + 19, { w: x + w - right - tx - 38, color: MUTED });
   g.text(`${SERVICE[c.utility]} · ${refBr(c.reference)}`, x + w - right, y + 3, { w: right, size: 12, bold: true, align: 'right' });
-  g.text(periodBr(c), x + w - right, y + 19, { w: right, color: MUTED, align: 'right' });
+  g.text(`${periodBr(c)} (${daysOf(c)} dias)`, x + w - right - 30, y + 19, { w: right + 30, size: 8, color: MUTED, align: 'right' });
+  if (c.bill.nextReading) g.text(`Próxima leitura em ${dayBr(c.bill.nextReading)}`, x + w - right, y + 29, { w: right, size: 7, color: MUTED, align: 'right' });
   doc.rect(x, y + HEADER - 7, w, 2).fill(primary);
   y += HEADER;
 
@@ -109,6 +110,10 @@ function drawSlip(doc: Pdf, d: BillingDoc, l: BillingLine, p: Plan, x: number, y
     for (const m of l.meters) {
       cells([m.code, num(m.initial), dateBr(m.initialAt), num(m.final) + (m.closing?.estimated ? ' *' : ''), m.finalAt ? dateBr(m.finalAt) : 'estimada', num(m.consumption) + (m.source !== 'leitura' ? ' *' : '')], y + 1, {});
       y += ROW;
+    }
+    for (const note of l.meters.flatMap(swapNote)) {
+      g.text(note, x + 6, y + 1, { w: w - 12, size: 7, color: MUTED });
+      y += 11;
     }
     if (isEstimated(l)) {
       g.text(l.meters.some((m) => m.source === 'media') ? '* Consumo pela média, por falta de leitura no período. É compensado quando a leitura voltar.' : '* Consumo informado pela administração, por falta de leitura no período.', x + 6, y + 1, { w: w - 12, size: 7, color: MUTED });

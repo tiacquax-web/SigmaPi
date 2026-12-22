@@ -6,7 +6,7 @@ export type Modality = 'm3_medio' | 'concessionaria' | 'propria';
 /** No m³ médio, por quanto a conta é dividida: volume da conta ou soma das unidades cobradas. */
 export type AverageBase = 'conta' | 'unidades';
 /** Destino da diferença entre a conta e o que foi calculado para as unidades. */
-export type DifferenceMode = 'condominio' | 'igual' | 'consumo' | 'fracao';
+export type DifferenceMode = 'condominio' | 'igual' | 'consumo' | 'excedente' | 'fracao';
 export type VolumeRounding = 'exato' | 'inteiro' | 'truncado';
 
 export interface TariffTier {
@@ -40,6 +40,8 @@ export interface CalcConfig {
   modality: Modality;
   averageBase: AverageBase;
   differenceMode: DifferenceMode;
+  /** Com a diferença pelo excedente: a partir de quantos m³ o consumo conta como excedente. */
+  excessFrom: number;
   /** Devolver às unidades quando elas somam mais que a conta (diferença negativa). */
   shareCredit: boolean;
   rounding: VolumeRounding;
@@ -217,11 +219,13 @@ export function calculate(units: CalcUnit[], cfg: CalcConfig, bill: { total: num
   const consumption = base.reduce((a, b) => a + b, 0);
   const difference = billCents === null || errors.length ? null : billCents - consumption;
   let shared = units.map(() => 0);
+  let weights: number[] = [];
   const share = difference !== null && cfg.differenceMode !== 'condominio' && (difference > 0 || (difference < 0 && cfg.shareCredit));
   if (share) {
-    const weights = units.map((u, i) => (!charged[i] ? 0 : cfg.differenceMode === 'igual' ? 1 : cfg.differenceMode === 'consumo' ? vol[i]! : (u.idealFraction ?? 0)));
+    const weight = (u: CalcUnit, v: number) => ({ igual: 1, consumo: v, excedente: r3(Math.max(0, v - cfg.excessFrom)), fracao: u.idealFraction ?? 0 })[cfg.differenceMode as Exclude<DifferenceMode, 'condominio'>];
+    weights = units.map((u, i) => (charged[i] ? weight(u, vol[i]!) : 0));
     if (cfg.differenceMode === 'fracao' && units.some((u, i) => charged[i] && !u.idealFraction)) errors.push('Preencha a fração ideal de todas as unidades para dividir a diferença por fração');
-    else if (weights.every((w) => w <= 0)) errors.push('Não há como dividir a diferença: as unidades não têm consumo');
+    else if (weights.every((w) => w <= 0)) errors.push(cfg.differenceMode === 'excedente' ? `Nenhuma unidade passou de ${fmt(cfg.excessFrom)} ${unitName}: escolha outro destino para a diferença da conta` : 'Não há como dividir a diferença: as unidades não têm consumo');
     else shared = splitCents(difference!, weights);
   }
   const sharedSum = shared.reduce((a, b) => a + b, 0);
@@ -233,7 +237,8 @@ export function calculate(units: CalcUnit[], cfg: CalcConfig, bill: { total: num
   const out = units.map((u, i) => {
     const f = charged[i] ? fee : 0;
     const adj = u.common ? 0 : cents(u.adjustment || 0);
-    if (shared[i]) breakdown[i].push({ label: shared[i] > 0 ? 'Rateio da diferença da conta (área comum)' : 'Crédito da diferença da conta', quantity: null, unitPrice: null, amount: reais(shared[i]) });
+    if (shared[i] && cfg.differenceMode === 'excedente') breakdown[i].push({ label: `Excedente de ${fmt(cfg.excessFrom)} ${unitName}`, quantity: weights[i], unitPrice: reais(sharedSum) / weights.reduce((a, b) => a + b, 0), amount: reais(shared[i]) });
+    else if (shared[i]) breakdown[i].push({ label: shared[i] > 0 ? 'Rateio da diferença da conta (área comum)' : 'Crédito da diferença da conta', quantity: null, unitPrice: null, amount: reais(shared[i]) });
     if (f) breakdown[i].push({ label: cfg.serviceFeeLabel || 'Taxa de leitura', quantity: null, unitPrice: null, amount: reais(f) });
     if (adj) breakdown[i].push({ label: u.adjustmentLabel || (adj > 0 ? 'Acréscimo' : 'Desconto'), quantity: null, unitPrice: null, amount: reais(adj) });
     const t = base[i] + shared[i] + f + adj;
@@ -300,7 +305,14 @@ export interface MeterCycle {
 const DAY = 86_400_000;
 
 export function meterCycle(input: {
-  period: { initial: Point | null; final: Point | null; consumption: number | null; status: string } | null;
+  period: {
+    initial: Point | null;
+    final: Point | null;
+    consumption: number | null;
+    status: string;
+    /** Trocas de medidor no ciclo: a leitura inicial é do visor antigo e a final, do novo. */
+    replacements?: { leitura_retirada: number | null }[];
+  } | null;
   from: Date;
   to: Date;
   /** Leitura final do fechamento anterior: evita cobrar duas vezes, ou deixar de cobrar, um trecho. */
@@ -316,10 +328,14 @@ export function meterCycle(input: {
   let measured = real ? (p?.consumption ?? null) : null;
   let situation: MeterSituation = !real || !p?.initial ? 'sem_leituras' : p.status === 'virada' || measured === null ? 'virada' : p.status === 'parcial' ? 'parcial' : 'ok';
   let carried = false;
+  const swap = p?.replacements?.[0];
 
   if (previous) {
     if (measured !== null && p?.initial) {
-      const delta = p.initial.value - previous.value;
+      let delta = p.initial.value - previous.value;
+      // Média cobrada antes de uma troca: só compensa até onde o medidor retirado mediu, porque o
+      // que ele deixou de registrar por defeito não aparece no novo.
+      if (swap && previous.estimated) delta = Math.max(delta, -Math.max(0, (swap.leitura_retirada ?? p.initial.value) - p.initial.value));
       carried = Math.abs(delta) > 0.0005;
       measured = r3(measured + delta);
       if (situation === 'parcial') situation = 'ok';
@@ -340,6 +356,7 @@ export function meterCycle(input: {
   let closing: MeterCycle['closing'] = null;
   if (situation === 'compensando') closing = { value: previous!.value + (override ? override.value : 0), estimated: true };
   else if (situation === 'virada') closing = real ? { value: real.value, estimated: false } : null;
+  else if (override && swap && real) closing = situation === 'desatualizada' ? { value: r3(real.value + Math.max(0, override.value - (measured ?? 0))), estimated: true } : { value: real.value, estimated: false };
   else if (override) closing = initial ? { value: r3(initial.value + override.value), estimated: true } : real ? { value: real.value, estimated: false } : null;
   else if (measured !== null && real) closing = { value: real.value, estimated: false };
   return { initial, final: real, measured, consumption, situation, source: override ? override.mode : 'leitura', suggested, closing, carried };

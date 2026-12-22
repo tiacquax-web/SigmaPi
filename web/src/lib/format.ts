@@ -197,6 +197,8 @@ export const notificationKindLabel: Record<string, string> = {
   'condominium.digest': 'Resumo diário',
   'insight.leak_suspected': 'Suspeita de vazamento',
   'condominium.consumption_report': 'Relatório de consumo',
+  'billing.slip': 'Filipeta',
+  'billing.report': 'Fechamento da cobrança',
   test: 'Teste de e-mail',
 };
 

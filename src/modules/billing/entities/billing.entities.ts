@@ -38,6 +38,7 @@ export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
   modality: 'm3_medio',
   averageBase: 'conta',
   differenceMode: 'condominio',
+  excessFrom: 10,
   shareCredit: false,
   rounding: 'exato',
   conversionFactor: 1,
@@ -134,6 +135,8 @@ export interface UtilityBill {
   volume?: number | null;
   number?: string | null;
   dueDate?: string | null;
+  /** Próxima leitura prevista, impressa na filipeta. */
+  nextReading?: string | null;
   notes?: string | null;
 }
 
@@ -193,6 +196,8 @@ export interface LineMeter {
   expected: number | null;
   closing: { value: number; estimated: boolean } | null;
   carried: boolean;
+  /** Trocas de medidor no ciclo, com as leituras de cada visor. */
+  replacements?: { at: string; oldCode: string; oldReading: number | null; newCode: string; newReading: number }[];
 }
 
 export interface LineUnit {

@@ -440,6 +440,11 @@ function MeterBox({ m, unit, override, edit, busy, onSave }: { m: BillingLineMet
           </div>
         ))}
       </div>
+      {m.replacements?.map((r) => (
+        <p key={r.at} className="mt-2 text-xs text-ink-2">
+          Medidor trocado em {date(r.at)}: {r.oldCode} saiu com {num(r.oldReading, 3)} e {r.newCode} entrou com {num(r.newReading, 3)}. O consumo soma os dois.
+        </p>
+      ))}
       {override && (
         <p className="mt-2 text-xs text-ink-2">
           Motivo: {override.reason}

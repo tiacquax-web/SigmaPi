@@ -37,7 +37,8 @@ export class SaveTariffDto {
 export class BillingSettingsDto {
   @IsOptional() @IsIn(['m3_medio', 'concessionaria', 'propria']) modality?: 'm3_medio' | 'concessionaria' | 'propria';
   @IsOptional() @IsIn(['conta', 'unidades']) averageBase?: 'conta' | 'unidades';
-  @IsOptional() @IsIn(['condominio', 'igual', 'consumo', 'fracao']) differenceMode?: 'condominio' | 'igual' | 'consumo' | 'fracao';
+  @IsOptional() @IsIn(['condominio', 'igual', 'consumo', 'excedente', 'fracao']) differenceMode?: 'condominio' | 'igual' | 'consumo' | 'excedente' | 'fracao';
+  @IsOptional() @IsNumber() @Min(0) @Max(1e6) excessFrom?: number;
   @IsOptional() @IsBoolean() shareCredit?: boolean;
   @IsOptional() @IsIn(['exato', 'inteiro', 'truncado']) rounding?: 'exato' | 'inteiro' | 'truncado';
   @IsOptional() @IsNumber() @Min(0.0001) @Max(10000) conversionFactor?: number;
@@ -91,6 +92,7 @@ export class BillDto {
   @notNull @IsNumber() @Min(0) @Max(1e10) volume?: number | null;
   @notNull @IsString() @MaxLength(60) number?: string | null;
   @notNull @Matches(DAY) dueDate?: string | null;
+  @notNull @Matches(DAY, { message: 'Data da próxima leitura inválida' }) nextReading?: string | null;
   @notNull @IsString() @MaxLength(1000) notes?: string | null;
 }
 

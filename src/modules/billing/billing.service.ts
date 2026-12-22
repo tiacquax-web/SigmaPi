@@ -6,6 +6,7 @@ import { Events } from '../../common/events.js';
 import { APP_TIMEZONE } from '../../common/utils/timezone.js';
 import { cycleStart, localDate, zonedMidnight } from '../../common/utils/zoned.js';
 import { Actor as CondoActor, CondominiumsService } from '../condominiums/condominiums.service.js';
+import type { SwapSummary } from '../condominiums/period-consumption.js';
 import type { Meter } from '../meters/entities/meter.entity.js';
 import { calculate, meterCycle, MeterOverride, PENDING_SITUATIONS, TariffDefinition, validateTariff } from './billing-math.js';
 import type { CreateCycleDto, OverrideDto, AdjustmentDto, SaveConfigDto, SaveTariffDto, SaveUnitSettingsDto, TemplateDto, UpdateCycleDto } from './dto/billing.dto.js';
@@ -386,6 +387,7 @@ export class BillingService {
             final: r.closing?.estimated ? r.closing.value : (r.final?.value ?? null), finalAt: r.closing?.estimated ? null : (r.final?.time.toISOString() ?? null),
             measured: r.measured, consumption: r.consumption, situation: r.situation, source: r.source, suggested: r.suggested,
             expected: daily === null ? null : r3(daily * days), closing: r.closing, carried: r.carried,
+            replacements: (per.get(m.id)?.replacements ?? []).map((x: SwapSummary) => ({ at: x.data.toISOString(), oldCode: x.medidor_retirado, oldReading: x.leitura_retirada, newCode: x.medidor_instalado, newReading: x.leitura_instalacao })),
           };
         });
         const missing = cycleMeters.some((m) => m.consumption === null);
@@ -581,7 +583,7 @@ export class BillingService {
       modality: c.snapshot.settings?.modality ?? null, chargedUnit: c.snapshot.settings?.chargedUnit ?? null, bill: { total: c.bill.total ?? null, volume: c.bill.volume ?? null }, totals: c.totals,
       units: c.lines.filter((l) => !l.unit.common).map((l) => ({
         lineId: l.id, unitId: l.unitId, label: l.unit.label, block: l.unit.block, number: l.unit.number, externalCode: l.unit.externalCode, responsibleName: l.unit.responsibleName, email: l.unit.email,
-        consumption: l.consumption, estimated: l.meters.some((m) => m.source !== 'leitura'), meters: l.meters.map((m) => ({ code: m.code, initial: m.initial, final: m.final, consumption: m.consumption, source: m.source })),
+        consumption: l.consumption, estimated: l.meters.some((m) => m.source !== 'leitura'), meters: l.meters.map((m) => ({ code: m.code, initial: m.initial, final: m.final, consumption: m.consumption, source: m.source, replacements: m.replacements ?? [] })),
         amounts: l.amounts, total: l.total,
       })),
     };
