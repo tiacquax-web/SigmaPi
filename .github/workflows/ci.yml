@@ -83,3 +83,4 @@ jobs:
           ./scripts/smoke-tenants.sh
           # Troca de medidor no meio do ciclo: consumo, leituras e reaproveitamento do rádio.
           node scripts/smoke-troca.mjs
+          node scripts/smoke-campo.mjs

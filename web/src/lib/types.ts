@@ -2,7 +2,7 @@ export type DeviceKind = 'meter' | 'reservoir' | 'gateway' | 'other';
 export type DeviceStatus = 'online' | 'offline' | 'unknown';
 export type Severity = 'info' | 'warning' | 'critical';
 export type AlertStatus = 'open' | 'acknowledged' | 'resolved';
-export type Role = 'viewer' | 'operator' | 'admin';
+export type Role = 'reader' | 'viewer' | 'operator' | 'admin';
 export type Bucket = '5 minutes' | '15 minutes' | '1 hour' | '1 day' | '1 week' | '1 month';
 
 export interface SessionUser {
@@ -882,4 +882,94 @@ export interface LiveRefreshResult {
   ok: boolean;
   readings: number;
   message: string;
+}
+
+// ---------------------------------------------------------------- leitura em campo
+export type FieldStatus = 'accepted' | 'review' | 'rejected';
+export type FieldOccurrence = 'no_access' | 'broken' | 'unreadable' | 'not_found' | 'leak' | 'other';
+
+export interface FieldCondo {
+  id: string;
+  name: string;
+  address: string | null;
+  city: string | null;
+  meters: number;
+  /** Medidores já lidos no ciclo atual. */
+  done: number;
+  cycleStart: string;
+}
+
+export interface FieldMeter {
+  id: string;
+  code: string;
+  name: string;
+  utility: Utility;
+  unit: string;
+  mainMeter: boolean;
+  unitId: string;
+  block: string;
+  unitLabel: string;
+  previous: { value: number; time: string } | null;
+  dailyAverage: number | null;
+  current: { value: number | null; readAt: string; status: FieldStatus; occurrence: FieldOccurrence | null } | null;
+}
+
+export interface FieldSettings {
+  requirePhoto: boolean;
+  saveLocation: boolean;
+}
+
+export interface FieldPackage {
+  condominium: { id: string; name: string; address: string | null; city: string | null };
+  /** Marca do condomínio (ou da empresa), com o logo embutido. */
+  brand: Pick<Brand, 'productName' | 'logoUrl' | 'primaryColor'>;
+  cycleStart: string;
+  generatedAt: string;
+  settings: FieldSettings;
+  meters: FieldMeter[];
+}
+
+export interface NewFieldReading {
+  id: string;
+  meterId: string;
+  value?: number;
+  readAt: string;
+  occurrence?: FieldOccurrence;
+  note?: string;
+  photo?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
+export interface FieldReading {
+  id: string;
+  meterId: string;
+  unitId: string | null;
+  condominiumId: string;
+  source: 'reader' | 'resident';
+  value: number | null;
+  originalValue: number | null;
+  readAt: string;
+  receivedAt: string;
+  previousValue: number | null;
+  previousAt: string | null;
+  telemetryValue: number | null;
+  occurrence: FieldOccurrence | null;
+  note: string | null;
+  issues: string[];
+  status: FieldStatus;
+  /** Entrou no histórico do medidor (medidor com telemetria só confere). */
+  applied: boolean;
+  hasPhoto: boolean;
+  readerName: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  meterCode: string;
+  utility: Utility;
+  unit: string;
+  condominiumName: string;
+  unitLabel: string | null;
 }

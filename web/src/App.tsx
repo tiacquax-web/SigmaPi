@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router';
+import { BrowserRouter, HashRouter, Link, Navigate, Route, Routes } from 'react-router';
 import { Layout } from './components/Layout';
 import { Spinner, ToastProvider } from './components/ui';
 import { DEMO } from './lib/api';
@@ -16,6 +16,8 @@ import { CondoDetailPage } from './pages/CondoDetail';
 import { CondominiumsPage } from './pages/Condominiums';
 import { UnitDetailPage } from './pages/UnitDetail';
 import { ApiPage } from './pages/ApiPage';
+import { FieldReaderApp } from './pages/FieldReader';
+import { FieldReadingsPage } from './pages/FieldReadings';
 import { DashboardPage } from './pages/Dashboard';
 import { DeviceDetailPage } from './pages/DeviceDetail';
 import { DevicesPage } from './pages/Devices';
@@ -51,12 +53,24 @@ function Shell() {
   const { user, loading } = useAuth();
   if (loading) return <Spinner label="Carregando…" />;
   if (!user) return <LoginPage />;
+  if (user.role === 'reader') {
+    // Leiturista: só a tela de leitura no celular.
+    return (
+      <Routes>
+        <Route path="leitura/*" element={<FieldReaderApp />} />
+        <Route path="conta" element={<div className="mx-auto max-w-xl p-4"><Link to="/leitura" className="btn mb-4">Voltar</Link><AccountPage /></div>} />
+        <Route path="*" element={<Navigate to="/leitura" replace />} />
+      </Routes>
+    );
+  }
   if (user.condominiumId) {
     // Acesso de síndico: só o próprio condomínio, suas unidades e a conta.
     return (
       <RealtimeProvider enabled>
         <Routes>
+          {user.role !== 'viewer' && <Route path="leitura/*" element={<FieldReaderApp />} />}
           <Route element={<Layout />}>
+            <Route path="leituras" element={<FieldReadingsPage />} />
             <Route index element={<CondoDetailPage restrictedId={user.condominiumId} />} />
             <Route path="unidades/:id" element={<UnitDetailPage />} />
             <Route path="conta" element={<AccountPage />} />
@@ -69,8 +83,10 @@ function Shell() {
   return (
     <RealtimeProvider enabled>
       <Routes>
+        {user.role !== 'viewer' && <Route path="leitura/*" element={<FieldReaderApp />} />}
         <Route element={<Layout />}>
           <Route index element={<DashboardPage />} />
+          <Route path="leituras" element={<FieldReadingsPage />} />
           <Route path="condominios" element={<CondominiumsPage />} />
           <Route path="condominios/:id" element={<CondoDetailPage />} />
           <Route path="unidades/:id" element={<UnitDetailPage />} />
