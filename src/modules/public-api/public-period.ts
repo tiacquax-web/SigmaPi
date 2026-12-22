@@ -17,10 +17,10 @@ export class PublicPeriodDto {
 }
 
 export class PublicReportPeriodDto extends PublicPeriodDto {
-  @ApiPropertyOptional({ enum: ['json', 'csv'], default: 'json' })
+  @ApiPropertyOptional({ enum: ['json', 'csv', 'xlsx', 'pdf'], default: 'json' })
   @IsOptional()
-  @IsIn(['json', 'csv'])
-  format?: 'json' | 'csv';
+  @IsIn(['json', 'csv', 'xlsx', 'pdf'])
+  format?: 'json' | 'csv' | 'xlsx' | 'pdf';
 }
 
 /** Data sozinha vale no fuso da aplicação: o início começa à meia-noite e o fim inclui o dia todo. */

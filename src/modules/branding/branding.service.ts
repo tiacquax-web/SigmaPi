@@ -74,10 +74,13 @@ export class BrandingService {
   /** O que está salvo no condomínio (para editar) e o resultado final com os padrões da empresa. */
   async condoSettings(condominiumId: string) {
     const row = await this.row(condominiumId);
+    const tenant = await this.tenants.get(row.tenant_id);
     return {
       branding: row.branding ?? {},
       profile: { ...row.profile, document: row.document ?? undefined, address: row.address ?? undefined, city: row.city ?? undefined },
-      resolved: resolveBrand(await this.tenants.get(row.tenant_id), row),
+      resolved: resolveBrand(tenant, row),
+      /** Só a da empresa: o que vale para os campos vazios. */
+      inherited: resolveBrand(tenant),
     };
   }
 

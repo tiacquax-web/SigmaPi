@@ -37,10 +37,21 @@ curl -sf -X PATCH "$API/admin/tenant" -H "$AUTH" -H 'content-type: application/j
   -d '{"branding":{"productName":"Marca Smoke","primaryColor":"#0f9d58"},"profile":{"document":"11.111.111/0001-11","phone":"1140000000"}}' >/dev/null
 HERDA=$(curl -sf "$B" -H "$AUTH" | json '.resolved.displayName')
 # Logo de ~130 KB: também confere o limite do corpo da requisição.
-node -e 'const b=Buffer.alloc(130000);Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ","base64").copy(b);console.log(JSON.stringify({branding:{logoUrl:"data:image/png;base64,"+b.toString("base64")},profile:{document:"22",city:"Santos",state:"SP"}}))' >/tmp/smoke-marca.json
+node -e 'const z=require("zlib"),c=(t,d)=>{const b=Buffer.concat([Buffer.from(t),d]),l=Buffer.alloc(4),r=Buffer.alloc(4);l.writeUInt32BE(d.length);r.writeUInt32BE(z.crc32(b));return Buffer.concat([l,b,r])};
+const n=208,h=Buffer.alloc(13);h.writeUInt32BE(n,0);h.writeUInt32BE(n,4);h[8]=8;h[9]=2;const px=require("crypto").randomBytes(n*(1+n*3));for(let y=0;y<n;y++)px[y*(1+n*3)]=0;
+const png=Buffer.concat([Buffer.from("89504e470d0a1a0a","hex"),c("IHDR",h),c("IDAT",z.deflateSync(px)),c("IEND",Buffer.alloc(0))]);
+console.log(JSON.stringify({branding:{logoUrl:"data:image/png;base64,"+png.toString("base64")},profile:{document:"22",city:"Santos",state:"SP"}}))' >/tmp/smoke-marca.json
 PROPRIA=$(curl -sf -X PATCH "$B" -H "$AUTH" -H 'content-type: application/json' -d @/tmp/smoke-marca.json | json '.resolved.displayName')
 CIDADE=$(curl -sf "$API/admin/condominiums/$CONDO" -H "$AUTH" | json .city)
 SEM_LOGO_NA_LISTA=$(curl -sf "$API/admin/condominiums" -H "$AUTH" | json '[0].branding===undefined')
 FORA=$(curl -s -o /dev/null -w '%{http_code}' "$B" -H "x-admin-key: $KEY")
 echo "marca: herda '$HERDA', própria '$PROPRIA', cidade $CIDADE, outra empresa: HTTP $FORA"
 [ "$HERDA" = "Marca Smoke" ] && [ "$PROPRIA" = "Cond 1" ] && [ "$CIDADE" = Santos ] && [ "$SEM_LOGO_NA_LISTA" = true ] && [ "$FORA" = 404 ] || exit 1
+
+# Documentos com a marca: PDF e Excel do condomínio e dos relatórios da empresa.
+magic() { curl -sf "$1" -H "$AUTH" -o /tmp/smoke-doc && od -An -tx1 -N4 /tmp/smoke-doc | tr -d " \n"; }
+PDF=$(magic "$API/admin/condominiums/$CONDO/consumption?format=pdf")
+XLSX=$(magic "$API/admin/condominiums/$CONDO/consumption?format=xlsx")
+REL=$(magic "$API/admin/reports/consumption?format=pdf")
+echo "documentos: pdf $PDF, xlsx $XLSX, relatório $REL"
+[ "$PDF" = 25504446 ] && [ "$XLSX" = 504b0304 ] && [ "$REL" = 25504446 ] || exit 1
