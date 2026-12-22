@@ -59,6 +59,13 @@ export default () => ({
     /** Contato informado aos serviços de push (Google, Apple, Mozilla): https:// ou mailto:. */
     contact: process.env.PUSH_CONTACT || (process.env.SIGMAPI_DOMAIN ? `https://${process.env.SIGMAPI_DOMAIN}` : 'https://sigmapi.com.br'),
   },
+  mail: {
+    /** Cifra as senhas de e-mail guardadas no banco. Se mudar, elas precisam ser informadas de novo. */
+    secretKey: process.env.SECRETS_KEY || process.env.JWT_SECRET || process.env.ADMIN_API_KEY,
+    /** Serviço de envio (Resend). A porta 2465 existe porque a hospedagem bloqueia 25, 465 e 587. */
+    providerApi: process.env.MAIL_PROVIDER_API ?? 'https://api.resend.com',
+    providerSmtp: { host: process.env.MAIL_PROVIDER_SMTP_HOST ?? 'smtp.resend.com', port: parseInt(process.env.MAIL_PROVIDER_SMTP_PORT ?? '2465', 10) },
+  },
   leads: {
     /** Para onde vão os pedidos de orçamento do site (além do painel). Padrão: ADMIN_EMAIL. */
     emailTo: process.env.LEADS_EMAIL_TO || process.env.ADMIN_EMAIL,

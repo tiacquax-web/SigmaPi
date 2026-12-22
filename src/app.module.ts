@@ -17,6 +17,7 @@ import { HealthModule } from './modules/health/health.module.js';
 import { InsightsModule } from './modules/insights/insights.module.js';
 import { LeadsModule } from './modules/leads/leads.module.js';
 import { MobileModule } from './modules/mobile/mobile.module.js';
+import { MailModule } from './modules/mail/mail.module.js';
 import { MetersModule } from './modules/meters/meters.module.js';
 import { OutboundWebhooksModule } from './modules/outbound-webhooks/outbound-webhooks.module.js';
 import { ProvidersModule } from './modules/providers/providers.module.js';
@@ -39,6 +40,7 @@ import { PatternsModule } from './modules/patterns/patterns.module.js';
     ScheduleModule.forRoot(),
     TenantsModule,
     BrandingModule,
+    MailModule,
     AuthModule,
     HealthModule,
     ProvidersModule,

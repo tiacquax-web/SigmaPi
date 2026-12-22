@@ -87,3 +87,5 @@ jobs:
           node scripts/smoke-troca.mjs
           # Leitura em campo: trava, conferência, troca de medidor e IA (com serviço falso).
           FIELD_AI_SMOKE=1 node scripts/smoke-campo.mjs
+          # E-mail por empresa: do SigmaPi, do próprio domínio ou do próprio servidor (serviços simulados).
+          ./scripts/smoke-email.sh

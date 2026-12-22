@@ -6,6 +6,7 @@ import { DEMO } from './lib/api';
 import { AuthProvider, useAuth } from './lib/auth';
 import { BrandingProvider } from './lib/branding';
 import { CompanyPage } from './pages/Company';
+import { MailPage } from './pages/MailPage';
 import { TenantsPage } from './pages/Tenants';
 import { LeadsPage } from './pages/Leads';
 import { RealtimeProvider } from './lib/realtime';
@@ -105,6 +106,7 @@ function Shell() {
           <Route path="api-e-webhooks" element={<Guard role="admin"><ApiPage /></Guard>} />
           <Route path="usuarios" element={<Guard role="admin"><UsersPage /></Guard>} />
           <Route path="empresa" element={<Guard role="admin"><CompanyPage /></Guard>} />
+          <Route path="email" element={<Guard role="admin"><MailPage /></Guard>} />
           {user.isPlatformAdmin && !user.actingAsTenant && <Route path="plataforma/empresas" element={<TenantsPage />} />}
           {user.isPlatformAdmin && !user.actingAsTenant && <Route path="plataforma/orcamentos" element={<LeadsPage />} />}
           <Route path="conta" element={<AccountPage />} />

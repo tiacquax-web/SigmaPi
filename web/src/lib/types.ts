@@ -83,7 +83,6 @@ export interface ResolvedBrand {
   supportPhone: string | null;
   footerText: string | null;
   emailFromName: string;
-  emailFrom: string | null;
   showPoweredBy: boolean;
   company: BrandOrg;
   condominium: BrandOrg | null;
@@ -106,7 +105,6 @@ export interface TenantBranding {
   iconUrl?: string;
   primaryColor?: string;
   emailFromName?: string;
-  emailFrom?: string;
   supportEmail?: string;
   showPoweredBy?: boolean;
 }
@@ -1049,4 +1047,26 @@ export interface FieldReading {
   unit: string;
   condominiumName: string;
   unitLabel: string | null;
+}
+
+// ------------------------------------------------------------------ e-mail de envio
+export type MailMode = 'platform' | 'domain' | 'smtp';
+
+export interface MailDnsRecord {
+  type: string;
+  name: string;
+  value: string;
+  priority?: number;
+  status: string;
+}
+
+export interface MailSettings {
+  isPlatform: boolean;
+  mode: MailMode;
+  platform: { ready: boolean; address: string | null };
+  domainAvailable: boolean;
+  smtp: { host: string; port: number; user: string; from: string; hasPassword: boolean } | null;
+  domain: { from: string; name: string; status: string; verified: boolean; records: MailDnsRecord[] } | null;
+  lastError: string | null;
+  lastErrorAt: string | null;
 }

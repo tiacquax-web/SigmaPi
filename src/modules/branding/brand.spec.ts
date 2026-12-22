@@ -6,7 +6,7 @@ const tenant = {
   id: 't1',
   name: 'Hidro Gestão Ltda',
   isPlatform: false,
-  branding: { productName: 'Hidro', logoUrl: 'https://x.com/h.png', primaryColor: '#0f9d58', secondaryColor: '#123456', emailFrom: 'a@hidro.com', footerText: 'Rodapé Hidro' },
+  branding: { productName: 'Hidro', logoUrl: 'https://x.com/h.png', primaryColor: '#0f9d58', secondaryColor: '#123456', footerText: 'Rodapé Hidro' },
   profile: { document: '11.111.111/0001-11', phone: '(11) 4000-0000', email: 'contato@hidro.com' },
 };
 const condo = (branding: CondoBrandSource['branding']): CondoBrandSource => ({
@@ -23,7 +23,7 @@ describe('resolveBrand', () => {
 
   it('logo próprio traz o nome do condomínio; o resto continua da empresa', () => {
     const b = resolveBrand(tenant, condo({ logoUrl: 'https://x.com/sol.png' }));
-    expect(b).toMatchObject({ source: 'condominium', displayName: 'Residencial Sol', logoUrl: 'https://x.com/sol.png', primaryColor: '#0f9d58', emailFromName: 'Residencial Sol', emailFrom: 'a@hidro.com', footerText: 'Rodapé Hidro' });
+    expect(b).toMatchObject({ source: 'condominium', displayName: 'Residencial Sol', logoUrl: 'https://x.com/sol.png', primaryColor: '#0f9d58', emailFromName: 'Residencial Sol', footerText: 'Rodapé Hidro' });
   });
 
   it('nome próprio sem logo não leva o logo da empresa', () => {

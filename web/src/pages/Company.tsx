@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, Mail } from 'lucide-react';
 import { ReactNode, useEffect, useState } from 'react';
 import { AppIconField } from '../components/AppIconField';
+import { Link } from 'react-router';
 import { BrandPreview, ColorInput, DEFAULT_COLOR, LogoInput, ProfileFields, trimmed } from '../components/BrandFields';
 import { Card, Field, PageHeader, Spinner, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
@@ -87,17 +88,17 @@ function BrandForm({ tenant }: { tenant: Tenant }) {
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
           <Mail size={15} /> E-mails enviados aos síndicos e administradoras
         </div>
-        <div className="grid grid-cols-1 gap-x-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2">
           <Field label="Nome do remetente">
             <input className="input" value={b.emailFromName ?? ''} placeholder={product} onChange={(e) => set('emailFromName', e.target.value)} />
           </Field>
-          <Field label="E-mail do remetente" hint="Precisa ser aceito pelo servidor de e-mail. Vazio usa o padrão.">
-            <input className="input" type="email" value={b.emailFrom ?? ''} placeholder="alertas@suaempresa.com.br" onChange={(e) => set('emailFrom', e.target.value)} />
-          </Field>
-          <Field label="E-mail de suporte" hint="Aparece no login e no rodapé dos e-mails.">
+          <Field label="E-mail de suporte" hint="Aparece no login e no rodapé dos e-mails, e recebe as respostas.">
             <input className="input" type="email" value={b.supportEmail ?? ''} onChange={(e) => set('supportEmail', e.target.value)} />
           </Field>
         </div>
+        <p className="-mt-2 mb-4 text-xs text-ink-3">
+          O endereço de onde os e-mails saem é escolhido em <Link to="/email" className="underline">E-mail de envio</Link>.
+        </p>
       </div>
 
       {!tenant.isPlatform && (

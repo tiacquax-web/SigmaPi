@@ -16,7 +16,6 @@ export class TenantBrandingDto {
   @ApiPropertyOptional({ description: 'Rodapé dos documentos e e-mails' }) @filled @IsString() @MaxLength(300) footerText?: string;
 
   @ApiPropertyOptional() @filled @IsString() @MaxLength(80) emailFromName?: string;
-  @ApiPropertyOptional() @filled @IsEmail({}, { message: 'E-mail do remetente inválido' }) emailFrom?: string;
   @ApiPropertyOptional() @filled @IsEmail({}, { message: 'E-mail de suporte inválido' }) supportEmail?: string;
   @ApiPropertyOptional({ description: 'Mostrar "powered by SigmaPi" (padrão: não)' }) @IsOptional() @IsBoolean() showPoweredBy?: boolean;
 }
