@@ -144,13 +144,14 @@ function TenantForm({ t, onClose }: { t: Tenant | null; onClose: () => void }) {
   const [limits, setLimits] = useState<Record<string, string>>(
     Object.fromEntries(LIMITS.map((l) => [l.key, t?.limits?.[l.key] === null || t?.limits?.[l.key] === undefined ? '' : String(t.limits[l.key])])),
   );
+  const [aiPhotos, setAiPhotos] = useState(t?.limits?.aiPhotosPerMonth ? String(t.limits.aiPhotosPerMonth) : '');
   const [domains, setDomains] = useState((t?.domains ?? []).join(', '));
   const [notes, setNotes] = useState(t?.notes ?? '');
   const [active, setActive] = useState(t?.active ?? true);
 
   const save = useMutation({
     mutationFn: () => {
-      const lim = Object.fromEntries(LIMITS.map((l) => [l.key, limits[l.key] === '' ? null : Number(limits[l.key])]));
+      const lim = { ...Object.fromEntries(LIMITS.map((l) => [l.key, limits[l.key] === '' ? null : Number(limits[l.key])])), aiPhotosPerMonth: aiPhotos === '' ? null : Number(aiPhotos) };
       const doms = domains
         .split(/[\s,;]+/)
         .map((d) => d.trim().toLowerCase())
@@ -238,6 +239,9 @@ function TenantForm({ t, onClose }: { t: Tenant | null; onClose: () => void }) {
           </label>
         ))}
       </div>
+      <Field label="Fotos lidas por IA por mês (vazio = desligado)" hint="Cada foto tem custo na conta da plataforma. Depois de liberar, a empresa liga a opção em Leituras em campo › Ajustes.">
+        <input className="input max-w-40" type="number" min={0} value={aiPhotos} onChange={(e) => setAiPhotos(e.target.value)} />
+      </Field>
 
       <div className="grid grid-cols-1 gap-x-4 md:grid-cols-[auto_1fr]">
         <Field label="Cor principal">

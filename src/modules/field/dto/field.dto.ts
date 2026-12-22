@@ -97,4 +97,9 @@ export class FieldSettingsDto {
   @IsOptional()
   @IsBoolean()
   saveLocation?: boolean;
+
+  @ApiPropertyOptional({ description: 'Conferir a foto com IA (padrão: não). Só funciona se a plataforma liberou uma cota para a empresa' })
+  @IsOptional()
+  @IsBoolean()
+  aiReading?: boolean;
 }
