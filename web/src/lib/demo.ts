@@ -999,6 +999,7 @@ on('GET', '/admin/field/condominiums/:id/package', (m) => {
   const c = condos.find((x) => x.id === m[1]) ?? notFound();
   return {
     condominium: { id: c.id, name: c.name, address: c.address, city: c.city },
+    brand: { productName: brandOf(tenants[0]).productName, logoUrl: brandOf(tenants[0]).logoUrl, primaryColor: brandOf(tenants[0]).primaryColor },
     cycleStart: iso(Date.now() - 20 * 24 * H),
     generatedAt: iso(Date.now()),
     settings: fieldSettings,

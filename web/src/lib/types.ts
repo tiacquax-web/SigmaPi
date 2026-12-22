@@ -889,6 +889,8 @@ export interface FieldSettings {
 
 export interface FieldPackage {
   condominium: { id: string; name: string; address: string | null; city: string | null };
+  /** Marca do condomínio (ou da empresa), com o logo embutido. */
+  brand: Pick<Brand, 'productName' | 'logoUrl' | 'primaryColor'>;
   cycleStart: string;
   generatedAt: string;
   settings: FieldSettings;

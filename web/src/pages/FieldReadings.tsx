@@ -211,6 +211,9 @@ function ReadingCard({ f, canReview }: { f: FieldReading; canReview: boolean }) 
             </>
           )}
         </dl>
+        {pending && consumption !== null && consumption < 0 && (
+          <p className="mt-3 text-xs text-ink-2">Menor que a anterior: se foi troca ou virada do medidor, o consumo do período fica sem valor até ser ajustado.</p>
+        )}
         {canReview && (
           <div className="mt-auto flex flex-wrap items-end gap-2 pt-4">
             {pending ? (

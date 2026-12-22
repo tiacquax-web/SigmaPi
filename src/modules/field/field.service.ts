@@ -4,6 +4,7 @@ import { DataSource, EntityManager, Repository } from 'typeorm';
 import { Metrics } from '../../common/enums.js';
 import { currentTenantId } from '../../common/tenancy/tenant-context.js';
 import { APP_TIMEZONE } from '../../common/utils/timezone.js';
+import { BrandingService } from '../branding/branding.service.js';
 import { cycleStart } from '../../common/utils/zoned.js';
 import { Actor, CondominiumsService } from '../condominiums/condominiums.service.js';
 import { Meter } from '../meters/entities/meter.entity.js';
@@ -41,6 +42,7 @@ export class FieldService {
     @InjectRepository(Meter) private readonly meters: Repository<Meter>,
     @InjectDataSource() private readonly db: DataSource,
     private readonly condos: CondominiumsService,
+    private readonly branding: BrandingService,
   ) {}
 
   // ------------------------------------------------------------ ajustes da empresa
@@ -103,6 +105,7 @@ export class FieldService {
     const doneBy = new Map(done.map((d) => [d.meter_id, d]));
     return {
       condominium: { id: condo.id, name: condo.name, address: condo.address, city: condo.city },
+      brand: await this.brand(condo.id),
       cycleStart: start,
       generatedAt: now,
       settings: await this.settings(),
@@ -125,6 +128,17 @@ export class FieldService {
         };
       }),
     };
+  }
+
+  /** Marca do condomínio com o logo embutido: aparece também sem internet. */
+  private async brand(condominiumId: string) {
+    const b = await this.branding.forCondominium(condominiumId);
+    let logoUrl = b.logoUrl;
+    if (logoUrl && !logoUrl.startsWith('data:')) {
+      const img = await this.branding.logoImage(b);
+      logoUrl = img ? `data:image/${img.format};base64,${img.data.toString('base64')}` : null;
+    }
+    return { productName: b.displayName, logoUrl, primaryColor: b.primaryColor };
   }
 
   /** Recebe uma leitura. Reenvio do mesmo id devolve a leitura já gravada. */

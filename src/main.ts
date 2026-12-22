@@ -17,9 +17,9 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   // Toda requisição começa sem empresa (não enxerga dados) até o guard identificar quem chamou.
   app.use((_req: Request, _res: Response, next: NextFunction) => runRequest(next));
+  // O padrão (100 KB) recusava logos e planilhas grandes de leituras.
+  app.useBodyParser('json', { limit: '5mb' });
   app.setGlobalPrefix('api');
-  // Foto da leitura em campo chega em base64 (até 1,5 MB de imagem).
-  app.useBodyParser('json', { limit: '2300kb' });
   app.enableCors();
   app.enableShutdownHooks();
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));

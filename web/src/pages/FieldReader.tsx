@@ -1,10 +1,11 @@
 import clsx from 'clsx';
 import { AlertTriangle, ArrowLeft, Camera, Check, ChevronRight, CircleAlert, CloudOff, CloudUpload, Download, Flame, KeyRound, Lock, LogOut, Moon, RefreshCw, Sun, Trash2, Zap, Droplets } from 'lucide-react';
-import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router';
 import { Logo } from '../components/Layout';
 import { Empty, ErrorBox, Segmented, Spinner, useToast } from '../components/ui';
 import { useAuth } from '../lib/auth';
+import { BrandScope } from '../lib/branding';
 import { checkReading } from '../lib/checkReading';
 import { discardReading, downloadPackage, flush, loadCondos, onFieldChange, OutboxItem, pendingItems, queueReading, savedPackage, savedPackageIds } from '../lib/fieldStore';
 import { date, dateTime, fieldIssueLabel, fieldOccurrenceLabel, num, unitText, utilityLabel } from '../lib/format';
@@ -54,10 +55,13 @@ function useOnline() {
   return online;
 }
 
+const SetBrand = createContext<(b: FieldPackage['brand'] | null) => void>(() => {});
+
 /** Tela do leiturista: feita para o celular, em pé, com uma mão, com ou sem internet. */
 export function FieldReaderApp() {
   const owner = useOwner();
   const online = useOnline();
+  const [brand, setBrand] = useState<FieldPackage['brand'] | null>(null);
 
   // Envia ao abrir, quando o sinal volta e de tempos em tempos.
   useEffect(() => {
@@ -69,19 +73,23 @@ export function FieldReaderApp() {
   }, [owner, online]);
 
   return (
-    <div className="flex h-full flex-col">
-      <TopBar owner={owner} online={online} />
-      <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-xl px-4 pb-10 pt-4">
-          <Routes>
-            <Route index element={<CondoList owner={owner} />} />
-            <Route path=":condoId" element={<MeterList owner={owner} />} />
-            <Route path=":condoId/:meterId" element={<ReadingForm owner={owner} />} />
-            <Route path="*" element={<Navigate to="/leitura" replace />} />
-          </Routes>
+    <BrandScope brand={brand}>
+      <SetBrand.Provider value={setBrand}>
+        <div className="flex h-full flex-col">
+          <TopBar owner={owner} online={online} />
+          <main className="flex-1 overflow-y-auto">
+            <div className="mx-auto max-w-xl px-4 pb-10 pt-4">
+              <Routes>
+                <Route index element={<CondoList owner={owner} />} />
+                <Route path=":condoId" element={<MeterList owner={owner} />} />
+                <Route path=":condoId/:meterId" element={<ReadingForm owner={owner} />} />
+                <Route path="*" element={<Navigate to="/leitura" replace />} />
+              </Routes>
+            </div>
+          </main>
         </div>
-      </main>
-    </div>
+      </SetBrand.Provider>
+    </BrandScope>
   );
 }
 
@@ -164,6 +172,8 @@ function CondoList({ owner }: { owner: string }) {
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const items = useOutbox(owner);
   const refused = items.filter((i) => i.error);
+  const setBrand = useContext(SetBrand);
+  useEffect(() => setBrand(null), [setBrand]);
   useEffect(() => {
     loadCondos(owner).then(setState, (error) => setState({ error }));
     savedPackageIds(owner).then(setSaved, () => {});
@@ -245,6 +255,11 @@ function usePackage(owner: string, condoId: string) {
   const [error, setError] = useState<unknown>(null);
   const [refreshing, setRefreshing] = useState(false);
   const outbox = useOutbox(owner);
+  const setBrand = useContext(SetBrand);
+  const brand = pkg?.brand;
+  useEffect(() => {
+    if (brand) setBrand(brand);
+  }, [brand, setBrand]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);

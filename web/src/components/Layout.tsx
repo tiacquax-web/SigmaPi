@@ -48,10 +48,12 @@ interface NavItem {
 
 export function Logo() {
   const brand = useBrand();
+  // Logo em endereço externo pode falhar (ex.: sem internet): mostra a inicial.
+  const [broken, setBroken] = useState<string | null>(null);
   return (
     <div className="flex items-center gap-2.5">
-      {brand.logoUrl ? (
-        <img src={brand.logoUrl} alt="" className="h-8 max-w-[120px] shrink-0 object-contain" />
+      {brand.logoUrl && broken !== brand.logoUrl ? (
+        <img src={brand.logoUrl} onError={() => setBroken(brand.logoUrl)} alt="" className="h-8 max-w-[120px] shrink-0 object-contain" />
       ) : (
         <div className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-accent text-lg font-semibold text-[var(--accent-ink)] shadow-[0_4px_14px_-4px_var(--accent)]">
           {brand.isPlatform ? 'σ' : brand.productName.trim().charAt(0).toUpperCase()}
