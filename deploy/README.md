@@ -110,6 +110,7 @@ Tudo pelo Console do Droplet:
 | Atualizar para a última versão do GitHub | `sudo /opt/sigmapi/deploy/atualizar.sh` |
 | Ver os logs | `cd /opt/sigmapi && docker compose -f deploy/docker-compose.prod.yml logs -f api` |
 | Fazer backup agora | `sudo /opt/sigmapi/deploy/backup.sh` |
+| Ver/fixar o tipo dos medidores (água, gás, energia) por condomínio | `sudo /opt/sigmapi/deploy/tipo-medidores.sh` ou `sudo /opt/sigmapi/deploy/tipo-medidores.sh "east side" gas` |
 | Restaurar um backup | `sudo /opt/sigmapi/deploy/restaurar.sh backups/ARQUIVO.dump` |
 | Ver se está tudo no ar | `sudo /opt/sigmapi/deploy/verificar.sh` |
 | Trocar o endereço (domínio) | `sudo /opt/sigmapi/deploy/dominio.sh seu.dominio.com.br` |
