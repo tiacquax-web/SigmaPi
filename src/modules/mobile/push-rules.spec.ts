@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildMessages, isPushEndpoint, PushAlert, PushTarget, wantsPush } from './push-rules.js';
+import { buildMessages, friendly, isPushEndpoint, PushAlert, PushTarget, wantsPush } from './push-rules.js';
 
 const alert = (o: Partial<PushAlert> = {}): PushAlert => ({ id: 'a1', severity: 'warning', message: 'Consumo alto', condominiumId: 'c1', condominiumName: 'Vila Mariana', place: 'Unidade 101', fromReservoir: false, ...o });
 const target = (o: Partial<PushTarget> = {}): PushTarget => ({ minSeverity: 'warning', topics: 'all', condominiumId: null, ...o });
@@ -27,6 +27,11 @@ describe('texto do aviso', () => {
   it('não repete o lugar que já está na mensagem e leva o síndico ao condomínio', () => {
     const [m] = buildMessages(target({ condominiumId: 'c1' }), [alert({ message: 'Unidade 101 com vazamento' })], icons);
     expect(m).toMatchObject({ body: 'Unidade 101 com vazamento', url: '/' });
+  });
+  it('traduz o trecho técnico das regras', () => {
+    expect(friendly('Nível baixo: level_percent = 10.5 (< 20)')).toBe('Nível baixo: nível em 10,5% (alerta abaixo de 20%)');
+    expect(friendly('Vazão alta: flow = 3 (≥ 2.5)')).toBe('Vazão alta: vazão em 3 m³/h (alerta a partir de 2,5 m³/h)');
+    expect(friendly('Consumo contínuo (3 h)')).toBe('Consumo contínuo (3 h)');
   });
   it('muitos alertas juntos viram um resumo, contando só os que o aparelho quer', () => {
     const many = [1, 2, 3, 4].map((n) => alert({ id: `a${n}`, severity: n === 1 ? 'critical' : 'warning' }));

@@ -44,6 +44,30 @@ export function wantsPush(t: PushTarget, a: PushAlert): boolean {
   return true;
 }
 
+const METRIC: Record<string, [label: string, unit: string]> = {
+  volume: ['volume', 'm³'],
+  flow: ['vazão', 'm³/h'],
+  energy: ['energia', 'kWh'],
+  power: ['potência', 'kW'],
+  level_cm: ['nível', 'cm'],
+  level_percent: ['nível', '%'],
+  pressure: ['pressão', 'bar'],
+  temperature: ['temperatura', '°C'],
+  battery: ['bateria', '%'],
+  signal: ['sinal', 'dBm'],
+};
+const LIMIT: Record<string, string> = { '>': 'acima de', '≥': 'a partir de', '<': 'abaixo de', '≤': 'até', '=': 'igual a', '≠': 'diferente de' };
+
+/** Troca o trecho técnico das regras ("level_percent = 10 (< 20)") por texto de gente: "nível em 10% (alerta abaixo de 20%)". */
+export function friendly(message: string): string {
+  return message.replace(/(\w+) = (-?[\d.]+) \(([<>≤≥=≠]) (-?[\d.]+)\)$/, (all, metric: string, value: string, op: string, limit: string) => {
+    const m = METRIC[metric];
+    if (!m) return all;
+    const n = (v: string) => `${Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}${m[1] === '%' ? '' : ' '}${m[1]}`;
+    return `${m[0]} em ${n(value)} (alerta ${LIMIT[op]} ${n(limit)})`;
+  });
+}
+
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
 /** Monta os avisos de uma leva para um aparelho: um por alerta ou, se forem muitos, um resumo. */
@@ -55,7 +79,7 @@ export function buildMessages(t: PushTarget, alerts: PushAlert[], icons: { icon:
   if (mine.length <= MAX_SEPARATE) {
     return mine.map((a) => ({
       title: cut([LABEL[a.severity] ?? a.severity, a.condominiumName].filter(Boolean).join(' · '), 80),
-      body: cut(a.place && !a.message.includes(a.place) ? `${a.place}: ${a.message}` : a.message, 300),
+      body: cut(a.place && !a.message.includes(a.place) ? `${a.place}: ${friendly(a.message)}` : friendly(a.message), 300),
       tag: `alert-${a.id}`,
       url,
       urgent: a.severity === 'critical',
@@ -68,7 +92,7 @@ export function buildMessages(t: PushTarget, alerts: PushAlert[], icons: { icon:
   return [
     {
       title: `${mine.length} novos alertas${critical ? ` (${critical} ${critical === 1 ? 'crítico' : 'críticos'})` : ''}`,
-      body: cut(where || mine[0].message, 300),
+      body: cut(where || friendly(mine[0].message), 300),
       tag: `alerts-${mine[0].id}`,
       url,
       urgent: critical > 0,

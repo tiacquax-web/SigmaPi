@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { AlertEvent, Events } from '../../common/events.js';
 import { currentTenantId, runAsSystem, runWithTenant } from '../../common/tenancy/tenant-context.js';
 import { BrandingService } from '../branding/branding.service.js';
@@ -136,7 +136,7 @@ export class PushService implements BeforeApplicationShutdown {
       urgent: true,
       ...(await this.icons(tenant.id, row.condominiumId)),
     });
-    if (error) throw new BadRequestException(`O aviso não foi aceito pelo serviço do navegador (${error}). Desligue e ligue os avisos neste aparelho.`);
+    if (error) throw new BadRequestException(`O aviso não foi entregue (${error}). Desligue e ligue os avisos neste aparelho.`);
     return { ok: true };
   }
 
@@ -242,11 +242,12 @@ export class PushService implements BeforeApplicationShutdown {
       const status = (e as { statusCode?: number }).statusCode;
       const reason = status ? `HTTP ${status}` : e instanceof Error ? e.message : String(e);
       // Aplicativo removido ou permissão retirada: o endereço não volta a valer.
-      if (status === 404 || status === 410) await this.subs.delete(row.id);
-      else {
-        this.logger.warn(`Aviso não entregue ao serviço de push: ${reason}`);
-        await this.subs.update(row.id, { lastError: reason.slice(0, 500) });
+      if (status === 404 || status === 410) {
+        await this.subs.delete(row.id);
+        return 'Aplicativo removido ou permissão retirada neste aparelho';
       }
+      this.logger.warn(`Aviso não entregue ao serviço de push: ${reason}`);
+      await this.subs.update(row.id, { lastError: reason.slice(0, 500) });
       return reason;
     }
   }
