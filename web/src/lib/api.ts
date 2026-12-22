@@ -91,23 +91,38 @@ export const api = {
   del: <T>(path: string) => request<T>('DELETE', path),
 };
 
-/** Baixa um relatório CSV (com o token de sessão) e salva no computador. */
-export async function downloadCsv(path: string, query: Query, filename: string) {
+export type FileFormat = 'csv' | 'xlsx' | 'pdf';
+
+/** Baixa um relatório (CSV, ou Excel e PDF com a marca) e salva no computador. */
+export async function downloadFile(path: string, query: Query, format: FileFormat, filename: string) {
   let blob: Blob;
   if (DEMO) {
-    blob = new Blob([await demoRequest<string>('GET', `${path}${qs({ ...query, format: 'csv' })}`)], {
-      type: 'text/csv;charset=utf-8',
-    });
+    if (format !== 'csv') throw new Error('Na demonstração só o CSV pode ser baixado. No sistema, o arquivo sai com a sua marca.');
+    blob = new Blob([await demoRequest<string>('GET', `${path}${qs({ ...query, format })}`)], { type: 'text/csv;charset=utf-8' });
   } else {
-    const res = await fetch(`/api${path}${qs({ ...query, format: 'csv' })}`, {
-      headers: session.token ? { Authorization: `Bearer ${session.token}` } : {},
-    });
-    if (!res.ok) throw new ApiError(res.status, 'Não foi possível gerar o CSV');
+    const headers: Record<string, string> = {};
+    if (session.token) headers.Authorization = `Bearer ${session.token}`;
+    const acting = actingTenant.get();
+    if (acting && session.token) headers['x-tenant'] = acting;
+    const res = await fetch(`/api${path}${qs({ ...query, format })}`, { headers });
+    if (res.status === 401) onUnauthorized();
+    if (!res.ok) throw new ApiError(res.status, 'Não foi possível gerar o arquivo');
     blob = await res.blob();
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = filename;
+  a.download = `${filename}.${format}`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/** Imagem protegida por login (foto da leitura), como blob. */
+export async function fetchImage(path: string): Promise<Blob> {
+  if (DEMO) return (await fetch(await demoRequest<string>('GET', path))).blob();
+  const headers: Record<string, string> = session.token ? { Authorization: `Bearer ${session.token}` } : {};
+  const acting = actingTenant.get();
+  if (acting && session.token) headers['x-tenant'] = acting;
+  const res = await fetch(`/api${path}`, { headers });
+  if (!res.ok) throw new ApiError(res.status, 'Não foi possível abrir a foto');
+  return res.blob();
 }

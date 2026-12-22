@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import { actingTenant, api, DEMO, session, setUnauthorizedHandler } from './api';
+import { actingTenant, api, ApiError, DEMO, session, setUnauthorizedHandler } from './api';
+import { disablePush, syncPush } from './push';
 import type { Role, SessionUser } from './types';
 
 interface AuthCtx {
@@ -16,7 +17,27 @@ interface AuthCtx {
 }
 
 const Ctx = createContext<AuthCtx | null>(null);
-const RANK: Record<Role, number> = { viewer: 1, operator: 2, admin: 3 };
+const RANK: Record<Role, number> = { reader: 0, viewer: 1, operator: 2, admin: 3 };
+
+/** Último usuário, para abrir o painel sem internet (o servidor confere a sessão na volta do sinal). */
+const USER_KEY = 'sigmapi.user';
+const savedUser = {
+  get(): SessionUser | null {
+    try {
+      return JSON.parse(localStorage.getItem(USER_KEY) ?? 'null');
+    } catch {
+      return null;
+    }
+  },
+  set(u: SessionUser | null) {
+    try {
+      if (u) localStorage.setItem(USER_KEY, JSON.stringify(u));
+      else localStorage.removeItem(USER_KEY);
+    } catch {
+      /* armazenamento cheio ou indisponível */
+    }
+  },
+};
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
@@ -24,27 +45,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [needsSetup, setNeedsSetup] = useState(false);
 
-  const logout = useCallback(() => {
+  const clear = useCallback(() => {
     session.set(null);
     actingTenant.set(null);
+    savedUser.set(null);
     setUser(null);
     qc.clear();
   }, [qc]);
 
+  // Sair de propósito desliga os avisos deste aparelho; sessão vencida não (eles continuam chegando).
+  const logout = useCallback(() => {
+    const limit = new Promise((r) => setTimeout(r, 3000));
+    void Promise.race([disablePush().catch(() => {}), limit]).then(clear);
+  }, [clear]);
+
+  const userId = user?.id;
   useEffect(() => {
-    setUnauthorizedHandler(logout);
+    if (userId) syncPush(userId).catch(() => {});
+  }, [userId]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(clear);
     (async () => {
       try {
         if (DEMO && !session.token) session.set('demo');
         if (session.token) setUser(await api.get<SessionUser>('/auth/me'));
         else setNeedsSetup((await api.get<{ needsSetup: boolean }>('/auth/status')).needsSetup);
-      } catch {
-        session.set(null);
+      } catch (e) {
+        // Sem internet ou servidor reiniciando: continua com o último usuário.
+        const saved = e instanceof ApiError && e.status < 500 ? null : savedUser.get();
+        if (saved) setUser(saved);
+        else session.set(null);
       } finally {
         setLoading(false);
       }
     })();
-  }, [logout]);
+  }, [clear]);
+
+  useEffect(() => {
+    if (user && !DEMO) savedUser.set(user);
+  }, [user]);
 
   const accept = async (r: { token: string; user: SessionUser }) => {
     session.set(r.token);

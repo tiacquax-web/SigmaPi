@@ -62,6 +62,8 @@ jobs:
           DB_HOST: localhost
           ADMIN_EMAIL: ci@sigmapi.local
           ADMIN_PASSWORD: senha-do-ci-123
+          ANTHROPIC_API_KEY: teste
+          ANTHROPIC_BASE_URL: http://localhost:3999
         run: |
           node dist/main.js &
           for i in $(seq 1 30); do curl -sf http://localhost:3000/api/health && break; sleep 2; done
@@ -70,6 +72,11 @@ jobs:
             -d '{"email":"ci@sigmapi.local","password":"senha-do-ci-123"}' | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).token))")
           curl -sf http://localhost:3000/api/admin/insights/overview -H "Authorization: Bearer $TOKEN"
           curl -sf http://localhost:3000/mapa | grep -q '<div id="root">'
+          # Aplicativo no celular: manifest e ícone da marca, service worker e chave dos avisos.
+          curl -sf http://localhost:3000/api/public/app/manifest.webmanifest | grep -q '"name":"SigmaPi"'
+          curl -sf http://localhost:3000/api/public/app/icons/maskable-512.png -o /dev/null
+          curl -sf http://localhost:3000/sw.js | grep -q notificationclick
+          curl -sf http://localhost:3000/api/push/key -H "Authorization: Bearer $TOKEN" | grep -q publicKey
           # Pedido de orçamento do site institucional: entra sem login e aparece para a plataforma.
           curl -sf -X POST http://localhost:3000/api/public/orcamentos -H 'content-type: application/json' \
             -d '{"name":"Teste CI","email":"ci@exemplo.com","profile":"empresa_medicao","utilities":["agua"],"units":10,"condominiums":3,"measurementTypes":["telemetria"]}'
@@ -80,3 +87,5 @@ jobs:
           node scripts/smoke-troca.mjs
           # Conector configurável: webhook, planilha, bloqueio da rede interna e isolamento.
           node scripts/smoke-conector.mjs
+          # Leitura em campo: trava, conferência, troca de medidor e IA (com serviço falso).
+          FIELD_AI_SMOKE=1 node scripts/smoke-campo.mjs

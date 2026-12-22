@@ -2,7 +2,7 @@ export type DeviceKind = 'meter' | 'reservoir' | 'gateway' | 'other';
 export type DeviceStatus = 'online' | 'offline' | 'unknown';
 export type Severity = 'info' | 'warning' | 'critical';
 export type AlertStatus = 'open' | 'acknowledged' | 'resolved';
-export type Role = 'viewer' | 'operator' | 'admin';
+export type Role = 'reader' | 'viewer' | 'operator' | 'admin';
 export type Bucket = '5 minutes' | '15 minutes' | '1 hour' | '1 day' | '1 week' | '1 month';
 
 export interface SessionUser {
@@ -28,15 +28,82 @@ export interface Brand {
   name: string;
   productName: string;
   logoUrl: string | null;
+  iconUrl?: string | null;
+  /** Versão do ícone do aplicativo (vai na URL). */
+  iconVersion?: string;
+  /** Marca de um condomínio (usuário restrito a ele). */
+  condominiumId?: string | null;
   primaryColor: string | null;
   supportEmail: string | null;
+  supportPhone?: string | null;
   isPlatform: boolean;
   showPoweredBy?: boolean;
 }
 
+/** Dados cadastrais e contatos (empresa ou condomínio). */
+export interface OrgProfile {
+  legalName?: string;
+  document?: string;
+  email?: string;
+  phone?: string;
+  whatsapp?: string;
+  website?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
+}
+
+/** Marca própria do condomínio; o que ficar vazio usa a da empresa. */
+export interface CondoBranding {
+  displayName?: string;
+  logoUrl?: string;
+  iconUrl?: string;
+  primaryColor?: string;
+  secondaryColor?: string;
+  emailFromName?: string;
+  footerText?: string;
+}
+
+export interface BrandOrg extends Record<keyof OrgProfile, string | null> {
+  id: string;
+  name: string;
+  logoUrl: string | null;
+  addressLine: string | null;
+}
+
+/** Marca pronta para usar: condomínio completado com a empresa. */
+export interface ResolvedBrand {
+  source: 'tenant' | 'condominium';
+  displayName: string;
+  logoUrl: string | null;
+  primaryColor: string;
+  secondaryColor: string;
+  supportEmail: string | null;
+  supportPhone: string | null;
+  footerText: string | null;
+  emailFromName: string;
+  emailFrom: string | null;
+  showPoweredBy: boolean;
+  company: BrandOrg;
+  condominium: BrandOrg | null;
+}
+
+export interface CondoBrandSettings {
+  branding: CondoBranding;
+  profile: OrgProfile;
+  resolved: ResolvedBrand;
+  /** Só a da empresa: vale para os campos vazios. */
+  inherited: ResolvedBrand;
+}
+
 export interface TenantBranding {
+  secondaryColor?: string;
+  footerText?: string;
   productName?: string;
   logoUrl?: string;
+  /** Ícone quadrado do aplicativo no celular (padrão: a logo). */
+  iconUrl?: string;
   primaryColor?: string;
   emailFromName?: string;
   emailFrom?: string;
@@ -48,6 +115,8 @@ export interface TenantLimits {
   maxMeters?: number | null;
   maxCondominiums?: number | null;
   maxUsers?: number | null;
+  /** Fotos lidas por IA por mês. Vazio ou zero: não liberado. */
+  aiPhotosPerMonth?: number | null;
 }
 
 export interface TenantUsage {
@@ -65,6 +134,7 @@ export interface Tenant {
   isPlatform: boolean;
   active: boolean;
   branding: TenantBranding;
+  profile?: OrgProfile;
   domains: string[];
   limits: TenantLimits;
   notes: string | null;
@@ -516,7 +586,7 @@ export interface UnitConsumption {
 
 export interface NotificationEntry {
   id: string;
-  channel: 'email' | 'webhook';
+  channel: 'email' | 'webhook' | 'push';
   kind: string;
   recipient: string;
   recipientName: string | null;
@@ -875,4 +945,134 @@ export interface LiveRefreshResult {
   ok: boolean;
   readings: number;
   message: string;
+}
+
+// ---------------------------------------------------------------- leitura em campo
+export type FieldStatus = 'accepted' | 'review' | 'rejected';
+export type FieldOccurrence = 'no_access' | 'broken' | 'unreadable' | 'not_found' | 'leak' | 'other';
+
+export interface FieldCondo {
+  id: string;
+  name: string;
+  address: string | null;
+  city: string | null;
+  meters: number;
+  /** Medidores já lidos no ciclo atual. */
+  done: number;
+  cycleStart: string;
+}
+
+export interface FieldMeter {
+  id: string;
+  code: string;
+  name: string;
+  utility: Utility;
+  unit: string;
+  mainMeter: boolean;
+  unitId: string;
+  block: string;
+  unitLabel: string;
+  previous: { value: number; time: string } | null;
+  dailyAverage: number | null;
+  current: { value: number | null; readAt: string; status: FieldStatus; occurrence: FieldOccurrence | null } | null;
+}
+
+export interface FieldSettings {
+  requirePhoto: boolean;
+  saveLocation: boolean;
+  aiReading: boolean;
+  /** Toda leitura do morador passa por conferência. */
+  reviewSelf: boolean;
+}
+
+/** Período de autoleitura de um condomínio e o link de cada unidade. */
+export interface SelfReadingStatus {
+  period: { openedAt: string; closesAt: string; open: boolean } | null;
+  units: { id: string; label: string; responsibleName: string | null; phone: string | null; token: string | null; meters: number; done: number }[];
+}
+
+/** O que a página do morador recebe pelo link. */
+export interface SelfReadingInfo {
+  brand: FieldPackage['brand'];
+  condominiumName: string;
+  unitLabel: string;
+  open: boolean;
+  closesAt: string | null;
+  meters: {
+    id: string;
+    code: string;
+    utility: Utility;
+    unit: string;
+    previous: { value: number; time: string } | null;
+    dailyAverage: number | null;
+    sent: { value: number | null; readAt: string } | null;
+  }[];
+}
+
+/** GET /admin/field/settings inclui a cota de fotos por IA. */
+export interface FieldSettingsInfo extends FieldSettings {
+  ai: { limit: number; used: number };
+}
+
+export interface FieldAiReading {
+  value: number | null;
+  confidence: 'high' | 'medium' | 'low';
+  reason: string | null;
+}
+
+export interface FieldPackage {
+  condominium: { id: string; name: string; address: string | null; city: string | null };
+  /** Marca do condomínio (ou da empresa), com o logo embutido. */
+  brand: Pick<Brand, 'productName' | 'logoUrl' | 'primaryColor'>;
+  cycleStart: string;
+  generatedAt: string;
+  settings: FieldSettings;
+  meters: FieldMeter[];
+}
+
+export interface NewFieldReading {
+  id: string;
+  meterId: string;
+  value?: number;
+  readAt: string;
+  occurrence?: FieldOccurrence;
+  note?: string;
+  photo?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
+export interface FieldReading {
+  id: string;
+  meterId: string;
+  unitId: string | null;
+  condominiumId: string;
+  source: 'reader' | 'resident';
+  value: number | null;
+  originalValue: number | null;
+  readAt: string;
+  receivedAt: string;
+  previousValue: number | null;
+  previousAt: string | null;
+  telemetryValue: number | null;
+  occurrence: FieldOccurrence | null;
+  note: string | null;
+  issues: string[];
+  status: FieldStatus;
+  /** Entrou no histórico do medidor (medidor com telemetria só confere). */
+  applied: boolean;
+  hasPhoto: boolean;
+  readerName: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  aiStatus: 'pending' | 'running' | 'done' | 'failed' | null;
+  ai: FieldAiReading | null;
+  meterCode: string;
+  utility: Utility;
+  unit: string;
+  condominiumName: string;
+  unitLabel: string | null;
 }

@@ -1,30 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ImageUp, Mail, Trash2 } from 'lucide-react';
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { Building2, Mail } from 'lucide-react';
+import { ReactNode, useEffect, useState } from 'react';
+import { AppIconField } from '../components/AppIconField';
+import { BrandPreview, ColorInput, DEFAULT_COLOR, LogoInput, ProfileFields, trimmed } from '../components/BrandFields';
 import { Card, Field, PageHeader, Spinner, Tag, Toggle, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { num } from '../lib/format';
-import type { Tenant, TenantBranding, TenantLimits, TenantUsage } from '../lib/types';
-
-/** Lê um arquivo de imagem como data URL (o backend aceita até ~300 KB). */
-export function readLogo(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (!/^image\/(png|jpeg|svg\+xml|webp)$/.test(file.type)) return reject(new Error('Use PNG, JPG, SVG ou WebP'));
-    if (file.size > 300 * 1024) return reject(new Error('Logo muito grande: use uma imagem de até 300 KB'));
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result));
-    r.onerror = () => reject(new Error('Não foi possível ler a imagem'));
-    r.readAsDataURL(file);
-  });
-}
+import type { OrgProfile, Tenant, TenantBranding, TenantLimits, TenantUsage } from '../lib/types';
 
 export function CompanyPage() {
   const { data, isLoading } = useQuery({ queryKey: ['own-tenant'], queryFn: () => api.get<Tenant>('/admin/tenant') });
   if (isLoading || !data) return <Spinner />;
   return (
     <>
-      <PageHeader title="Empresa e marca" subtitle="Como o painel, a tela de login e os e-mails aparecem para a sua equipe e seus clientes." />
+      <PageHeader title="Empresa e marca" subtitle="Como o painel, os e-mails, as planilhas e os PDFs aparecem para a sua equipe e seus clientes. Cada condomínio pode ter a própria marca, na aba Marca e dados dele." />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.4fr_1fr]">
         <BrandForm tenant={data} />
         <div className="space-y-4">
@@ -42,18 +32,17 @@ function BrandForm({ tenant }: { tenant: Tenant }) {
   const { refresh } = useAuth();
   const [name, setName] = useState(tenant.name);
   const [b, setB] = useState<TenantBranding>(tenant.branding ?? {});
-  const file = useRef<HTMLInputElement>(null);
+  const [profile, setProfile] = useState<OrgProfile>(tenant.profile ?? {});
   useEffect(() => {
     setName(tenant.name);
     setB(tenant.branding ?? {});
+    setProfile(tenant.profile ?? {});
   }, [tenant]);
   const set = (k: keyof TenantBranding, v: string | boolean) => setB((x) => ({ ...x, [k]: v }));
 
   const save = useMutation({
     mutationFn: () => {
-      // Campo vazio apaga o valor salvo.
-      const branding = Object.fromEntries(Object.entries(b).map(([k, v]) => [k, (v ?? '').trim()]));
-      return api.patch<Tenant>('/admin/tenant', { name, branding });
+      return api.patch<Tenant>('/admin/tenant', { name: name.trim(), branding: trimmed(b), profile: trimmed(profile) });
     },
     onSuccess: async () => {
       await refresh();
@@ -63,7 +52,7 @@ function BrandForm({ tenant }: { tenant: Tenant }) {
     onError: (e) => toast((e as Error).message, 'error'),
   });
 
-  const color = b.primaryColor || '#257de0';
+  const color = b.primaryColor || DEFAULT_COLOR;
   const product = b.productName || name;
   return (
     <Card title="Marca">
@@ -76,55 +65,23 @@ function BrandForm({ tenant }: { tenant: Tenant }) {
         </Field>
       </div>
 
-      <Field label="Logo" hint="PNG, JPG, SVG ou WebP de até 300 KB, ou o endereço https da imagem. Nos e-mails só aparece quando é um endereço https.">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="grid h-14 w-28 place-items-center rounded-[10px] border border-line bg-surface-2 p-2">
-            {b.logoUrl ? <img src={b.logoUrl} alt="Logo" className="max-h-10 max-w-full object-contain" /> : <span className="text-xs text-ink-3">Sem logo</span>}
-          </div>
-          <button className="btn" onClick={() => file.current?.click()}>
-            <ImageUp size={15} /> Enviar imagem
-          </button>
-          {b.logoUrl && (
-            <button className="btn btn-ghost" onClick={() => set('logoUrl', '')}>
-              <Trash2 size={14} /> Remover
-            </button>
-          )}
-          <input
-            ref={file}
-            type="file"
-            accept="image/png,image/jpeg,image/svg+xml,image/webp"
-            className="hidden"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              e.target.value = '';
-              if (!f) return;
-              try {
-                set('logoUrl', await readLogo(f));
-              } catch (err) {
-                toast((err as Error).message, 'error');
-              }
-            }}
-          />
-        </div>
-        <input
-          className="input mt-2"
-          placeholder="https://suaempresa.com.br/logo.png"
-          value={b.logoUrl?.startsWith('data:') ? '' : (b.logoUrl ?? '')}
-          onChange={(e) => set('logoUrl', e.target.value)}
-        />
+      <LogoInput value={b.logoUrl} onChange={(v) => set('logoUrl', v)} />
+      <AppIconField value={b.iconUrl} onChange={(v) => set('iconUrl', v)} />
+      <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+        <ColorInput label="Cor principal" hint="Botões, menus e destaques do painel, dos e-mails e dos documentos." value={b.primaryColor} fallback={DEFAULT_COLOR} onChange={(v) => set('primaryColor', v)} />
+        <ColorInput label="Cor de apoio" hint="Detalhes dos PDFs. Vazio usa a principal." value={b.secondaryColor} fallback={color} onChange={(v) => set('secondaryColor', v)} />
+      </div>
+      <Field label="Rodapé dos documentos e e-mails" hint="Ex.: horário de atendimento.">
+        <input className="input" maxLength={300} value={b.footerText ?? ''} onChange={(e) => set('footerText', e.target.value)} />
       </Field>
 
-      <Field label="Cor principal" hint="Botões, menus e destaques do painel e dos e-mails.">
-        <div className="flex items-center gap-2">
-          <input type="color" className="h-9 w-12 cursor-pointer rounded-[8px] border border-line bg-surface p-1" value={color} onChange={(e) => set('primaryColor', e.target.value)} />
-          <input className="input w-32 font-mono" value={b.primaryColor ?? ''} placeholder="#257de0" onChange={(e) => set('primaryColor', e.target.value)} />
-          {b.primaryColor && (
-            <button className="btn btn-ghost text-xs" onClick={() => set('primaryColor', '')}>
-              Usar a padrão
-            </button>
-          )}
+      <div className="mt-2 border-t border-line pt-4">
+        <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+          <Building2 size={15} /> Dados e contatos da empresa
         </div>
-      </Field>
+        <p className="mb-3 text-xs text-ink-3">Vão no cabeçalho dos PDFs e das planilhas e no rodapé dos e-mails.</p>
+        <ProfileFields value={profile} onChange={setProfile} />
+      </div>
 
       <div className="mt-2 border-t border-line pt-4">
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
@@ -154,27 +111,16 @@ function BrandForm({ tenant }: { tenant: Tenant }) {
       )}
 
       <div className="mb-4 mt-1">
-        <div className="label mb-1.5">Prévia do e-mail</div>
-        <div className="overflow-hidden rounded-[10px] border border-line bg-white text-[#191919]">
-          <div className="flex items-center gap-2 px-4 py-3" style={{ borderBottom: `3px solid ${color}` }}>
-            {b.logoUrl ? (
-              <img src={b.logoUrl} alt="" className="h-6 max-w-[120px] object-contain" />
-            ) : (
-              <span className="grid h-6 w-6 place-items-center rounded-[6px] text-xs font-semibold text-white" style={{ background: color }}>
-                {product.trim().charAt(0).toUpperCase()}
-              </span>
-            )}
-            <span className="text-sm font-semibold">{product}</span>
-          </div>
-          <div className="px-4 py-3">
-            <div className="text-[15px] font-semibold">Resumo do dia</div>
-            <div className="text-xs text-[#5f6368]">Residencial Exemplo</div>
-          </div>
-          <div className="border-t border-[#eef0f3] px-4 py-2 text-[11px] text-[#8a8f98]">
-            Mensagem automática de {product}.{b.supportEmail ? ` Dúvidas: ${b.supportEmail}.` : ''}
-            {!tenant.isPlatform && b.showPoweredBy && <div className="mt-1 text-[10px] text-[#b0b4ba]">powered by SigmaPi</div>}
-          </div>
-        </div>
+        <BrandPreview
+          name={product}
+          logoUrl={b.logoUrl}
+          color={color}
+          org={profile}
+          condoName="Residencial Exemplo"
+          footerText={b.footerText}
+          support={[b.supportEmail || profile.email, profile.phone || profile.whatsapp].filter(Boolean).join(' ou ')}
+          poweredBy={!tenant.isPlatform && b.showPoweredBy}
+        />
       </div>
 
       <button className="btn btn-primary" disabled={name.trim().length < 2 || save.isPending} onClick={() => save.mutate()}>

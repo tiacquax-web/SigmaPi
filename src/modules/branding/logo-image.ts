@@ -1,6 +1,7 @@
 import { lookup as dnsLookup } from 'dns';
 import { get } from 'https';
 import { BlockList, isIP, LookupFunction } from 'net';
+import { inflateSync } from 'zlib';
 
 export interface LogoImage {
   data: Buffer;
@@ -34,11 +35,38 @@ const publicLookup: LookupFunction = (host, options, cb) => {
   });
 };
 
+/**
+ * Confere o PNG inteiro. O gerador de PDF descompacta a imagem depois, fora do nosso controle de
+ * erros: um arquivo corrompido (ou uma "bomba" de compressão) não pode chegar até ele.
+ */
+function validPng(data: Buffer, width: number, height: number): boolean {
+  const [depth, color, interlaced] = [data[24], data[25], data[28]];
+  const channels = ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 } as Record<number, number>)[color];
+  if (!width || !height || width * height > 16_000_000 || !channels || interlaced) return false;
+  const idat: Buffer[] = [];
+  for (let p = 8; p + 12 <= data.length; ) {
+    const size = data.readUInt32BE(p);
+    const type = data.toString('latin1', p + 4, p + 8);
+    if (p + 12 + size > data.length) return false;
+    if (type === 'IDAT') idat.push(data.subarray(p + 8, p + 8 + size));
+    if (type === 'IEND') {
+      const expected = height * (1 + Math.ceil((width * channels * depth) / 8));
+      try {
+        return inflateSync(Buffer.concat(idat), { maxOutputLength: expected + 1024 }).length >= expected;
+      } catch {
+        return false;
+      }
+    }
+    p += 12 + size;
+  }
+  return false;
+}
+
 /** Dimensões e formato a partir dos bytes (PNG e JPEG, os que e-mail, PDF e Excel aceitam). */
 export function parseImage(data: Buffer): LogoImage | null {
   if (data.length > 24 && data.readUInt32BE(0) === 0x89504e47 && data.toString('latin1', 12, 16) === 'IHDR') {
     const [width, height] = [data.readUInt32BE(16), data.readUInt32BE(20)];
-    return width && height ? { data, format: 'png', width, height } : null;
+    return validPng(data, width, height) ? { data, format: 'png', width, height } : null;
   }
   if (data.length > 4 && data.readUInt16BE(0) === 0xffd8) {
     let p = 2;
@@ -59,7 +87,8 @@ export function parseImage(data: Buffer): LogoImage | null {
   return null;
 }
 
-function download(url: string): Promise<Buffer> {
+/** Baixa uma imagem https da internet pública, com limite de tamanho e tempo. */
+export function downloadImage(url: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     const host = u.hostname.replace(/^\[|\]$/g, '');
@@ -87,5 +116,5 @@ function download(url: string): Promise<Buffer> {
 /** Lê o logo (data URL ou https). Formato que e-mail/PDF não aceitam (SVG, WebP) devolve null. */
 export async function loadLogo(url: string): Promise<LogoImage | null> {
   const inline = url.match(/^data:image\/[a-z+]+;base64,(.+)$/s);
-  return parseImage(inline ? Buffer.from(inline[1], 'base64') : await download(url));
+  return parseImage(inline ? Buffer.from(inline[1], 'base64') : await downloadImage(url));
 }

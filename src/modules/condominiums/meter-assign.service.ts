@@ -3,13 +3,14 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { DeviceKind, MeterUtility } from '../../common/enums.js';
 import { Meter } from '../meters/entities/meter.entity.js';
+import { FIELD_PROVIDER } from '../providers/entities/provider-connection.entity.js';
 import { TenantsService } from '../tenants/tenants.service.js';
 import { MeterAssignDto, MeterAssignRowDto } from './dto/meter-assign.dto.js';
 import { Condominium } from './entities/condominium.entity.js';
 import { Unit, unitLabel } from './entities/unit.entity.js';
 import { norm, unitKey, unitOf } from './meter-assign.js';
 
-type DeviceRow = { id: string; external_id: string; name: string; kind: string; vertical: string | null };
+type DeviceRow = { id: string; external_id: string; name: string; kind: string; vertical: string | null; provider: string | null };
 
 export interface MeterAssignResultRow {
   line: number;
@@ -45,7 +46,7 @@ export class MeterAssignService {
       this.units.find(),
       this.meters.find(),
       this.db.query(
-        `SELECT d.id, d.external_id, d.name, d.kind, c.settings->'batch'->>'vertical' AS vertical
+        `SELECT d.id, d.external_id, d.name, d.kind, c.settings->'batch'->>'vertical' AS vertical, c.provider_code AS provider
            FROM devices d LEFT JOIN provider_connections c ON c.id = d.connection_id`,
       ) as Promise<DeviceRow[]>,
     ]);
@@ -103,6 +104,8 @@ export class MeterAssignService {
           meter = byCode;
         }
         if (!meter && !code) throw new Error('Informe o dispositivo ou o código do medidor');
+        // Medidor lido em campo que ganhou telemetria: o dispositivo interno dá lugar ao da integração.
+        if (meter?.deviceId && device && device.id !== meter.deviceId && deviceById.get(meter.deviceId)?.provider === FIELD_PROVIDER) meter.deviceId = null;
         if (meter && device && meter.deviceId && meter.deviceId !== device.id) {
           throw new Error(`O medidor ${meter.code} já está ligado a outro dispositivo`);
         }

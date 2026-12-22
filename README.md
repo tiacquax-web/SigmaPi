@@ -387,6 +387,31 @@ os webhooks continuam funcionando e os e-mails ficam no histórico como "não en
 **Acesso do síndico.** Um usuário com `condominiumId` só vê o próprio condomínio (unidades, consumo,
 alertas e envios) e só recebe em tempo real os dispositivos dele; as demais rotas respondem 403.
 
+## Leitura em campo
+
+Para medidores sem telemetria (e para conferir o visor dos que têm).
+
+- **Leiturista:** crie um usuário com o perfil *Leiturista*. Ele entra no mesmo endereço pelo celular e só vê a
+  tela `/leitura`, com a marca do condomínio. Operadores e administradores também podem usá-la.
+- **Sem internet:** abrir o condomínio uma vez com sinal guarda unidades e leituras anteriores no celular. As
+  leituras e fotos ficam no aparelho até o servidor confirmar; reenvios não duplicam (o `id` nasce no celular).
+- **Trava:** leitura menor que a anterior, ou consumo muito acima do normal do medidor, precisa ser digitada
+  duas vezes, com foto, e vai para conferência. O servidor confere de novo (`src/modules/field/check-reading.ts`,
+  igual a `web/src/lib/checkReading.ts`).
+- **Conferência:** em *Leituras em campo* (`/leituras`) o operador vê a foto, corrige, aceita ou descarta. Só as
+  aceitas entram no consumo.
+- **Medidor com telemetria:** a leitura do visor fica só como conferência, sem misturar com o totalizador da integração.
+- **Autoleitura:** em *Leituras em campo › Pedir aos moradores* o gestor abre um período e manda a cada unidade o
+  link dela (WhatsApp, copiar ou lista em CSV). O morador fotografa o medidor em `/autoleitura/<link>`, sem senha e com
+  a marca do condomínio. O link é o mesmo todo mês, só recebe leitura dentro do prazo e pode ser trocado por unidade.
+  Medidor com telemetria e medidor geral ficam de fora.
+- Fotos ficam no banco (`field_photos`), com cerca de 150 KB cada.
+- **IA (opcional):** com `ANTHROPIC_API_KEY` no servidor, a plataforma libera uma cota de fotos por mês em
+  *Plataforma › Empresas* e a empresa liga em *Leituras em campo › Ajustes*. O Claude lê a foto sem saber o valor
+  digitado; se não bater ou a foto estiver ruim, a leitura vai para conferência. Se a IA falhar, valem só as regras
+  acima. Vão para a Anthropic apenas a foto, o tipo do medidor e a unidade de medida. `FIELD_AI_MODEL` troca o
+  modelo (padrão `claude-opus-5-6`, que exige retenção de dados de 30 dias na conta da Anthropic).
+
 ## Alertas
 
 Exemplo: avisar quando qualquer reservatório ficar abaixo de 20%:
@@ -478,6 +503,20 @@ condomínios, medidores, integrações, chaves de API, webhooks e marca, e **os 
 - O e-mail de login é único no sistema todo: é ele que diz a qual empresa o usuário pertence.
 - `./scripts/smoke-tenants.sh` (roda no CI) confere o isolamento de ponta a ponta.
 
+## Painel no celular e avisos com ele fechado
+
+- **Instalar:** o painel vira um aplicativo com nome, ícone e cor da empresa (ou do condomínio, para o
+  síndico). Android e computador: botão *Instalar* em *Minha conta*. iPhone: Safari, Compartilhar,
+  *Adicionar à Tela de Início* (só assim o iPhone aceita avisos).
+- **Ligar:** cada usuário liga em *Minha conta > Avisos no celular*, em até 10 aparelhos, e escolhe a
+  severidade e o assunto. O síndico só recebe alertas do condomínio dele. Mais de 3 alertas na mesma
+  leva viram um aviso só. Sair da conta desliga o aparelho; sessão vencida não.
+- **Ícone:** *Empresa e marca > Ícone do aplicativo*; sem ele, o servidor monta um com o logo ou a inicial.
+- **Servidor:** exige HTTPS. As chaves (VAPID) são criadas sozinhas e ficam em `system_secrets`; não as
+  apague, porque todos os aparelhos teriam que ligar de novo. O servidor precisa alcançar os serviços
+  de push do Google, Apple, Mozilla e Microsoft. Cada envio fica no histórico de avisos (canal Celular).
+- **Código:** `src/modules/mobile` e `web/public/sw.js`, o único service worker do painel.
+
 ## Operação 24/7
 
 - `restart: unless-stopped` e healthcheck no Docker.
@@ -489,7 +528,7 @@ condomínios, medidores, integrações, chaves de API, webhooks e marca, e **os 
 ## Próximos passos sugeridos
 
 - Cobrança automática por medidor e relatório de uso mensal por empresa
-- Tela cheia para TV/videowall e app mobile (PWA) com notificações push
+- Tela cheia para TV/videowall
 - Envio real de e-mail/WhatsApp/SMS nos alertas
 - Fila (Redis/BullMQ) para webhooks de saída e reprocessamento
 - Validar com arquivos reais da GroupLink (relatórios de Energia e formato exato das mensagens MQTT)

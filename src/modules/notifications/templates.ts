@@ -1,3 +1,5 @@
+import { inkOn, ResolvedBrand } from '../branding/brand.js';
+
 /** Modelos de e-mail (HTML simples, compatível com os principais leitores). */
 export const esc = (v: unknown) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -46,36 +48,36 @@ export function textVersion(title: string, lines: string[]) {
   return [title, '', ...lines, '', '— %%BRAND_NAME%%'].join('\n');
 }
 
-/** Marca da empresa aplicada aos e-mails (cabeçalho, rodapé e remetente). */
-export interface MailBrand {
-  productName: string;
-  logoUrl?: string | null;
-  primaryColor?: string | null;
-  supportEmail?: string | null;
-  /** Empresa cliente que escolheu mostrar um "powered by SigmaPi" discreto no rodapé. */
-  poweredBy: boolean;
+/** Identificador do logo embutido no e-mail (cid:). */
+export const LOGO_CID = 'logo-marca';
+
+function brandHeader(b: ResolvedBrand, logo: { width: number; height: number } | null) {
+  const color = b.primaryColor;
+  // Largura e altura fixas: o Outlook ignora max-width.
+  const k = logo ? Math.min(180 / logo.width, 40 / logo.height) : 0;
+  const mark = logo
+    ? `<img src="cid:${LOGO_CID}" alt="${esc(b.displayName)}" width="${Math.round(logo.width * k)}" height="${Math.round(logo.height * k)}" style="vertical-align:middle;border:0">`
+    : `<span style="display:inline-block;background:${esc(color)};color:${inkOn(color)};border-radius:7px;width:26px;height:26px;text-align:center;line-height:26px;font-weight:600">${esc(b.displayName.trim().charAt(0).toUpperCase() || 'σ')}</span>`;
+  return `<tr><td style="padding:20px 28px;border-bottom:3px solid ${esc(color)}">${mark}
+<span style="font-weight:600;font-size:15px;margin-left:8px;vertical-align:middle">${esc(b.displayName)}</span></td></tr>`;
 }
 
-function brandHeader(b: MailBrand) {
-  const color = b.primaryColor || '#257de0';
-  // Logos em data URL costumam ser bloqueados pelos leitores de e-mail: só URL https vira imagem.
-  const logo = b.logoUrl?.startsWith('https://')
-    ? `<img src="${esc(b.logoUrl)}" alt="${esc(b.productName)}" height="28" style="height:28px;max-width:180px;vertical-align:middle;border:0">`
-    : `<span style="display:inline-block;background:${esc(color)};color:#fff;border-radius:7px;width:26px;height:26px;text-align:center;line-height:26px;font-weight:600">${esc(b.productName.trim().charAt(0).toUpperCase() || 'σ')}</span>`;
-  return `<tr><td style="padding:20px 28px;border-bottom:3px solid ${esc(color)}">${logo}
-<span style="font-weight:600;font-size:15px;margin-left:8px;vertical-align:middle">${esc(b.productName)}</span></td></tr>`;
+function brandFooter(b: ResolvedBrand) {
+  const own = b.source === 'condominium';
+  const contact = [b.supportEmail && `<a href="mailto:${esc(b.supportEmail)}" style="color:#5f6368">${esc(b.supportEmail)}</a>`, b.supportPhone && esc(b.supportPhone)].filter(Boolean).join(' ou ');
+  const org = own && b.condominium ? b.condominium : b.company;
+  const data = [org.legalName || org.name, org.document && `CNPJ ${org.document}`, org.addressLine].filter(Boolean).map(esc).join(' · ');
+  const small = (html: string) => `<div style="margin-top:6px;font-size:11px;color:#9aa0a6">${html}</div>`;
+  return `<tr><td style="padding:14px 28px;border-top:1px solid #eef0f3;color:#8a8f98;font-size:12px">Mensagem automática de ${esc(b.displayName)}${own ? `, enviada por ${esc(b.company.name)}` : ''}. Para deixar de receber, peça ao administrador do sistema.${contact ? ` Dúvidas: ${contact}.` : ''}${
+    b.footerText ? small(esc(b.footerText)) : ''
+  }${org.document || org.addressLine ? small(data) : ''}${b.showPoweredBy ? '<div style="margin-top:6px;font-size:10px;color:#b0b4ba">powered by SigmaPi</div>' : ''}</td></tr>`;
 }
 
-function brandFooter(b: MailBrand) {
-  const support = b.supportEmail ? ` Dúvidas: <a href="mailto:${esc(b.supportEmail)}" style="color:#5f6368">${esc(b.supportEmail)}</a>.` : '';
-  const powered = b.poweredBy ? `<div style="margin-top:6px;font-size:10px;color:#b0b4ba">powered by SigmaPi</div>` : '';
-  return `<tr><td style="padding:14px 28px;border-top:1px solid #eef0f3;color:#8a8f98;font-size:12px">Mensagem automática de ${esc(b.productName)}. Para deixar de receber, peça ao administrador do sistema.${support}${powered}</td></tr>`;
-}
-
-/** Troca as marcações de marca (%%BRAND_*%%) pelos dados da empresa. */
-export function applyBrand(content: string, b: MailBrand, html: boolean) {
+/** Troca as marcações de marca (%%BRAND_*%%) pelos dados do condomínio ou da empresa. */
+export function applyBrand(content: string, b: ResolvedBrand, html: boolean, logo: { width: number; height: number } | null = null) {
+  // Funções na troca: "$" num nome não pode virar padrão de substituição.
   return content
-    .replace('%%BRAND_HEADER%%', html ? brandHeader(b) : '')
-    .replace('%%BRAND_FOOTER%%', html ? brandFooter(b) : '')
-    .replaceAll('%%BRAND_NAME%%', html ? esc(b.productName) : b.productName);
+    .replace('%%BRAND_HEADER%%', () => (html ? brandHeader(b, logo) : ''))
+    .replace('%%BRAND_FOOTER%%', () => (html ? brandFooter(b) : ''))
+    .replaceAll('%%BRAND_NAME%%', () => (html ? esc(b.displayName) : b.displayName));
 }

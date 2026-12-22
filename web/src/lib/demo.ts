@@ -349,7 +349,7 @@ const tenants: any[] = [
   { id: 'tnt-2', slug: 'aquaplan', name: 'AquaPlan Administradora', isPlatform: false, active: true, branding: { productName: 'AquaPlan Monitor', primaryColor: '#7b3fe4' }, domains: [], limits: { maxMeters: 400, maxCondominiums: 10, maxUsers: 10 }, notes: null, createdAt: iso(Date.now() - 21 * DAY), usage: { meters: 388, devices: 388, condominiums: 9, users: 6, readings24h: 111_744 } },
   { id: 'tnt-3', slug: 'condoluz', name: 'CondoLuz', isPlatform: false, active: false, branding: { productName: 'CondoLuz', primaryColor: '#f2a600' }, domains: [], limits: { maxMeters: 200 }, notes: 'Suspensa: aguardando renovação.', createdAt: iso(Date.now() - 200 * DAY), usage: { meters: 120, devices: 120, condominiums: 4, users: 3, readings24h: 0 } },
 ];
-const brandOf = (t: any) => ({ tenantId: t.id, slug: t.slug, name: t.name, productName: t.branding.productName || t.name, logoUrl: t.branding.logoUrl ?? null, primaryColor: t.branding.primaryColor ?? null, supportEmail: t.branding.supportEmail ?? null, isPlatform: t.isPlatform, showPoweredBy: !t.isPlatform && !!t.branding.showPoweredBy });
+const brandOf = (t: any) => ({ tenantId: t.id, slug: t.slug, name: t.name, productName: t.branding.productName || t.name, logoUrl: t.branding.logoUrl ?? null, primaryColor: t.branding.primaryColor ?? null, supportEmail: t.branding.supportEmail || t.profile?.email || null, supportPhone: t.profile?.phone || null, isPlatform: t.isPlatform, showPoweredBy: !t.isPlatform && !!t.branding.showPoweredBy });
 const demoUser = { id: users[0].id, name: users[0].name, email: users[0].email, role: 'admin' as const, tenantId: 'tnt-0', isPlatformAdmin: true, actingAsTenant: false, get tenant() { return brandOf(tenants[0]); } };
 const mergeBrand = (saved: any, patch: any = {}) => {
   const out = { ...saved, ...patch };
@@ -967,9 +967,31 @@ on('DELETE', '/admin/units/:id', (m) => {
 });
 on('GET', '/admin/units/:id/consumption', (m, q) => unitConsumption(m[1], q));
 
+// Marca por condomínio (mesma regra do servidor, simplificada)
+const condoBrands: Record<string, any> = {};
+const demoOrg = (o: any, p: any = {}, logoUrl?: string) => ({ legalName: null, document: null, email: null, phone: null, whatsapp: null, website: null, address: null, city: null, state: null, zipCode: null, ...p, id: o.id, name: o.name, logoUrl: logoUrl ?? null, addressLine: [p.address, p.city].filter(Boolean).join(' · ') || null });
+const demoResolve = (c?: any) => {
+  const t = tenants[0];
+  const b = (c && condoBrands[c.id]?.branding) || {};
+  const own = !!(b.logoUrl || b.displayName);
+  const name = b.displayName || (b.logoUrl ? c.name : t.branding.productName || t.name);
+  const primaryColor = b.primaryColor || t.branding.primaryColor || '#257de0';
+  return { source: own ? 'condominium' : 'tenant', displayName: name, logoUrl: b.logoUrl || (b.displayName ? null : t.branding.logoUrl) || null, primaryColor, secondaryColor: b.secondaryColor || t.branding.secondaryColor || primaryColor, supportEmail: t.branding.supportEmail || t.profile?.email || null, supportPhone: t.profile?.phone || null, footerText: b.footerText || t.branding.footerText || null, emailFromName: b.emailFromName || name, emailFrom: null, showPoweredBy: false, company: demoOrg(t, t.profile, t.branding.logoUrl), condominium: c ? demoOrg(c, demoCondoProfile(c), b.logoUrl) : null };
+};
+const demoCondoProfile = (c: any) => mergeBrand({ ...condoBrands[c.id]?.profile, document: c.document, address: c.address, city: c.city });
+const demoCondoBrand = (c: any) => ({ branding: condoBrands[c.id]?.branding ?? {}, profile: demoCondoProfile(c), resolved: demoResolve(c), inherited: demoResolve() });
+on('GET', '/admin/condominiums/:id/branding', (m) => demoCondoBrand(condos.find((c) => c.id === m[1]) ?? notFound()));
+on('PATCH', '/admin/condominiums/:id/branding', (m, _q, b) => {
+  const c = condos.find((x) => x.id === m[1]) ?? notFound();
+  const { document = null, address = null, city = null, ...profile } = mergeBrand(demoCondoProfile(c), b.profile);
+  Object.assign(c, { document, address, city });
+  condoBrands[c.id] = { branding: mergeBrand(condoBrands[c.id]?.branding, b.branding), profile };
+  return demoCondoBrand(c);
+});
+
 on('GET', '/public/branding', (_m, q) => brandOf(tenants.find((t) => t.slug === q.get('tenant') && t.active) ?? tenants[0]));
 on('GET', '/admin/tenant', () => ({ ...tenants[0], usage: platformUsage() }));
-on('PATCH', '/admin/tenant', (_m, _q, b) => Object.assign(tenants[0], { name: b.name ?? tenants[0].name, branding: mergeBrand(tenants[0].branding, b.branding) }));
+on('PATCH', '/admin/tenant', (_m, _q, b) => Object.assign(tenants[0], { name: b.name ?? tenants[0].name, branding: mergeBrand(tenants[0].branding, b.branding), profile: mergeBrand(tenants[0].profile, b.profile) }));
 on('GET', '/platform/tenants', () => tenants.map((t) => (t.isPlatform ? { ...t, usage: platformUsage() } : t)));
 on('POST', '/platform/tenants', (_m, _q, b) => {
   if (tenants.some((t) => t.slug === b.slug)) throw Object.assign(new Error('Já existe uma empresa com esse identificador'), { status: 409 });
@@ -996,6 +1018,108 @@ on('PATCH', '/admin/users/:id', (m, _q, b) => {
   return Object.assign(users.find((x) => x.id === m[1]) ?? notFound(), rest);
 });
 on('DELETE', '/admin/users/:id', (m) => void remove(users, m[1]));
+
+// ---- leitura em campo
+const fieldSettings = { requirePhoto: true, saveLocation: false, aiReading: true, reviewSelf: true, ai: { limit: 500, used: 37 } };
+/** Visor desenhado: a demonstração não usa foto de ninguém. */
+const demoVisor = (text: string) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#5b6672"/><circle cx="200" cy="200" r="160" fill="#e9ecef" stroke="#2b3440" stroke-width="16"/><rect x="85" y="150" width="230" height="60" rx="6" fill="#15191f"/><text x="200" y="195" font-family="monospace" font-size="42" fill="#fff" text-anchor="middle" letter-spacing="4">${text}</text><text x="200" y="260" font-family="sans-serif" font-size="26" fill="#2b3440" text-anchor="middle">m³</text></svg>`)}`;
+const fieldPrevious = (m: Meter) => 120 + (meters.indexOf(m) * 37.413) % 300;
+const fieldList: any[] = unitsDemo.slice(0, 4).flatMap((u, i) => {
+  const m = metersOfUnit(u)[0];
+  if (!m) return [];
+  const prev = Math.round(fieldPrevious(m) * 1000) / 1000;
+  const value = [prev - 3.2, prev + 9.418, prev + 942, prev + 11.07][i];
+  const review = i === 0 || i === 2;
+  return [{ id: `campo-${i}`, meterId: m.id, unitId: u.id, condominiumId: u.condominiumId, source: 'reader', value: Math.round(value * 1000) / 1000, originalValue: null, readAt: iso(Date.now() - (i + 1) * H), receivedAt: iso(Date.now() - i * H), previousValue: prev, previousAt: iso(Date.now() - 30 * 24 * H), telemetryValue: null, occurrence: null, note: null, issues: i === 0 ? ['lower'] : i === 2 ? ['too_high', 'ai_mismatch'] : [], aiStatus: 'done', ai: { value: Math.round((i === 2 ? prev + 9.42 : value) * 1000) / 1000, confidence: 'high', reason: null }, status: review ? 'review' : 'accepted', applied: !review, hasPhoto: true, readerName: 'Leiturista Exemplo', latitude: null, longitude: null, reviewedBy: null, reviewedAt: null, reviewNote: null }];
+});
+const fieldCurrent = (meterId: string) => fieldList.filter((f) => f.meterId === meterId && f.status !== 'rejected').sort((a, b) => b.readAt.localeCompare(a.readAt))[0] ?? null;
+const fieldMeters = (condoId: string) => unitsDemo.filter((u) => u.condominiumId === condoId).flatMap((u) => metersOfUnit(u).map((m) => ({ m, u })));
+on('GET', '/admin/field/condominiums', () =>
+  condos.map((c) => {
+    const ms = fieldMeters(c.id);
+    return { id: c.id, name: c.name, address: c.address, city: c.city, meters: ms.length, done: ms.filter((x) => fieldCurrent(x.m.id)).length, cycleStart: iso(Date.now() - 20 * 24 * H) };
+  }),
+);
+on('GET', '/admin/field/condominiums/:id/package', (m) => {
+  const c = condos.find((x) => x.id === m[1]) ?? notFound();
+  return {
+    condominium: { id: c.id, name: c.name, address: c.address, city: c.city },
+    brand: { productName: brandOf(tenants[0]).productName, logoUrl: brandOf(tenants[0]).logoUrl, primaryColor: brandOf(tenants[0]).primaryColor },
+    cycleStart: iso(Date.now() - 20 * 24 * H),
+    generatedAt: iso(Date.now()),
+    settings: fieldSettings,
+    meters: fieldMeters(c.id).map(({ m: x, u }) => ({ id: x.id, code: x.code, name: x.name, utility: x.utility, unit: x.unit, mainMeter: false, unitId: u.id, block: u.block, unitLabel: u.block ? `${u.block} · ${u.number}` : u.number, previous: { value: Math.round(fieldPrevious(x) * 1000) / 1000, time: iso(Date.now() - 30 * 24 * H) }, dailyAverage: 0.4, current: fieldCurrent(x.id) })),
+  };
+});
+on('POST', '/admin/field/readings', (_m, _q, b) => {
+  const x = meters.find((y) => y.id === b.meterId) ?? notFound();
+  const u = unitsDemo.find((y) => y.id === x.unitId)!;
+  const prev = Math.round(fieldPrevious(x) * 1000) / 1000;
+  const issues = b.value === undefined ? [] : b.value < prev ? ['lower'] : b.value - prev > 60 ? ['too_high'] : [];
+  return add(fieldList, { ...b, unitId: u.id, condominiumId: u.condominiumId, source: 'reader', value: b.value ?? null, originalValue: null, receivedAt: iso(Date.now()), previousValue: prev, previousAt: iso(Date.now() - 30 * 24 * H), telemetryValue: null, occurrence: b.occurrence ?? null, note: b.note ?? null, issues, status: issues.length || b.occurrence ? 'review' : 'accepted', applied: !issues.length, hasPhoto: !!b.photo, readerName: 'Ana Souza', latitude: null, longitude: null, reviewedBy: null, reviewedAt: null, reviewNote: null, aiStatus: null, ai: null });
+});
+on('GET', '/admin/field/readings', (_m, q) => {
+  const all = fieldList.filter((f) => (!q.get('status') || f.status === q.get('status')) && (!q.get('condominiumId') || f.condominiumId === q.get('condominiumId')));
+  const items = all.map((f) => {
+    const x = meters.find((y) => y.id === f.meterId)!;
+    const u = unitsDemo.find((y) => y.id === f.unitId)!;
+    return { ...f, photo: undefined, meterCode: x.code, utility: x.utility, unit: x.unit, condominiumName: condos.find((c) => c.id === f.condominiumId)!.name, unitLabel: u.block ? `${u.block} · ${u.number}` : u.number };
+  });
+  return { total: items.length, pending: fieldList.filter((f) => f.status === 'review').length, items: items.sort((a, b) => b.readAt.localeCompare(a.readAt)) };
+});
+on('GET', '/admin/field/readings/:id/photo', (m) => {
+  const f = fieldList.find((x) => x.id === m[1]) ?? notFound();
+  return f.photo ?? demoVisor((f.ai?.value ?? f.value).toFixed(3).replace('.', ',').padStart(9, '0'));
+});
+on('POST', '/admin/field/readings/:id/review', (m, _q, b) => {
+  const f = fieldList.find((x) => x.id === m[1]) ?? notFound();
+  const corrected = b.action === 'accept' && b.value !== undefined && b.value !== f.value;
+  return Object.assign(f, { status: b.action === 'accept' ? 'accepted' : 'rejected', originalValue: corrected ? f.value : f.originalValue, value: corrected ? b.value : f.value, reviewedBy: 'Ana Souza', reviewedAt: iso(Date.now()) });
+});
+// ---- autoleitura
+let selfPeriod: { openedAt: string; closesAt: string } | null = { openedAt: iso(Date.now() - 2 * DAY), closesAt: iso(Date.now() + 3 * DAY) };
+const selfSent = new Map<string, { value: number; readAt: string }>();
+const selfToken = (unitId: string) => `exemplo-${unitId}`;
+const selfOpen = () => !!selfPeriod && Date.parse(selfPeriod.closesAt) > Date.now();
+const selfStatus = (condoId: string) => ({
+  period: selfPeriod && { ...selfPeriod, open: selfOpen() },
+  units: unitsDemo
+    .filter((u) => u.condominiumId === condoId && metersOfUnit(u).length)
+    .map((u, i) => {
+      const ms = metersOfUnit(u);
+      return { id: u.id, label: u.block ? `${u.block} · ${u.number}` : u.number, responsibleName: u.responsibleName, phone: u.phone, token: selfToken(u.id), meters: ms.length, done: i % 3 === 0 ? ms.length : ms.filter((m) => selfSent.has(m.id)).length };
+    }),
+});
+on('GET', '/admin/field/condominiums/:id/self-reading', (m) => selfStatus(m[1]));
+on('POST', '/admin/field/condominiums/:id/self-reading', (m, _q, b) => {
+  selfPeriod = { openedAt: selfOpen() ? selfPeriod!.openedAt : iso(Date.now()), closesAt: new Date(`${b.closesOn}T23:59:59`).toISOString() };
+  return selfStatus(m[1]);
+});
+on('DELETE', '/admin/field/condominiums/:id/self-reading', (m) => {
+  selfPeriod = selfPeriod && { ...selfPeriod, closesAt: iso(Date.now()) };
+  return selfStatus(m[1]);
+});
+on('POST', '/admin/field/units/:id/self-reading-link', (m) => ({ token: selfToken(m[1]) }));
+on('GET', '/public/autoleitura/:token', (m) => {
+  const u = unitsDemo.find((x) => selfToken(x.id) === m[1]) ?? notFound();
+  const b = brandOf(tenants[0]);
+  return {
+    brand: { productName: b.productName, logoUrl: b.logoUrl, primaryColor: b.primaryColor },
+    condominiumName: condos.find((c) => c.id === u.condominiumId)!.name,
+    unitLabel: u.block ? `${u.block} · ${u.number}` : u.number,
+    open: selfOpen(),
+    closesAt: selfPeriod?.closesAt ?? null,
+    meters: metersOfUnit(u).map((x) => ({ id: x.id, code: x.code, utility: x.utility, unit: x.unit, previous: { value: Math.round(fieldPrevious(x) * 1000) / 1000, time: iso(Date.now() - 30 * DAY) }, dailyAverage: 0.4, sent: selfSent.get(x.id) ?? null })),
+  };
+});
+on('POST', '/public/autoleitura/:token', (_m, _q, b) => {
+  const sent = { value: b.value, readAt: iso(Date.now()) };
+  selfSent.set(b.meterId, sent);
+  return sent;
+});
+on('GET', '/admin/field/settings', () => fieldSettings);
+on('PATCH', '/admin/field/settings', (_m, _q, b) => Object.assign(fieldSettings, b));
 
 function notFound(): never {
   throw Object.assign(new Error('Não encontrado (demonstração)'), { status: 404 });

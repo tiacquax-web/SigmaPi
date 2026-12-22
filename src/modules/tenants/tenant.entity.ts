@@ -7,6 +7,8 @@ export interface TenantBranding {
   productName?: string;
   /** Logo (URL https ou imagem em data URL). */
   logoUrl?: string;
+  /** Ícone quadrado do aplicativo instalado no celular (padrão: a logo). */
+  iconUrl?: string;
   /** Cor principal (#RRGGBB). */
   primaryColor?: string;
   /** Cor de apoio em documentos (#RRGGBB). Padrão: a principal. */
@@ -27,6 +29,8 @@ export interface TenantLimits {
   maxMeters?: number | null;
   maxCondominiums?: number | null;
   maxUsers?: number | null;
+  /** Fotos que a IA pode ler por mês. Vazio ou zero: não liberado (cada foto tem custo para a plataforma). */
+  aiPhotosPerMonth?: number | null;
 }
 
 /** Empresa cliente do SigmaPi. A empresa da plataforma (is_platform) administra as demais. */
